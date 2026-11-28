@@ -42,6 +42,9 @@ public class VideoLoaderControllerUpcomingPollTest {
     private VideoLoaderController controller;
     private Video current;
     private boolean inPip;
+    private boolean podcastMode;
+    private boolean mediaAvailable;
+    private int podcastOpens;
     private int suggestionRequests;
     private String startTimestamp;
 
@@ -71,6 +74,9 @@ public class VideoLoaderControllerUpcomingPollTest {
                         case "getPositionMs": return 0L;
                         case "setVideo": current = (Video) args[0]; return null;
                         case "isEmbed": return false;
+                        case "openAudioOnly":
+                            if (podcastMode) podcastOpens++;
+                            return podcastMode;
                         case "resetPlayerState":
                         case "showProgressBar":
                         case "showPlaybackNotice":
@@ -178,6 +184,23 @@ public class VideoLoaderControllerUpcomingPollTest {
         assertEquals(2, requests.size());
     }
 
+    @Test
+    public void podcastModePollsUntilMediaIsAvailable() {
+        podcastMode = true;
+        controller.onNewVideo(current);
+        answerNotLive(0);
+        assertEquals(0, podcastOpens);
+
+        idle(Duration.ofSeconds(30));
+        assertEquals(2, requests.size());
+
+        mediaAvailable = true;
+        answerNotLive(1);
+        assertEquals(1, podcastOpens);
+        idle(Duration.ofSeconds(30));
+        assertEquals(2, requests.size());
+    }
+
     private void answerNotLive(int index) {
         responses.get(index).onNext(upcomingFormatInfo());
         responses.get(index).onComplete();
@@ -194,6 +217,7 @@ public class VideoLoaderControllerUpcomingPollTest {
                 (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "getVideoId": return current.videoId;
+                        case "containsMedia": return mediaAvailable;
                         case "getTitle": return "Upcoming";
                         case "getPlayabilityReason": return "Live in 20 minutes";
                         case "getStartTimestamp": return startTimestamp;
