@@ -217,6 +217,7 @@ public class MobileBrowseActivity extends MobileActivity
         public void onEvents(Player player, Player.Events events) {
             if (events.containsAny(Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)) {
                 setMiniKeepScreenOn(isMiniActivelyPlaying(player));
+                MiniPlayerBridge.updatePodcastSurface(MobileBrowseActivity.this, mMiniTexture, mMiniFreeze);
             }
         }
     };
@@ -722,7 +723,8 @@ public class MobileBrowseActivity extends MobileActivity
         Utils.removeCallbacks(mMiniPlayerTick);
         publishMiniBounds();
         if (mMiniTexture != null && mMiniTexture.getParent() != null) {
-            if (mMiniTexture.isAvailable() && MiniPlayerBridge.isActive()) {
+            if (mMiniTexture.isAvailable() && MiniPlayerBridge.isActive()
+                    && !com.newtube.mobile.player.PodcastMode.isEnabled(this)) {
                 Bitmap still = mMiniTexture.getBitmap();
                 if (still != null) {
                     // Cover the card while detached AND hand the frame to the expanding player,
@@ -802,6 +804,7 @@ public class MobileBrowseActivity extends MobileActivity
     }
 
     private void updateMiniPlayPauseIcon(ExoPlayer player) {
+        MiniPlayerBridge.updatePodcastSurface(this, mMiniTexture, mMiniFreeze);
         boolean playing = player.getPlayWhenReady()
                 && player.getPlaybackState() != Player.STATE_ENDED
                 && player.getPlaybackState() != Player.STATE_IDLE;

@@ -66,6 +66,8 @@ public class Media3PlayerController implements Player.Listener {
 
     private final Context mContext;
     private final Media3SourceFactory mMediaSourceFactory;
+    private boolean mPodcastSourceActive;
+    private Runnable mOnPodcastUnavailable;
     private final PlayerEventListener mEventListener;
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     /** Open generation: bumped on every open/reset/release so a stale off-main build never prepares. */
@@ -254,6 +256,16 @@ public class Media3PlayerController implements Player.Listener {
     // ---------------------------------------------------------------------------------
     // Open
     // ---------------------------------------------------------------------------------
+
+    public void setOnPodcastUnavailable(Runnable listener) {
+        mOnPodcastUnavailable = listener;
+    }
+
+    public void openPodcast(MediaItemFormatInfo formatInfo) {
+        mReadinessAnswer = formatInfo;
+        openMediaSourceOffMain(() -> mMediaSourceFactory.fromPodcastFormatInfo(formatInfo),
+                "podcast", new SourceBuildTiming());
+    }
 
     public void openSabr(MediaItemFormatInfo formatInfo) {
         mReadinessAnswer = null; // not a gated route
@@ -543,7 +555,12 @@ public class Media3PlayerController implements Player.Listener {
             return;
         }
 
+        boolean podcast = "podcast".equals(netPathType);
         if (mediaSource == null) {
+            if (podcast && mOnPodcastUnavailable != null) {
+                mOnPodcastUnavailable.run();
+                return;
+            }
             mEventListener.onEngineError(
                     ExoPlaybackException.TYPE_SOURCE, -1,
                     new IllegalStateException("Can't build a media source for this video"));
@@ -551,6 +568,7 @@ public class Media3PlayerController implements Player.Listener {
         }
 
         resetPlayerState(); // same video-artifact fix as the legacy controller
+        mPodcastSourceActive = podcast;
         mSabrSourceActive = "sabr-vod".equals(netPathType);
 
         if (mTrackAdapter != null) {
@@ -930,6 +948,7 @@ public class Media3PlayerController implements Player.Listener {
     }
 
     public void resetPlayerState() {
+        mPodcastSourceActive = false;
         // Any in-flight off-main source build is now stale (a new open resets first, and
         // openMediaSource itself resets) - drop it instead of letting it prepare later.
         mOpenGeneration.invalidate(this::dropMismatchedStash);
@@ -1332,6 +1351,16 @@ public class Media3PlayerController implements Player.Listener {
             return;
         }
 
+        if (mPodcastSourceActive && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)) {
+            mMainHandler.post(mOpenGeneration.guard(mOpenGeneration.current(), "podcast-no-audio", () -> {
+                resetPlayerState();
+                if (mOnPodcastUnavailable != null) {
+                    mOnPodcastUnavailable.run();
+                }
+            }));
+            return;
+        }
+
         if (mNextPreloader != null) {
             mNextPreloader.onForegroundTracksChanged();
         }
@@ -1495,6 +1524,11 @@ public class Media3PlayerController implements Player.Listener {
 
     @Override
     public void onPlayerError(PlaybackException error) {
+        if (mPodcastSourceActive && mOnPodcastUnavailable != null
+                && PodcastManifests.Unavailable.causedBy(error)) {
+            mOnPodcastUnavailable.run();
+            return;
+        }
         if (isKeepCodecReleaseTimeout(error)) {
             // Our own onBackgroundAudio(true) on an IDLE player: media3 turned the late codec
             // release into this error. Nothing was playing and nothing failed to load, so it

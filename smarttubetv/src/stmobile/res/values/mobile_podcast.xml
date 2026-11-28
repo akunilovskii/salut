@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mobile_podcast">Podcast</string>
+    <string name="mobile_podcast_on">On</string>
+    <string name="mobile_podcast_off">Off</string>
+    <string name="mobile_podcast_unavailable">Podcast mode is unavailable for this video.</string>
+</resources>
