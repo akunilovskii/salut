@@ -10,7 +10,7 @@
     <string name="feedback_send">Send</string>
     <string name="feedback_invalid">Check required fields and length limits (32 KB total). Your draft is saved.</string>
     <string name="feedback_rate">Too many requests. Try again later. Your draft is saved.</string>
-    <string name="feedback_failed">Could not confirm delivery. Check your connection and try again. Your draft is saved.</string>
+    <string name="feedback_failed">Could not confirm receipt. Check your connection and try again. Your draft is saved.</string>
     <string name="feedback_success">Feedback accepted. Thank you.</string>
     <string-array name="feedback_types"><item>Error</item><item>Improvement</item></string-array>
     <string-array name="feedback_screens">
@@ -33,4 +33,6 @@
     <string name="feedback_image_size">Each image must fit within 5 MB and 16 megapixels.</string>
     <string name="feedback_image_invalid">Choose a readable, static PNG or JPEG image.</string>
     <string name="feedback_image_upload">The images could not be sent. Your draft is saved. Try again.</string>
+    <string name="feedback_sending">Sending…</string>
+    <string name="feedback_retry">Retry</string>
 </resources>

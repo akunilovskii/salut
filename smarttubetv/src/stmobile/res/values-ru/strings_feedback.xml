@@ -10,7 +10,7 @@
     <string name="feedback_send">Отправить</string>
     <string name="feedback_invalid">Проверь обязательные поля и ограничения длины (всего до 32 КБ). Черновик сохранён.</string>
     <string name="feedback_rate">Слишком много запросов. Попробуй позже. Черновик сохранён.</string>
-    <string name="feedback_failed">Доставка не подтверждена. Проверь подключение и попробуй снова. Черновик сохранён.</string>
+    <string name="feedback_failed">Приём не подтверждён. Проверь подключение и попробуй снова. Черновик сохранён.</string>
     <string name="feedback_success">Сообщение принято. Спасибо.</string>
     <string-array name="feedback_types"><item>Ошибка</item><item>Улучшение</item></string-array>
     <string-array name="feedback_screens">
@@ -33,4 +33,6 @@
     <string name="feedback_image_size">Размер каждого изображения — до 5 МБ и 16 мегапикселей.</string>
     <string name="feedback_image_invalid">Выберите читаемое статичное изображение PNG или JPEG.</string>
     <string name="feedback_image_upload">Не удалось отправить изображения. Черновик сохранён. Повторите отправку.</string>
+    <string name="feedback_sending">Отправляем…</string>
+    <string name="feedback_retry">Повторить</string>
 </resources>
