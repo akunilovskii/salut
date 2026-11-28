@@ -602,6 +602,8 @@ public class VideoLoaderController extends BasePlayerController {
             //} else { // 18+ video or the video is hidden/removed
             //    scheduleNextVideoTimer(5_000);
             //}
+        } else if (player.openAudioOnly(formatInfo)) {
+            Log.d(TAG, "Handled audio-only playback request");
         } else if (formatInfo.isLive() && (formatInfo.containsDashUrl() || formatInfo.containsHlsUrl())) {
             // NEWTUBE(live): a live stream must ride a URL manifest - media3 refreshes it natively
             // (live window, manifest reload, behind-live-window recovery). The generated MPD is a

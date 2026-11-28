@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mobile_podcast">Подкаст</string>
+    <string name="mobile_podcast_on">Включён</string>
+    <string name="mobile_podcast_off">Выключен</string>
+    <string name="mobile_podcast_unavailable">Режим подкаста недоступен для этого ролика.</string>
+</resources>

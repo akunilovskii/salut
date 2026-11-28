@@ -28,6 +28,11 @@ import androidx.media3.exoplayer.dash.DefaultDashChunkSource;
 import androidx.media3.exoplayer.dash.manifest.DashManifest;
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist;
+import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist;
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylist;
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser;
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.MergingMediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
@@ -35,6 +40,7 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 import androidx.media3.exoplayer.upstream.BandwidthMeter;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
+import androidx.media3.exoplayer.upstream.ParsingLoadable;
 import androidx.media3.common.util.NetworkTypeObserver;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
@@ -972,9 +978,64 @@ public class Media3SourceFactory {
         return source;
     }
 
+    @Nullable
+    MediaSource fromPodcastFormatInfo(MediaItemFormatInfo info) {
+        ReadinessGate gate = ReadinessGate.forAnswer(info);
+        if (!info.isLive() && info.containsDashFormats()) {
+            StaticDashManifestParser parser = new StaticDashManifestParser();
+            try (InputStream mpd = info.createMpdStream()) {
+                if (mpd != null) {
+                    DashManifest manifest = parser.parse(GENERATED_MANIFEST_URI, mpd);
+                    return fromStaticManifest(PodcastManifests.audioOnly(manifest), parser, gate);
+                }
+            } catch (IOException e) {
+                // A manifest URL can still provide a separate stream.
+            }
+        }
+        if (info.containsDashUrl()) {
+            LiveDashManifestParser parser = new LiveDashManifestParser();
+            return new DashMediaSource.Factory(mHttpDataSourceFactory)
+                    .setManifestParser((uri, input) -> PodcastManifests.audioOnly(parser.parse(uri, input)))
+                    .setLoadErrorHandlingPolicy(newLoadErrorPolicy())
+                    .createMediaSource(new MediaItem.Builder().setUri(info.getDashManifestUrl())
+                            .setMimeType(MimeTypes.APPLICATION_MPD).build());
+        }
+        if (info.containsHlsUrl()) {
+            return new HlsMediaSource.Factory(gate != null ? gate.wrap(mHttpDataSourceFactory) : mHttpDataSourceFactory)
+                    .setPlaylistParserFactory(new HlsPlaylistParserFactory() {
+                        @Override
+                        public ParsingLoadable.Parser<HlsPlaylist> createPlaylistParser() {
+                            HlsPlaylistParser parser = new HlsPlaylistParser();
+                            return (uri, input) -> PodcastManifests.audioOnly(parser.parse(uri, input));
+                        }
+
+                        @Override
+                        public ParsingLoadable.Parser<HlsPlaylist> createPlaylistParser(
+                                HlsMultivariantPlaylist master, @Nullable HlsMediaPlaylist previous) {
+                            return new HlsPlaylistParser(master, previous);
+                        }
+                    })
+                    .setLoadErrorHandlingPolicy(newLoadErrorPolicy())
+                    .createMediaSource(new MediaItem.Builder().setUri(info.getHlsManifestUrl())
+                            .setMimeType(MimeTypes.APPLICATION_M3U8).build());
+        }
+        if (SabrSourcePreference.isEnabled(mContext) && SabrFormatAdapter.eligible(info)) {
+            try {
+                return sabrMediaSource(SabrFormatAdapter.adapt(info, true));
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private MediaSource sabrMediaSource(com.newtube.sabr.SabrStreamInfo info) {
+        return new com.newtube.sabr.SabrMediaSource(info, getSabrDataSourceFactory(), mBandwidthMeter);
+    }
+
     MediaSource fromSabrFormatInfo(MediaItemFormatInfo formatInfo) {
         com.newtube.sabr.SabrStreamInfo info = SabrFormatAdapter.adapt(formatInfo);
-        MediaSource source = new com.newtube.sabr.SabrMediaSource(info, getSabrDataSourceFactory(), mBandwidthMeter);
+        MediaSource source = sabrMediaSource(info);
         NetPath.log("sabr source=vod transport=okhttp cache=off tracks=" + info.tracks.size());
         if (formatInfo.getSubtitles() == null || formatInfo.getSubtitles().isEmpty()) return source;
         java.util.ArrayList<MediaSource> sources = new java.util.ArrayList<>();
@@ -1316,7 +1377,8 @@ public class Media3SourceFactory {
 
         @Override
         public long getRetryDelayMsFor(LoadErrorHandlingPolicy.LoadErrorInfo loadErrorInfo) {
-            if (isFatalTransportError(loadErrorInfo.exception)) {
+            if (PodcastManifests.Unavailable.causedBy(loadErrorInfo.exception)
+                    || isFatalTransportError(loadErrorInfo.exception)) {
                 return C.TIME_UNSET; // don't retry: surface the error to the app-level reload
             }
             if (isStartupNoProgressTimeout(

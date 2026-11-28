@@ -2,6 +2,7 @@ package com.newtube.mobile.ui.browse;
 
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 
 import android.app.Activity;
@@ -54,6 +55,25 @@ public class BrowseToolbarLayoutTest {
         activity.finish();
     }
 
+    @Test
+    public void podcastToggleDefaultsOffAndKeepsItsSelectionAfterReinflation() {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_NewTube);
+        activity.setContentView(R.layout.activity_mobile_browse);
+        View toggle = activity.findViewById(R.id.mobile_podcast_toggle);
+        assertFalse(toggle.isSelected());
+        toggle.performClick();
+
+        activity.setContentView(R.layout.activity_mobile_browse);
+        toggle = activity.findViewById(R.id.mobile_podcast_toggle);
+        assertTrue(toggle.isSelected());
+        toggle.performClick();
+
+        activity.setContentView(R.layout.activity_mobile_browse);
+        assertFalse(activity.findViewById(R.id.mobile_podcast_toggle).isSelected());
+        activity.finish();
+    }
+
     private void assertToolbar(int width) {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         activity.setTheme(R.style.Theme_NewTube);
@@ -65,16 +85,19 @@ public class BrowseToolbarLayoutTest {
         root.layout(0, 0, width, 800);
         TextView title = activity.findViewById(R.id.mobile_title_bar);
         int edge = title.getRight();
-        for (int id : new int[] {R.id.mobile_switch_audio, R.id.mobile_feedback_button, R.id.mobile_cast_button,
-                R.id.mobile_search_button, R.id.mobile_you_button_container}) {
+        for (int id : new int[] {R.id.mobile_podcast_toggle, R.id.mobile_switch_audio,
+                R.id.mobile_feedback_button, R.id.mobile_cast_button, R.id.mobile_search_button,
+                R.id.mobile_you_button_container}) {
             View button = activity.findViewById(id);
             assertTrue("Overlapping toolbar button " + id, button.getLeft() >= edge);
             assertTrue("Small toolbar touch target " + id, button.getWidth() >= 40);
             edge = button.getRight();
         }
         assertTrue(edge <= width);
-        float textWidth = title.getPaint().measureText(title.getText().toString());
-        assertTrue("Wordmark was clipped", textWidth <= title.getWidth() - title.getPaddingLeft() - title.getPaddingRight());
+        int wordmarkWidth = title.getCompoundDrawablesRelative()[0].getBounds().width();
+        assertTrue(wordmarkWidth > 0);
+        assertTrue("Wordmark was clipped", wordmarkWidth <= title.getWidth()
+                - title.getPaddingStart() - title.getPaddingEnd());
         activity.finish();
     }
 }

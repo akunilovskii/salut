@@ -1,12 +1,13 @@
 package com.newtube.mobile.ui.playback;
 
-import android.content.Context;
 import android.app.RemoteAction;
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.graphics.SurfaceTexture;
 import android.os.SystemClock;
 import android.view.View;
+import android.widget.ImageView;
 
 import androidx.annotation.Nullable;
 
@@ -16,6 +17,7 @@ import androidx.media3.ui.AspectRatioFrameLayout;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
+import com.newtube.mobile.player.PodcastMode;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
@@ -228,6 +230,17 @@ public final class MiniPlayerBridge {
     @Nullable
     public static SurfaceTexture getSessionTexture() {
         return isActive() ? sActivity.get().getSessionTexture() : null;
+    }
+
+    /** Keep the mini transport controls visible while hiding the video surface in podcast mode. */
+    public static void updatePodcastSurface(Context context, View texture, ImageView still) {
+        boolean enabled = PodcastMode.isEnabled(context);
+        if (texture != null) {
+            texture.setAlpha(enabled ? 0f : 1f);
+        }
+        if (enabled) {
+            still.setVisibility(View.GONE);
+        }
     }
 
     /** Last card frame, captured by Browse when it detaches; shown by the expanding player. */

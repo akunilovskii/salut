@@ -15,6 +15,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.app.PendingIntent;
@@ -118,6 +119,7 @@ import com.newtube.mobile.player.Media3DebugInfoManager;
 import com.newtube.mobile.player.Media3PlayerController;
 import com.newtube.mobile.player.Media3PlayerInitializer;
 import com.newtube.mobile.player.Media3SubtitleManager;
+import com.newtube.mobile.player.PodcastMode;
 import com.liskovsoft.smartyoutubetv2.common.prefs.GeneralData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
@@ -444,6 +446,10 @@ public class MobilePlaybackActivity extends MobileActivity
     private final Runnable mOrientationSettleCheck = () -> onPhoneOrientation(mLastPhoneDegrees);
     /** True while in true background audio-only playback (video renderer dropped); see setBackgroundAudioMode. */
     private boolean mBackgroundAudioMode;
+    private boolean mPodcastMode;
+    private SharedPreferences mPodcastPreferences;
+    private final SharedPreferences.OnSharedPreferenceChangeListener mPodcastListener =
+            (preferences, key) -> updatePodcastMode();
 
     // Background-playback foreground service (reuses THIS Activity's player; see MobilePlaybackService).
     private MobilePlaybackService mPlaybackService;
@@ -511,6 +517,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
         bindViews();
         setupVideoSurface();
+        mPodcastPreferences = PodcastMode.preferences(this);
+        mPodcastMode = PodcastMode.isEnabled(this);
+        updatePodcastSurface();
+        mPodcastPreferences.registerOnSharedPreferenceChangeListener(mPodcastListener);
         setupControls();
         setupWatchContent();
 
@@ -527,6 +537,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mPresenter = PlaybackPresenter.instance(this);
         mPlayerInitializer = new Media3PlayerInitializer(this);
         mExoPlayerController = new Media3PlayerController(this, mPresenter);
+        mExoPlayerController.setOnPodcastUnavailable(this::showPodcastUnavailable);
 
         mPresenter.setView(this);
         mPresenter.onViewInitialized();
@@ -1285,7 +1296,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         // An engine restart (error fix, network flap) while backgrounded builds a FRESH selector
         // with video re-enabled; re-apply the audio-only drop so the restart doesn't resume video.
-        if (mBackgroundAudioMode) {
+        if (mBackgroundAudioMode || mPodcastMode) {
             mExoPlayerController.setVideoTrackDisabled(true);
         }
 
@@ -1738,7 +1749,7 @@ public class MobilePlaybackActivity extends MobileActivity
     private void setBackgroundAudioMode(boolean enabled) {
         mBackgroundAudioMode = enabled;
         if (mExoPlayerController != null) {
-            mExoPlayerController.setVideoTrackDisabled(enabled);
+            mExoPlayerController.setVideoTrackDisabled(enabled || mPodcastMode);
             // NEWTUBE(keep-codec): no decoder kept for the next open while nothing is on screen.
             mExoPlayerController.onBackgroundAudio(enabled);
         }
@@ -1768,6 +1779,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     protected void onDestroy() {
+        mPodcastPreferences.unregisterOnSharedPreferenceChangeListener(mPodcastListener);
         if (mWatchSubscription != null) mWatchSubscription.cancel();
         if (mChannelAvatar != null) mChannelAvatar.cancel();
         DownloadRegistry.instance(this).removeListener(mDownloadsListener);
@@ -2601,7 +2613,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** Enter PiP with video-only content and native transport actions. */
     private void enterPipMode() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+        if (mPodcastMode || Build.VERSION.SDK_INT < Build.VERSION_CODES.O
                 || !Helpers.isPictureInPictureSupported(this)
                 || mIsInPip) {
             logPip("enter-skip");
@@ -2754,7 +2766,8 @@ public class MobilePlaybackActivity extends MobileActivity
      * activity, and the resume after it closes re-pushes the auto-enter flag (onResume).
      */
     private int getBackgroundMode() {
-        return PlayerData.instance(this).getBackgroundMode();
+        return mPodcastMode ? PlayerConstants.BACKGROUND_MODE_SOUND
+                : PlayerData.instance(this).getBackgroundMode();
     }
 
     /** Video aspect ratio for the PiP window, clamped to the range Android accepts (~0.42..2.39). */
@@ -5172,7 +5185,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** New video on this reused view: thumbnail over the stale frame until the new first frame. */
     private void maybeShowLoadingStill(Video item) {
-        if (item == null || item.videoId == null || mVideoStill == null
+        if (mPodcastMode || item == null || item.videoId == null || mVideoStill == null
                 || Helpers.equals(item.videoId, mStillVideoId)) {
             return;
         }
@@ -5284,7 +5297,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** Mini hand-off: show a captured frame while the re-parented texture paints (1-2 frames). */
     private void showHandoffStill(Bitmap frame) {
-        if (mVideoStill == null || frame == null) {
+        if (mPodcastMode || mVideoStill == null || frame == null) {
             return;
         }
         mStillAwaitReady = false;
@@ -6336,7 +6349,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // can feed only one GL consumer at a time). The codec keeps decoding into the briefly
         // consumer-less texture - audio and playback never hiccup - and the card picks the live
         // stream up without any surface change on the player.
-        if (mVideoTexture != null && mVideoTexture.isAvailable()) {
+        if (!mPodcastMode && mVideoTexture != null && mVideoTexture.isAvailable()) {
             // A completed dismiss only needs a mini-card-sized bridge frame. Reading the entire
             // video TextureView back to a Bitmap on ACTION_UP forces a much larger GPU->CPU copy
             // on the UI thread and was the remaining hitch at the end of the gesture. Channel
@@ -8851,7 +8864,53 @@ public class MobilePlaybackActivity extends MobileActivity
     public void prebuildNextSource(MediaItemFormatInfo formatInfo) {
         // NEWTUBE(prepare-stash): pre-build + stash the likely next video's MediaSource so the
         // auto-advance open skips the MPD gen+parse (TV keeps the no-op PlayerEngine default).
-        mExoPlayerController.prebuildNextSource(formatInfo);
+        if (!mPodcastMode) {
+            mExoPlayerController.prebuildNextSource(formatInfo);
+        }
+    }
+
+    private void updatePodcastMode() {
+        boolean enabled = PodcastMode.isEnabled(this);
+        if (mPodcastMode == enabled) {
+            return;
+        }
+        mPodcastMode = enabled;
+        updatePodcastSurface();
+        updatePipActions();
+        Video current = getVideo();
+        if (mPlayer != null && current != null && !isFinishing()) {
+            if (mExoPlayerController.containsMedia() && getPositionMs() > 0) {
+                current.pendingPosMs = getPositionMs();
+            }
+            reloadPlayback();
+        }
+        if (mExoPlayerController != null) {
+            mExoPlayerController.setVideoTrackDisabled(mBackgroundAudioMode || mPodcastMode);
+        }
+    }
+
+    private void updatePodcastSurface() {
+        mVideoTexture.setAlpha(mPodcastMode ? 0f : 1f);
+        if (mPodcastMode) {
+            mStillAwaitReady = false;
+            mStillAwaitFrame = false;
+            mVideoStill.animate().cancel();
+            mVideoStill.setVisibility(View.GONE);
+        }
+    }
+
+    private void showPodcastUnavailable() {
+        showProgressBar(false);
+        showPlaybackNotice(getString(R.string.mobile_podcast_unavailable));
+    }
+
+    @Override
+    public boolean openAudioOnly(MediaItemFormatInfo formatInfo) {
+        if (!mPodcastMode) {
+            return false;
+        }
+        mExoPlayerController.openPodcast(formatInfo);
+        return true;
     }
 
     @Override
@@ -8891,7 +8950,11 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void openUrlList(List<String> urlList) {
-        mExoPlayerController.openUrlList(urlList);
+        if (mPodcastMode) {
+            showPodcastUnavailable();
+        } else {
+            mExoPlayerController.openUrlList(urlList);
+        }
     }
 
     @Override
