@@ -54,7 +54,8 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
     private static final String VOLUME = "volume";
     private static final String CONNECTED = "connected";
     private static final String SELECTED = "selected";
-    static final String SHOW_BUTTON = "show_button";
+    // Older versions defaulted to showing the buttons. Require a new explicit choice.
+    static final String SHOW_BUTTON = "switch_buttons_opt_in";
     private static final String ADDRESS = "address";
     private static final int DEFAULT_VOLUME = 100;
     private static final int FRAME_BYTES = 3840;

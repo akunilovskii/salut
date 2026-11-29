@@ -42,7 +42,7 @@ public class GeneralSettingsTest {
         assertTrue(restored.checked.getAsBoolean());
         restored.toggle.set(false);
         assertFalse(switchRow.checked.getAsBoolean());
-        assertTrue(context.getSharedPreferences("switch_audio_output", 0).contains("show_button"));
+        assertTrue(context.getSharedPreferences("switch_audio_output", 0).contains("switch_buttons_opt_in"));
     }
 
     @Test public void bothRepositoryActionsUseSalutWhileTheLicenceKeepsItsUpstreamSource() {

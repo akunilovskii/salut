@@ -62,6 +62,29 @@ public class SwitchAudioTest {
                 .getString("address", null));
     }
 
+    @Test public void legacyEnabledSwitchRequiresANewOptIn() {
+        android.content.SharedPreferences preferences =
+                context.getSharedPreferences("switch_audio_output", Context.MODE_PRIVATE);
+        preferences.edit().remove(SwitchAudioOutput.SHOW_BUTTON).putBoolean("show_button", true)
+                .putBoolean("selected", true).putInt("volume", 42).apply();
+
+        assertFalse(SwitchAudioOutput.isButtonShown(context));
+        assertFalse(output.isSelected());
+        output.connect();
+        assertFalse(output.isConnecting());
+        output.setVolume(80);
+        assertEquals(42, SwitchAudioOutput.getSavedVolume(context));
+
+        SwitchAudioOutput.setButtonShown(context, true);
+        SwitchAudioOutput restarted = new SwitchAudioOutput(context, (connected, failed) -> { });
+        assertTrue(SwitchAudioOutput.isButtonShown(context));
+        assertFalse(restarted.isSelected());
+        assertFalse(restarted.isConnecting());
+        SwitchAudioOutput.setButtonShown(context, false);
+        assertFalse(SwitchAudioOutput.isButtonShown(context));
+        assertTrue(preferences.contains(SwitchAudioOutput.SHOW_BUTTON));
+    }
+
     @Test public void phonePreservesPcmAndDoesNotTransmit() throws Exception {
         assertPhonePcm();
     }
