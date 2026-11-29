@@ -20,6 +20,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BODY = 32768
+MAX_STATUS_BODY = 128
 MAX_IMAGES = 3
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 16_000_000
@@ -187,6 +188,7 @@ class Server(ThreadingHTTPServer):
         self.image_slots = threading.BoundedSemaphore(min(2, concurrency))
         self.timeout_seconds = timeout
         self.rate = RateLimit(per_ip, total)
+        self.status_rate = RateLimit(per_ip, total)
         self.trusted_proxies = {str(ipaddress.ip_address(p)) for p in trusted_proxies}
         super().__init__(address, Handler)
 
@@ -257,12 +259,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         image_slot = False
         try:
-            if self.path != '/v1/feedback':
+            checking = self.path == '/v1/feedback/status'
+            if not checking and self.path != '/v1/feedback':
                 raise ValueError()
             address = str(ipaddress.ip_address(self.client_address[0]))
             if address in self.server.trusted_proxies:
                 address = str(ipaddress.ip_address(self.headers.get('X-Salut-Client-IP', '')))
-            if not self.server.rate.allow(address):
+            rate = self.server.status_rate if checking else self.server.rate
+            if not rate.allow(address):
                 self.reply(429, {'error': 'Rate limit'})
                 return
             lengths = self.headers.get_all('Content-Length', [])
@@ -273,7 +277,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get('Transfer-Encoding') or content_type not in ('application/json', IMAGE_REQUEST):
                 raise ValueError()
             with_images = content_type == IMAGE_REQUEST
-            if length > (MAX_IMAGE_BODY if with_images else MAX_BODY):
+            if checking and with_images:
+                raise ValueError()
+            limit = MAX_STATUS_BODY if checking else MAX_IMAGE_BODY if with_images else MAX_BODY
+            if length > limit:
                 self.reply(413, {'error': 'Body too large'})
                 return
             timeout = self.server.timeout_seconds
@@ -301,6 +308,9 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError()
                     obj[key] = item
                 return obj
+            if checking:
+                self.check_status(json.loads(body.decode('utf-8'), object_pairs_hook=unique))
+                return
             message, images = unpack_images(body) if with_images else (body, ())
             value = normalize(json.loads(message.decode('utf-8'), object_pairs_hook=unique))
             db = connect(self.server.database)
@@ -321,6 +331,24 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             if image_slot:
                 self.server.image_slots.release()
+
+    def check_status(self, value):
+        if not isinstance(value, dict) or value.keys() != {'reportId'}:
+            raise ValueError()
+        report_id = value['reportId']
+        if not isinstance(report_id, str):
+            raise ValueError()
+        identifier = uuid.UUID(report_id)
+        if identifier.version != 4 or str(identifier) != report_id:
+            raise ValueError()
+        db = connect(self.server.database)
+        try:
+            exists = db.execute('SELECT 1 FROM feedback WHERE report_id=?',
+                                (report_id,)).fetchone() is not None
+        finally:
+            db.close()
+        self.reply(200 if exists else 404,
+                   {'reportId': report_id, 'status': 'accepted' if exists else 'not_found'})
 
 
 def main():
