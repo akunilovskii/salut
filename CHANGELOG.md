@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Switch audio on phones:** Turn on Show Switch button in Settings > General to show the Switch buttons in Browse and the player. Turning it off returns audio to the phone.
+
 ## 1.19.0 - 2026-11-26
 
 - **Feedback images:** Attach up to three static PNG or JPEG images using Android's file picker. Preview or remove images beneath Description. JPEGs keep their intended orientation. Attachments stay with the session draft and are retried together with the message until the receiver confirms acceptance.
