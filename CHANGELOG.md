@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Switch audio on phones:** Turn on Show Switch button in Settings > General to show the Switch buttons in Browse and the player, even if they were visible before updating. Turning it off returns audio to the phone.
+- **Switch audio on phones:** After updating, enable Show Switch button in Settings > General to display the Switch audio button on both the Browse and player screens. Turning the setting off returns audio to the phone.
 
 ## 1.19.0 - 2026-11-26
 
