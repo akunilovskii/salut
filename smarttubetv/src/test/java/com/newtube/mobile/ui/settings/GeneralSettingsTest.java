@@ -34,13 +34,15 @@ public class GeneralSettingsTest {
                 R.string.mobile_settings_youtube_links).contentEquals(row.title)).findFirst().get();
         assertEquals(SettingsRow.KIND_LINK, links.kind);
         assertEquals(SettingsPages.YOUTUBE_LINKS, links.page);
-        assertTrue(switchRow.checked.getAsBoolean());
-        switchRow.toggle.set(false);
-        assertFalse(SwitchAudioOutput.isButtonShown(context));
+        assertFalse(switchRow.checked.getAsBoolean());
+        switchRow.toggle.set(true);
+        assertTrue(SwitchAudioOutput.isButtonShown(context));
         SettingsRow restored = AppPages.general(context).rows.stream().filter(row -> context.getString(
                 R.string.mobile_settings_show_switch).contentEquals(row.title)).findFirst().get();
-        assertFalse(restored.checked.getAsBoolean());
-        restored.toggle.set(true);
+        assertTrue(restored.checked.getAsBoolean());
+        restored.toggle.set(false);
+        assertFalse(switchRow.checked.getAsBoolean());
+        assertTrue(context.getSharedPreferences("switch_audio_output", 0).contains("show_button"));
     }
 
     @Test public void bothRepositoryActionsUseSalutWhileTheLicenceKeepsItsUpstreamSource() {
