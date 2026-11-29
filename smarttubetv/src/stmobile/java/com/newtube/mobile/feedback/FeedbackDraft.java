@@ -110,9 +110,13 @@ public final class FeedbackDraft {
     }
 
     public static boolean accepted(int code, String receipt, String payload) {
+        return code == 202 && matchesReceipt(receipt, payload);
+    }
+
+    static boolean matchesReceipt(String receipt, String payload) {
         try {
             JSONObject j = new JSONObject(receipt);
-            return code == 202 && "accepted".equals(j.optString("status"))
+            return "accepted".equals(j.optString("status"))
                     && new JSONObject(payload).getString("reportId").equals(j.getString("reportId"));
         } catch (Exception e) { return false; }
     }
