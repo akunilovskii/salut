@@ -44,6 +44,7 @@ import androidx.media3.exoplayer.upstream.ParsingLoadable;
 import androidx.media3.common.util.NetworkTypeObserver;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
+import com.liskovsoft.youtubeapi.formatbuilders.mpdbuilder.YouTubeMPDBuilder;
 import com.liskovsoft.sharedutils.cronet.CronetManager;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.okhttp.OkHttpManager;
@@ -983,7 +984,7 @@ public class Media3SourceFactory {
         ReadinessGate gate = ReadinessGate.forAnswer(info);
         if (!info.isLive() && info.containsDashFormats()) {
             StaticDashManifestParser parser = new StaticDashManifestParser();
-            try (InputStream mpd = info.createMpdStream()) {
+            try (InputStream mpd = YouTubeMPDBuilder.fromAudio(info).build()) {
                 if (mpd != null) {
                     DashManifest manifest = parser.parse(GENERATED_MANIFEST_URI, mpd);
                     return fromStaticManifest(PodcastManifests.audioOnly(manifest), parser, gate);
@@ -1018,6 +1019,13 @@ public class Media3SourceFactory {
                     .setLoadErrorHandlingPolicy(newLoadErrorPolicy())
                     .createMediaSource(new MediaItem.Builder().setUri(info.getHlsManifestUrl())
                             .setMimeType(MimeTypes.APPLICATION_M3U8).build());
+        }
+        if (info.isLive() && info.containsDashFormats()) {
+            try (InputStream mpd = YouTubeMPDBuilder.fromAudio(info).build()) {
+                return mpd != null ? fromLiveDashManifest(mpd, true) : null;
+            } catch (IOException e) {
+                return null;
+            }
         }
         if (SabrSourcePreference.isEnabled(mContext) && SabrFormatAdapter.eligible(info)) {
             try {
@@ -1097,7 +1105,7 @@ public class Media3SourceFactory {
         }
 
         if (isLive) {
-            return fromLiveDashManifest(dashManifest);
+            return fromLiveDashManifest(dashManifest, false);
         }
 
         StaticDashManifestParser parser = new StaticDashManifestParser();
@@ -1155,7 +1163,7 @@ public class Media3SourceFactory {
      * inside the generated MPD are absolute, so the fake base URI never matters.
      */
     @Nullable
-    private MediaSource fromLiveDashManifest(InputStream dashManifest) {
+    private MediaSource fromLiveDashManifest(InputStream dashManifest, boolean audioOnly) {
         byte[] manifestBytes;
         try {
             manifestBytes = readAllBytes(dashManifest);
@@ -1172,11 +1180,17 @@ public class Media3SourceFactory {
         return new DashMediaSource.Factory(
                         new DefaultDashChunkSource.Factory(mHttpDataSourceFactory),
                         /* manifestDataSourceFactory= */ DataSchemeDataSource::new)
+                .setManifestParser(generatedLiveDashParser(audioOnly))
                 .setLoadErrorHandlingPolicy(newLoadErrorPolicy())
                 .createMediaSource(new MediaItem.Builder()
                         .setUri(dataUri)
                         .setMimeType(MimeTypes.APPLICATION_MPD)
                         .build());
+    }
+
+    static ParsingLoadable.Parser<DashManifest> generatedLiveDashParser(boolean audioOnly) {
+        DashManifestParser parser = new DashManifestParser();
+        return audioOnly ? (uri, input) -> PodcastManifests.audioOnly(parser.parse(uri, input)) : parser;
     }
 
     private static byte[] readAllBytes(InputStream is) throws IOException {

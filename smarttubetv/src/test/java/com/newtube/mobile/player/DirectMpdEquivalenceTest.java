@@ -19,8 +19,10 @@ import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist;
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylist;
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser;
 
+import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.youtubeapi.common.helpers.AppClient;
+import com.liskovsoft.youtubeapi.formatbuilders.mpdbuilder.YouTubeMPDBuilder;
 import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItemFormatInfo;
 import com.liskovsoft.youtubeapi.videoinfo.models.VideoInfo;
 
@@ -355,6 +357,78 @@ public class DirectMpdEquivalenceTest {
 
         assertThrows(PodcastManifests.Unavailable.class, () -> PodcastManifests.audioOnly(muxed));
         assertThrows(PodcastManifests.Unavailable.class, () -> PodcastManifests.audioOnly(media));
+    }
+
+    @Test
+    public void generatedLiveFallbackKeepsDynamicAudioAndOrdinaryVideo() throws Exception {
+        String mpd = liveDash(VIDEO_DASH + AUDIO_DASH);
+        DashManifest ordinary = Media3SourceFactory.generatedLiveDashParser(false).parse(PODCAST_BASE, bytes(mpd));
+        DashManifest podcast = Media3SourceFactory.generatedLiveDashParser(true).parse(PODCAST_BASE, bytes(mpd));
+
+        assertTrue(ordinary.dynamic);
+        assertTrue(podcast.dynamic);
+        assertEquals(ordinary.availabilityStartTimeMs, podcast.availabilityStartTimeMs);
+        assertEquals(ordinary.minUpdatePeriodMs, podcast.minUpdatePeriodMs);
+        assertEquals(ordinary.timeShiftBufferDepthMs, podcast.timeShiftBufferDepthMs);
+        assertEquals(C.TRACK_TYPE_VIDEO, ordinary.getPeriod(0).adaptationSets.get(0).type);
+        assertEquals(2, ordinary.getPeriod(0).adaptationSets.size());
+        assertEquals(1, podcast.getPeriod(0).adaptationSets.size());
+        assertEquals(C.TRACK_TYPE_AUDIO, podcast.getPeriod(0).adaptationSets.get(0).type);
+        assertEquals("audio", podcast.getPeriod(0).adaptationSets.get(0).representations.get(0).format.id);
+    }
+
+    @Test
+    public void generatedLiveFallbackRejectsVideoOnlyForPodcast() throws Exception {
+        String mpd = liveDash(VIDEO_DASH);
+        assertTrue(Media3SourceFactory.generatedLiveDashParser(false).parse(PODCAST_BASE, bytes(mpd)).dynamic);
+        assertThrows(PodcastManifests.Unavailable.class,
+                () -> Media3SourceFactory.generatedLiveDashParser(true).parse(PODCAST_BASE, bytes(mpd)));
+    }
+
+    @Test
+    public void generatedPodcastManifestSkipsVideoBeforeReadingItsSegmentMetadata() throws Exception {
+        String json = Files.readString(new File(FIXTURES, "visionos_dQw4w9WgXcQ.json").toPath());
+        MediaItemFormatInfo original = info("generated-podcast", json);
+        List<MediaFormat> formats = new ArrayList<>();
+        for (MediaFormat format : original.getAdaptiveFormats()) {
+            if (format.getMimeType().startsWith("video/")) {
+                formats.add((MediaFormat) java.lang.reflect.Proxy.newProxyInstance(
+                        MediaFormat.class.getClassLoader(), new Class<?>[] {MediaFormat.class},
+                        (proxy, method, args) -> {
+                            if (method.getName().equals("getMimeType")) return format.getMimeType();
+                            throw new AssertionError("Podcast touched video metadata: " + method.getName());
+                        }));
+            } else {
+                formats.add(format);
+            }
+        }
+        MediaItemFormatInfo guarded = (MediaItemFormatInfo) java.lang.reflect.Proxy.newProxyInstance(
+                MediaItemFormatInfo.class.getClassLoader(), new Class<?>[] {MediaItemFormatInfo.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getAdaptiveFormats": return formats;
+                        case "isLive": return true;
+                        case "getSegmentDurationUs": return 2_000_000;
+                        default: return method.invoke(original, args);
+                    }
+                });
+
+        try (InputStream xml = YouTubeMPDBuilder.fromAudio(guarded).build()) {
+            assertNotNull(xml);
+            DashManifest manifest = new DashManifestParser().parse(PODCAST_BASE, xml);
+            assertTrue(manifest.dynamic);
+            List<AdaptationSet> sets = manifest.getPeriod(0).adaptationSets;
+            assertTrue(!sets.isEmpty());
+            for (AdaptationSet set : sets) {
+                assertEquals(C.TRACK_TYPE_AUDIO, set.type);
+            }
+        }
+    }
+
+    private static String liveDash(String tracks) {
+        return "<MPD type=\"dynamic\" availabilityStartTime=\"2026-11-29T00:00:00Z\""
+                + " minimumUpdatePeriod=\"PT5S\" timeShiftBufferDepth=\"PT30S\">"
+                + "<Period start=\"PT0S\">" + tracks + "</Period></MPD>";
     }
 
     private static DashManifest dash(String period) throws Exception {
