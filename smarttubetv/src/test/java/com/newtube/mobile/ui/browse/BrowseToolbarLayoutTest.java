@@ -60,17 +60,26 @@ public class BrowseToolbarLayoutTest {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         activity.setTheme(R.style.Theme_NewTube);
         activity.setContentView(R.layout.activity_mobile_browse);
-        View toggle = activity.findViewById(R.id.mobile_podcast_toggle);
+        android.widget.ImageButton toggle = activity.findViewById(R.id.mobile_podcast_toggle);
         assertFalse(toggle.isSelected());
+        assertEquals(255, toggle.getImageAlpha());
+        assertEquals(activity.getColor(R.color.mobile_color_on_surface),
+                toggle.getImageTintList().getDefaultColor());
         toggle.performClick();
 
         activity.setContentView(R.layout.activity_mobile_browse);
         toggle = activity.findViewById(R.id.mobile_podcast_toggle);
         assertTrue(toggle.isSelected());
+        assertEquals(activity.getColor(R.color.mobile_color_cast_active),
+                toggle.getImageTintList().getDefaultColor());
         toggle.performClick();
 
         activity.setContentView(R.layout.activity_mobile_browse);
-        assertFalse(activity.findViewById(R.id.mobile_podcast_toggle).isSelected());
+        toggle = activity.findViewById(R.id.mobile_podcast_toggle);
+        assertFalse(toggle.isSelected());
+        assertEquals(255, toggle.getImageAlpha());
+        assertEquals(activity.getColor(R.color.mobile_color_on_surface),
+                toggle.getImageTintList().getDefaultColor());
         activity.finish();
     }
 

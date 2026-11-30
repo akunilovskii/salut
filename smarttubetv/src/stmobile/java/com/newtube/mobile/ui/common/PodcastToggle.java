@@ -52,7 +52,6 @@ public final class PodcastToggle extends AppCompatImageButton {
     private void refresh() {
         boolean enabled = mPreferences.getBoolean(PodcastMode.ENABLED, false);
         setSelected(enabled);
-        setImageAlpha(enabled ? 255 : 155);
         setImageTintList(enabled ? mActiveTint : mDefaultTint);
         ViewCompat.setStateDescription(this, getContext().getText(enabled
                 ? R.string.mobile_podcast_on : R.string.mobile_podcast_off));
