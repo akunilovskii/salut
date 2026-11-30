@@ -1302,6 +1302,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         mPlayer = mPlayerInitializer.createPlayer(
                 trackSelector, mExoPlayerController.getMediaSourceFactory().getBandwidthMeter());
+        updatePodcastWakeMode();
         // NEWTUBE(diagnostics): media3's stock per-event logcat tap (tag EventLogger) - track/ABR
         // switches, renderer state, loadError. Debug builds only, kept permanently.
         // NOTE: stock EventLogger does NOT emit loadStarted/loadCompleted lines, so per-chunk
@@ -8875,6 +8876,7 @@ public class MobilePlaybackActivity extends MobileActivity
             return;
         }
         mPodcastMode = enabled;
+        updatePodcastWakeMode();
         updatePodcastSurface();
         updatePipActions();
         Video current = getVideo();
@@ -8886,6 +8888,15 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         if (mExoPlayerController != null) {
             mExoPlayerController.setVideoTrackDisabled(mBackgroundAudioMode || mPodcastMode);
+        }
+    }
+
+    private void updatePodcastWakeMode() {
+        if (mPlayer != null) {
+            // Give Media3 ownership of CPU and Wi-Fi locks during podcast playback, including
+            // buffering. It releases them when playback is paused, ended or released.
+            mPlayer.setWakeMode(mPodcastMode ? androidx.media3.common.C.WAKE_MODE_NETWORK
+                    : androidx.media3.common.C.WAKE_MODE_NONE);
         }
     }
 
