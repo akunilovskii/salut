@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Phone podcast mode:** Use the Podcast button in the phone toolbar to play a separate audio stream in the background or with the screen off. The app remembers the setting and returns to video at the current position when you switch it off. If the video has no supported separate audio stream, the player shows a notice. Scheduled livestreams keep checking for the broadcast to begin.
+- **Phone podcast mode:** Use the Podcast button in the phone toolbar to play a separate audio stream in the background or with the screen off. The app remembers the setting and returns to video at the current position when you switch it off. If the video has no supported separate audio stream, the player shows a notice. Scheduled livestreams keep checking for the broadcast to begin. The inactive Podcast icon matches the other toolbar icons.
 
 ## 1.19.0 - 2026-11-26
 
