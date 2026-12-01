@@ -4,4 +4,5 @@
     <string name="mobile_podcast_on">Включён</string>
     <string name="mobile_podcast_off">Выключен</string>
     <string name="mobile_podcast_unavailable">Режим подкаста недоступен для этого ролика.</string>
+    <string name="mobile_podcast_hint">Режим подкаста. Ролики воспроизводятся без видео</string>
 </resources>
