@@ -129,6 +129,10 @@ public class BrowseToolbarLayoutTest {
         return (PopupWindow) field.get(toggle);
     }
 
+    private static int centerX(View view) {
+        return view.getLeft() + view.getWidth() / 2;
+    }
+
     private void assertToolbar(int width) {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         activity.setTheme(R.style.Theme_NewTube);
@@ -149,6 +153,19 @@ public class BrowseToolbarLayoutTest {
             edge = button.getRight();
         }
         assertTrue(edge <= width);
+        View podcast = activity.findViewById(R.id.mobile_podcast_toggle);
+        View switchAudio = activity.findViewById(R.id.mobile_switch_audio);
+        View feedback = activity.findViewById(R.id.mobile_feedback_button);
+        View cast = activity.findViewById(R.id.mobile_cast_button);
+        int actionSpacing = centerX(cast) - centerX(feedback);
+        assertEquals(actionSpacing, centerX(switchAudio) - centerX(podcast));
+        assertEquals(actionSpacing, centerX(feedback) - centerX(switchAudio));
+
+        switchAudio.setVisibility(View.GONE);
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, width, 800);
+        assertEquals(actionSpacing, centerX(feedback) - centerX(podcast));
         int wordmarkWidth = title.getCompoundDrawablesRelative()[0].getBounds().width();
         assertTrue(wordmarkWidth > 0);
         assertTrue("Wordmark was clipped", wordmarkWidth <= title.getWidth()

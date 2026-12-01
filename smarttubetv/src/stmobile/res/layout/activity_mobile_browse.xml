@@ -65,7 +65,7 @@
 
     <com.newtube.mobile.ui.common.PodcastToggle
         android:id="@+id/mobile_podcast_toggle"
-        android:layout_width="48dp"
+        android:layout_width="@dimen/mobile_icon_action_width"
         android:layout_height="@dimen/mobile_browse_top_bar_height"
         app:layout_constraintEnd_toStartOf="@id/mobile_switch_audio"
         app:layout_constraintTop_toTopOf="@id/mobile_title_bar" />
