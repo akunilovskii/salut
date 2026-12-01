@@ -4,17 +4,25 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 
 import android.app.Application;
 import android.net.Uri;
 
 import androidx.media3.exoplayer.dash.manifest.AdaptationSet;
+import androidx.media3.common.C;
 import androidx.media3.exoplayer.dash.manifest.DashManifest;
+import androidx.media3.exoplayer.dash.manifest.DashManifestParser;
 import androidx.media3.exoplayer.dash.manifest.Period;
 import androidx.media3.exoplayer.dash.manifest.Representation;
+import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist;
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylist;
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser;
 
+import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.youtubeapi.common.helpers.AppClient;
+import com.liskovsoft.youtubeapi.formatbuilders.mpdbuilder.YouTubeMPDBuilder;
 import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItemFormatInfo;
 import com.liskovsoft.youtubeapi.videoinfo.models.VideoInfo;
 
@@ -302,5 +310,137 @@ public class DirectMpdEquivalenceTest {
             }
         }
         return sb.append('}').toString();
+    }
+
+    private static final Uri PODCAST_BASE = Uri.parse("https://example.com/manifest");
+    private static final String VIDEO_DASH = "<AdaptationSet contentType=\"video\" mimeType=\"video/mp4\" codecs=\"avc1.64001e\">"
+            + "<Representation id=\"video\" bandwidth=\"100000\"><BaseURL>video.mp4</BaseURL>"
+            + "</Representation></AdaptationSet>";
+    private static final String AUDIO_DASH = "<AdaptationSet contentType=\"audio\" mimeType=\"audio/mp4\" codecs=\"mp4a.40.2\">"
+            + "<Representation id=\"audio\" bandwidth=\"1000\"><BaseURL>audio.mp4</BaseURL>"
+            + "</Representation></AdaptationSet>";
+    private static final String MUXED_HLS = "#EXT-X-STREAM-INF:BANDWIDTH=200000,"
+            + "RESOLUTION=640x360,CODECS=\"avc1.64001e,mp4a.40.2\"\nvideo.m3u8\n";
+
+    @Test
+    public void dashDropsVideoBeforePreparingAndPreservesDuration() throws Exception {
+        DashManifest original = dash(VIDEO_DASH + AUDIO_DASH);
+        DashManifest filtered = PodcastManifests.audioOnly(original);
+
+        assertEquals(2, original.getPeriod(0).adaptationSets.size());
+        assertEquals(1, filtered.getPeriod(0).adaptationSets.size());
+        assertEquals(C.TRACK_TYPE_AUDIO, filtered.getPeriod(0).adaptationSets.get(0).type);
+        assertEquals("audio", filtered.getPeriod(0).adaptationSets.get(0).representations.get(0).format.id);
+        assertEquals(original.durationMs, filtered.durationMs);
+    }
+
+    @Test
+    public void dashRejectsVideoOnly() throws Exception {
+        DashManifest original = dash(VIDEO_DASH);
+        assertThrows(PodcastManifests.Unavailable.class, () -> PodcastManifests.audioOnly(original));
+    }
+
+    @Test
+    public void hlsStartsWithSeparateAudioRendition() throws Exception {
+        HlsPlaylist original = hls("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"English\","
+                + "DEFAULT=YES,URI=\"audio.m3u8\"\n" + MUXED_HLS);
+        HlsMultivariantPlaylist filtered = PodcastManifests.audioOnly(original);
+
+        assertEquals(1, filtered.mediaPlaylistUrls.size());
+        assertEquals(Uri.parse("https://example.com/audio.m3u8"), filtered.variants.get(0).url);
+    }
+
+    @Test
+    public void hlsRejectsMuxedMasterAndUntypedMediaPlaylist() throws Exception {
+        HlsPlaylist muxed = hls(MUXED_HLS);
+        HlsPlaylist media = hls("#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nsegment.ts\n#EXT-X-ENDLIST\n");
+
+        assertThrows(PodcastManifests.Unavailable.class, () -> PodcastManifests.audioOnly(muxed));
+        assertThrows(PodcastManifests.Unavailable.class, () -> PodcastManifests.audioOnly(media));
+    }
+
+    @Test
+    public void generatedLiveFallbackKeepsDynamicAudioAndOrdinaryVideo() throws Exception {
+        String mpd = liveDash(VIDEO_DASH + AUDIO_DASH);
+        DashManifest ordinary = Media3SourceFactory.generatedLiveDashParser(false).parse(PODCAST_BASE, bytes(mpd));
+        DashManifest podcast = Media3SourceFactory.generatedLiveDashParser(true).parse(PODCAST_BASE, bytes(mpd));
+
+        assertTrue(ordinary.dynamic);
+        assertTrue(podcast.dynamic);
+        assertEquals(ordinary.availabilityStartTimeMs, podcast.availabilityStartTimeMs);
+        assertEquals(ordinary.minUpdatePeriodMs, podcast.minUpdatePeriodMs);
+        assertEquals(ordinary.timeShiftBufferDepthMs, podcast.timeShiftBufferDepthMs);
+        assertEquals(C.TRACK_TYPE_VIDEO, ordinary.getPeriod(0).adaptationSets.get(0).type);
+        assertEquals(2, ordinary.getPeriod(0).adaptationSets.size());
+        assertEquals(1, podcast.getPeriod(0).adaptationSets.size());
+        assertEquals(C.TRACK_TYPE_AUDIO, podcast.getPeriod(0).adaptationSets.get(0).type);
+        assertEquals("audio", podcast.getPeriod(0).adaptationSets.get(0).representations.get(0).format.id);
+    }
+
+    @Test
+    public void generatedLiveFallbackRejectsVideoOnlyForPodcast() throws Exception {
+        String mpd = liveDash(VIDEO_DASH);
+        assertTrue(Media3SourceFactory.generatedLiveDashParser(false).parse(PODCAST_BASE, bytes(mpd)).dynamic);
+        assertThrows(PodcastManifests.Unavailable.class,
+                () -> Media3SourceFactory.generatedLiveDashParser(true).parse(PODCAST_BASE, bytes(mpd)));
+    }
+
+    @Test
+    public void generatedPodcastManifestSkipsVideoBeforeReadingItsSegmentMetadata() throws Exception {
+        String json = Files.readString(new File(FIXTURES, "visionos_dQw4w9WgXcQ.json").toPath());
+        MediaItemFormatInfo original = info("generated-podcast", json);
+        List<MediaFormat> formats = new ArrayList<>();
+        for (MediaFormat format : original.getAdaptiveFormats()) {
+            if (format.getMimeType().startsWith("video/")) {
+                formats.add((MediaFormat) java.lang.reflect.Proxy.newProxyInstance(
+                        MediaFormat.class.getClassLoader(), new Class<?>[] {MediaFormat.class},
+                        (proxy, method, args) -> {
+                            if (method.getName().equals("getMimeType")) return format.getMimeType();
+                            throw new AssertionError("Podcast touched video metadata: " + method.getName());
+                        }));
+            } else {
+                formats.add(format);
+            }
+        }
+        MediaItemFormatInfo guarded = (MediaItemFormatInfo) java.lang.reflect.Proxy.newProxyInstance(
+                MediaItemFormatInfo.class.getClassLoader(), new Class<?>[] {MediaItemFormatInfo.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getAdaptiveFormats": return formats;
+                        case "isLive": return true;
+                        case "getSegmentDurationUs": return 2_000_000;
+                        default: return method.invoke(original, args);
+                    }
+                });
+
+        try (InputStream xml = YouTubeMPDBuilder.fromAudio(guarded).build()) {
+            assertNotNull(xml);
+            DashManifest manifest = new DashManifestParser().parse(PODCAST_BASE, xml);
+            assertTrue(manifest.dynamic);
+            List<AdaptationSet> sets = manifest.getPeriod(0).adaptationSets;
+            assertTrue(!sets.isEmpty());
+            for (AdaptationSet set : sets) {
+                assertEquals(C.TRACK_TYPE_AUDIO, set.type);
+            }
+        }
+    }
+
+    private static String liveDash(String tracks) {
+        return "<MPD type=\"dynamic\" availabilityStartTime=\"2026-11-29T00:00:00Z\""
+                + " minimumUpdatePeriod=\"PT5S\" timeShiftBufferDepth=\"PT30S\">"
+                + "<Period start=\"PT0S\">" + tracks + "</Period></MPD>";
+    }
+
+    private static DashManifest dash(String period) throws Exception {
+        return new DashManifestParser().parse(PODCAST_BASE, bytes(
+                "<MPD mediaPresentationDuration=\"PT10S\"><Period>" + period + "</Period></MPD>"));
+    }
+
+    private static HlsPlaylist hls(String body) throws Exception {
+        return new HlsPlaylistParser().parse(PODCAST_BASE, bytes("#EXTM3U\n" + body));
+    }
+
+    private static ByteArrayInputStream bytes(String input) {
+        return new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
     }
 }

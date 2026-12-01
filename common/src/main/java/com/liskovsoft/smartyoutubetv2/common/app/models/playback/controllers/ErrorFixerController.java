@@ -937,6 +937,9 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         }
 
         if (getPlayer() != null) {
+            if (!retrying) {
+                getPlayer().onPlaybackRecoveryExhausted();
+            }
             getPlayer().setTitle(connectivity
                     ? getContext().getString(R.string.msg_player_no_connection_retry)
                     : errorTitle);
@@ -1084,6 +1087,10 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         // The dead state may have been left in the meantime (new video, engine release, manual
         // retry) - a stale timer or callback must not reload into a player that moved on.
         if (!mErrorCapped || mTerminalSourceCapped) {
+            return;
+        }
+        if (getPlayer() == null || !getPlayer().wantsPlaybackRecovery()) {
+            disarmAutoRetry();
             return;
         }
 

@@ -42,6 +42,7 @@ public class YouTubeMPDBuilder implements MPDBuilder {
     private final YouTubeOtfSegmentParser mSegmentParser;
     private String mLimitVideoCodec;
     private String mLimitAudioCodec;
+    private boolean mAudioOnly;
 
     private YouTubeMPDBuilder(MediaItemFormatInfo info) {
         this(info, null);
@@ -64,8 +65,16 @@ public class YouTubeMPDBuilder implements MPDBuilder {
     public static MPDBuilder from(MediaItemFormatInfo formatInfo) {
         MPDBuilder builder = new YouTubeMPDBuilder(formatInfo);
 
-        appendAll(builder, formatInfo);
+        appendAll(builder, formatInfo, false);
 
+        return builder;
+    }
+
+    /** Generate a manifest without probing or including video representations. */
+    public static MPDBuilder fromAudio(MediaItemFormatInfo formatInfo) {
+        YouTubeMPDBuilder builder = new YouTubeMPDBuilder(formatInfo);
+        builder.mAudioOnly = true;
+        appendAll(builder, formatInfo, true);
         return builder;
     }
 
@@ -79,18 +88,20 @@ public class YouTubeMPDBuilder implements MPDBuilder {
     public static boolean writeTo(MediaItemFormatInfo formatInfo, XmlSerializer serializer) {
         YouTubeMPDBuilder builder = new YouTubeMPDBuilder(formatInfo, serializer);
 
-        appendAll(builder, formatInfo);
+        appendAll(builder, formatInfo, false);
 
         return builder.write();
     }
 
-    private static void appendAll(MPDBuilder builder, MediaItemFormatInfo formatInfo) {
+    private static void appendAll(MPDBuilder builder, MediaItemFormatInfo formatInfo, boolean audioOnly) {
         if (formatInfo.containsDashFormats()) {
             for (MediaFormat format : formatInfo.getAdaptiveFormats()) {
-                builder.append(format);
+                if (!audioOnly || MediaFormatUtils.isAudio(format.getMimeType())) {
+                    builder.append(format);
+                }
             }
 
-            if (formatInfo.getSubtitles() != null) {
+            if (!audioOnly && formatInfo.getSubtitles() != null) {
                 builder.append(formatInfo.getSubtitles());
             }
         }
@@ -718,6 +729,13 @@ public class YouTubeMPDBuilder implements MPDBuilder {
     }
 
     private boolean isLive() {
+        if (mAudioOnly) {
+            return mInfo.isLive() || java.util.stream.Stream.of(mMP4Audios, mWEBMAudios)
+                    .flatMap(groups -> groups.values().stream())
+                    .flatMap(Set::stream)
+                    .anyMatch(MediaFormatUtils::isLiveMedia);
+        }
+
         for (MediaFormat item : mMP4Videos) {
             return MediaFormatUtils.isLiveMedia(item);
         }

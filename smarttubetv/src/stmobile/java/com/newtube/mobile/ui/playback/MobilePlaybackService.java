@@ -1,6 +1,7 @@
 package com.newtube.mobile.ui.playback;
 
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.app.Activity;
@@ -16,6 +17,8 @@ import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.os.Binder;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
@@ -72,6 +75,9 @@ public class MobilePlaybackService extends Service {
 
     public static final String CHANNEL_ID = "newtube_playback_channel";
     private static final int NOTIFICATION_ID = 41337;
+    // Bounds one interruption even if recovery repeatedly replaces or buffers the source.
+    // The existing connectivity retry ladder takes up to about eight minutes.
+    static final long FOREGROUND_RECOVERY_LIMIT_MS = 9 * 60_000L;
     /** Cap the notification/lock-screen art at a sane size instead of decoding the full-res image. */
     // hqdefault is 480px wide; asking for 512 forced a much larger CDN rendition for a tiny icon.
     private static final int ART_SIZE_PX = 480;
@@ -112,6 +118,15 @@ public class MobilePlaybackService extends Service {
     private Player mNotificationPlayer;
     private Player.Listener mSessionSyncListener;
     private boolean mIsForeground;
+    private Notification mForegroundNotification;
+    private boolean mRetainingForeground;
+    private boolean mRestoredForegroundNotification;
+    private boolean mRecoveryTimedOut;
+    private final Handler mForegroundHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mExpireForeground = () -> {
+        mRecoveryTimedOut = true;
+        abandonPlaybackRecovery();
+    };
     /**
      * A new player is being attached over an old one: the old notification's cancel callback must
      * not stopForeground/stopSelf, or the new player's first ongoing notification would call
@@ -206,9 +221,11 @@ public class MobilePlaybackService extends Service {
         }
 
         @Override
-        public void pause() {
-            super.pause();
-            notifyPauseClicked();
+        public int getPlaybackState() {
+            int state = super.getPlaybackState();
+            // Keep Media3's actions registered while the replacement has no timeline yet.
+            return state == STATE_IDLE && mIsForeground && hasPlaybackIntent()
+                    ? STATE_BUFFERING : state;
         }
 
         /**
@@ -220,7 +237,8 @@ public class MobilePlaybackService extends Service {
          */
         @Override
         public void prepare() {
-            if (getPlaybackState() == Player.STATE_IDLE && mPresenter != null) {
+            if (getWrappedPlayer().getPlaybackState() == Player.STATE_IDLE && mPresenter != null
+                    && (getPlayerError() != null || getMediaItemCount() == 0)) {
                 notifyPlayClicked();
                 return;
             }
@@ -237,13 +255,12 @@ public class MobilePlaybackService extends Service {
      */
     private void notifyPlayClicked() {
         if (mPresenter != null) {
-            Utils.post(() -> mPresenter.onPlayClicked());
-        }
-    }
-
-    private void notifyPauseClicked() {
-        if (mPresenter != null) {
-            Utils.post(() -> mPresenter.onPauseClicked());
+            Player player = mPlayer;
+            Utils.post(() -> {
+                if (mPlayer == player && mPresenter != null && player.getPlayWhenReady()) {
+                    mPresenter.onPlayClicked();
+                }
+            });
         }
     }
 
@@ -284,12 +301,7 @@ public class MobilePlaybackService extends Service {
         // grant alive across the swap: setPlayer(null) inside releaseInternal synchronously fires
         // onNotificationCancelled, whose usual stopForeground+stopSelf would demote the service
         // right before the new player re-posts the (same-id) notification.
-        mReattaching = true;
-        try {
-            releaseInternal(false);
-        } finally {
-            mReattaching = false;
-        }
+        detachForReplacement();
 
         mPresenter = presenter;
         mPlayer = player;
@@ -300,6 +312,10 @@ public class MobilePlaybackService extends Service {
             @Override
             public void onPlay() {
                 if (mPlayer != null) {
+                    if (mPlayer.getPlaybackState() == Player.STATE_IDLE
+                            && mPlayer.getPlayerError() == null && mPlayer.getMediaItemCount() > 0) {
+                        mPlayer.prepare();
+                    }
                     mPlayer.setPlayWhenReady(true);
                 }
                 // Lock screen / headset / Android Auto reach the session, not the notification's
@@ -312,7 +328,6 @@ public class MobilePlaybackService extends Service {
                 if (mPlayer != null) {
                     mPlayer.setPlayWhenReady(false);
                 }
-                notifyPauseClicked();
             }
 
             @Override
@@ -334,9 +349,7 @@ public class MobilePlaybackService extends Service {
 
             @Override
             public void onStop() {
-                if (mPlayer != null) {
-                    mPlayer.setPlayWhenReady(false);
-                }
+                stopPlayback();
             }
         });
         mMediaSession.setActive(true);
@@ -360,6 +373,10 @@ public class MobilePlaybackService extends Service {
                         Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_TIMELINE_CHANGED)) {
                     syncSession();
                 }
+                if (!hasPlaybackIntent() || player.isPlaying()) {
+                    mRecoveryTimedOut = false;
+                }
+                reconcileForeground();
             }
         };
         player.addListener(mSessionSyncListener);
@@ -399,39 +416,12 @@ public class MobilePlaybackService extends Service {
                 .setNotificationListener(new PlayerNotificationManager.NotificationListener() {
                     @Override
                     public void onNotificationPosted(int notificationId, Notification notification, boolean ongoing) {
-                        if (ongoing) {
-                            // Promote to foreground so audio keeps playing when backgrounded / screen off.
-                            try {
-                                startForeground(notificationId, notification);
-                                mIsForeground = true;
-                            } catch (IllegalStateException e) {
-                                // API 31+ ForegroundServiceStartNotAllowedException (an ISE subclass;
-                                // catching the parent keeps this API-level agnostic): the foreground
-                                // grant is gone and we're in the background. Continue un-promoted -
-                                // the Activity binding keeps the service alive and playback + the
-                                // notification still work; ensureForeground() re-promotes on the
-                                // next Activity resume.
-                                Log.e(TAG, "startForeground rejected, continuing un-promoted: " + e);
-                                mIsForeground = false;
-                            }
-                        } else {
-                            // Paused: keep the notification but drop foreground state (dismissible).
-                            ServiceCompat.stopForeground(MobilePlaybackService.this, ServiceCompat.STOP_FOREGROUND_DETACH);
-                            mIsForeground = false;
-                        }
+                        handleNotificationPosted(notificationId, notification, ongoing);
                     }
 
                     @Override
                     public void onNotificationCancelled(int notificationId, boolean dismissedByUser) {
-                        if (mReattaching) {
-                            // Old player detaching as part of attachPlayer()'s re-attach; the new
-                            // player's notification replaces this one immediately. Keep the
-                            // foreground grant and the service alive (see attachPlayer).
-                            return;
-                        }
-                        ServiceCompat.stopForeground(MobilePlaybackService.this, ServiceCompat.STOP_FOREGROUND_REMOVE);
-                        mIsForeground = false;
-                        stopSelf();
+                        handleNotificationCancelled(dismissedByUser);
                     }
                 })
                 .build();
@@ -447,6 +437,121 @@ public class MobilePlaybackService extends Service {
 
         // Posts the notification now (if media already loaded) and on every subsequent player event.
         mNotificationManager.setPlayer(mNotificationPlayer);
+    }
+
+    void handleNotificationPosted(int notificationId, Notification notification, boolean ongoing) {
+        mRestoredForegroundNotification = false;
+        if (ongoing && hasPlaybackIntent() && (mIsForeground || mPlayer.getPlaybackState() != Player.STATE_IDLE)
+                && (!mRecoveryTimedOut || mPlayer.isPlaying())) {
+            if (!mIsForeground) {
+                try {
+                    startForeground(notificationId, notification);
+                    mIsForeground = true;
+                } catch (IllegalStateException e) {
+                    // Android may deny a first promotion in the background.
+                    Log.e(TAG, "startForeground rejected: " + e);
+                    return;
+                }
+            }
+            mForegroundNotification = notification;
+            reconcileForeground();
+        } else if (reconcileForeground()) {
+            restoreForegroundNotification();
+        }
+    }
+
+    void handleNotificationCancelled(boolean dismissedByUser) {
+        if (!dismissedByUser && reconcileForeground()) {
+            restoreForegroundNotification();
+            return;
+        }
+        dropForeground(ServiceCompat.STOP_FOREGROUND_REMOVE);
+        if (dismissedByUser) {
+            stopSelf();
+        }
+    }
+
+    boolean hasActivePlaybackNotification() {
+        return mIsForeground;
+    }
+
+    private boolean hasPlaybackIntent() {
+        return mPlayer != null && mPlayer.getPlayWhenReady()
+                && mPlayer.getPlaybackState() != Player.STATE_ENDED;
+    }
+
+    /** Uses the player snapshot regardless of whether Media3 posts or cancels first. */
+    private boolean reconcileForeground() {
+        if (!mIsForeground) {
+            return false;
+        }
+        if (!mReattaching && !hasPlaybackIntent()) {
+            dropForeground(ServiceCompat.STOP_FOREGROUND_DETACH);
+            return false;
+        }
+        if (!mReattaching && mPlayer.isPlaying()) {
+            clearForegroundTimeout();
+        } else {
+            armForegroundTimeout();
+        }
+        return true;
+    }
+
+    private void restoreForegroundNotification() {
+        if (mForegroundNotification != null) {
+            getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, mForegroundNotification);
+            mRestoredForegroundNotification = true;
+        }
+    }
+
+    private void armForegroundTimeout() {
+        if (!mRetainingForeground) {
+            mRetainingForeground = true;
+            mForegroundHandler.postDelayed(mExpireForeground, FOREGROUND_RECOVERY_LIMIT_MS);
+        }
+    }
+
+    private void clearForegroundTimeout() {
+        mForegroundHandler.removeCallbacks(mExpireForeground);
+        mRetainingForeground = false;
+    }
+
+    void stopPlayback() {
+        if (mPlayer != null) {
+            mPlayer.pause();
+            mPlayer.stop();
+        }
+        abandonPlaybackRecovery();
+    }
+
+    void abandonPlaybackRecovery() {
+        dropForeground(ServiceCompat.STOP_FOREGROUND_REMOVE);
+    }
+
+    private void dropForeground(int flags) {
+        clearForegroundTimeout();
+        mForegroundNotification = null;
+        if (mRestoredForegroundNotification) {
+            getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
+            mRestoredForegroundNotification = false;
+        }
+        if (mIsForeground) {
+            ServiceCompat.stopForeground(this, flags);
+            mIsForeground = false;
+        }
+    }
+
+    /** Detach before releasing the engine while keeping an existing active session foreground. */
+    void detachForReplacement() {
+        mReattaching = hasPlaybackIntent();
+        if (mReattaching && mIsForeground) {
+            armForegroundTimeout();
+        }
+        try {
+            releaseInternal(false);
+        } finally {
+            mReattaching = false;
+        }
     }
 
     /** Detach + tear down media session and notification. Called before the player is released. */
@@ -466,6 +571,10 @@ public class MobilePlaybackService extends Service {
     }
 
     private void releaseInternal(boolean removeNotification) {
+        if (removeNotification) {
+            abandonPlaybackRecovery();
+            mRecoveryTimedOut = false;
+        }
         if (sVolumeService.get() == this) {
             sVolumeService.clear();
             Activity activity = sVolumeActivity.get();
@@ -490,9 +599,8 @@ public class MobilePlaybackService extends Service {
             mMediaSession.release();
             mMediaSession = null;
         }
-        if (removeNotification && mIsForeground) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
-            mIsForeground = false;
+        if (removeNotification) {
+            stopSelf();
         }
         // Invalidate callbacks before cancelling their requests.
         mArtwork.clear();
@@ -562,7 +670,8 @@ public class MobilePlaybackService extends Service {
         int sessionState;
         switch (mPlayer.getPlaybackState()) {
             case Player.STATE_BUFFERING:
-                sessionState = PlaybackStateCompat.STATE_BUFFERING;
+                sessionState = mPlayer.getPlayWhenReady()
+                        ? PlaybackStateCompat.STATE_BUFFERING : PlaybackStateCompat.STATE_PAUSED;
                 break;
             case Player.STATE_READY:
                 sessionState = mPlayer.getPlayWhenReady()
@@ -573,7 +682,8 @@ public class MobilePlaybackService extends Service {
                 break;
             case Player.STATE_IDLE:
             default:
-                sessionState = PlaybackStateCompat.STATE_NONE;
+                sessionState = mIsForeground && hasPlaybackIntent()
+                        ? PlaybackStateCompat.STATE_BUFFERING : PlaybackStateCompat.STATE_NONE;
                 break;
         }
 
