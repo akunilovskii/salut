@@ -542,7 +542,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mPresenter.setView(this);
         mPresenter.onViewInitialized();
 
-        createPlayerObjects();
+        createPlayerObjects(true);
 
         registerPipReceiver();
 
@@ -1284,7 +1284,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mZoomHintView.postDelayed(mHideZoomHint, 900);
     }
 
-    private void createPlayerObjects() {
+    private void createPlayerObjects(boolean playWhenReady) {
         // NEWTUBE(media3): the initializer owns the mobile tuning that used to be scattered here
         // (ABR 5s up-switch, 1080p Auto ceiling, 50/75s buffer + TTFF start gate + 120s back-buffer);
         // the buffer numbers are baked in, so the old PlayerData.setVideoBufferType() juggling is gone.
@@ -1346,7 +1346,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 }
             });
         }
-        mPlayer.setPlayWhenReady(true);
+        mPlayer.setPlayWhenReady(playWhenReady);
         mBenchTicker = com.newtube.mobile.player.BenchTicker.startIfEnabled(
                 BuildConfig.DEBUG || BuildConfig.BENCHMARK, mPlayer, () -> {
                     Video video = getVideo();
@@ -1435,7 +1435,7 @@ public class MobilePlaybackActivity extends MobileActivity
         updatePlayPauseIcon();
     }
 
-    private void destroyPlayerObjects() {
+    private void destroyPlayerObjects(boolean replacing) {
         if (mPlayer == null) {
             return;
         }
@@ -1453,9 +1453,13 @@ public class MobilePlaybackActivity extends MobileActivity
         mSubtitleManager = null;
 
         // Detach the player from the media session/notification BEFORE releasing it, so the service
-        // never references a released player. The service (and any audio) stops here on real finish.
+        // never references a released player. A replacement keeps the active service foreground.
         if (mPlaybackService != null) {
-            mPlaybackService.detachPlayer();
+            if (replacing) {
+                mPlaybackService.detachForReplacement();
+            } else {
+                mPlaybackService.detachPlayer();
+            }
         }
 
         // Don't release a different (e.g. embed) player's engine state.
@@ -1821,7 +1825,7 @@ public class MobilePlaybackActivity extends MobileActivity
         MiniPlayerBridge.deactivate();
 
         // Fix situations when the engine wasn't properly destroyed (mirrors PlaybackFragment).
-        destroyPlayerObjects();
+        destroyPlayerObjects(false);
 
         // The codec is gone (player released above): the session-long surface can die now.
         releaseSessionTexture();
@@ -3773,11 +3777,17 @@ public class MobilePlaybackActivity extends MobileActivity
             }
         } else {
             boolean play = !mExoPlayerController.getPlayWhenReady();
+            boolean activeNotification = mPlaybackService != null
+                    && mPlaybackService.hasActivePlaybackNotification();
+            if (play && mPlayer != null && mPlayer.getPlaybackState() == Player.STATE_IDLE
+                    && mPlayer.getPlayerError() == null && mPlayer.getMediaItemCount() > 0) {
+                mPlayer.prepare();
+            }
             mExoPlayerController.setPlayWhenReady(play);
             if (mPresenter != null) {
                 if (play) {
                     mPresenter.onPlayClicked();
-                } else {
+                } else if (!activeNotification) {
                     mPresenter.onPauseClicked();
                 }
             }
@@ -8911,6 +8921,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void showPodcastUnavailable() {
+        onPlaybackRecoveryExhausted();
         showProgressBar(false);
         showPlaybackNotice(getString(R.string.mobile_podcast_unavailable));
     }
@@ -9124,8 +9135,21 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void restartEngine() {
-        destroyPlayerObjects();
-        createPlayerObjects();
+        boolean playWhenReady = mPlayer == null || mPlayer.getPlayWhenReady();
+        destroyPlayerObjects(true);
+        createPlayerObjects(playWhenReady);
+    }
+
+    @Override
+    public void onPlaybackRecoveryExhausted() {
+        if (mPlaybackService != null) {
+            mPlaybackService.abandonPlaybackRecovery();
+        }
+    }
+
+    @Override
+    public boolean wantsPlaybackRecovery() {
+        return mPlayer != null && mPlayer.getPlayWhenReady();
     }
 
     @Override

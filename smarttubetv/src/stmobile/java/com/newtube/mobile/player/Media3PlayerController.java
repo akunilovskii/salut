@@ -1426,7 +1426,14 @@ public class Media3PlayerController implements Player.Listener {
         }
 
         if (mPlayer != null) {
-            dispatchStateChange(playWhenReady, mPlayer.getPlaybackState());
+            int state = mPlayer.getPlaybackState();
+            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
+                    && (state == Player.STATE_IDLE || state == Player.STATE_BUFFERING)) {
+                // Preserve the user's pause across an in-flight source restore or retry.
+                mEventListener.onPause();
+            } else {
+                dispatchStateChange(playWhenReady, state);
+            }
         }
     }
 
