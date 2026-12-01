@@ -274,7 +274,6 @@ public class Media3PlayerController implements Player.Listener {
             // user's experiment failing and stays terminal. A fallback SABR source is the only
             // thing standing between a link-less response and "unplayable": if it fails, the
             // normal client/reload recovery must still get its turn.
-            mSabrWasFallback = !SabrSourcePreference.isPreferred(mContext);
             mOpenGeneration.next(); // Also invalidate old queued source builds when this build fails.
             try {
                 if (!java.util.Objects.equals(getVideoId(), formatInfo.getVideoId())) {
@@ -300,6 +299,12 @@ public class Media3PlayerController implements Player.Listener {
                     ExoPlaybackException.TYPE_SOURCE, -1,
                     new IllegalStateException("SABR-only stream isn't supported by the media3 engine yet"));
         }
+    }
+
+    void updateSabrSourceRole(MediaSource source, String netPathType) {
+        // Ordinary SABR can be wrapped with subtitles; podcast SABR is a bare audio-only source.
+        mSabrSourceActive = "sabr-vod".equals(netPathType) || source instanceof com.newtube.sabr.SabrMediaSource;
+        mSabrWasFallback = mSabrSourceActive && !SabrSourcePreference.isPreferred(mContext);
     }
 
     public boolean allowsAutomaticSourceRecovery() { return !mSabrSourceActive || mSabrWasFallback; }
@@ -571,7 +576,7 @@ public class Media3PlayerController implements Player.Listener {
 
         resetPlayerState(); // same video-artifact fix as the legacy controller
         mPodcastSourceActive = podcast;
-        mSabrSourceActive = "sabr-vod".equals(netPathType);
+        updateSabrSourceRole(mediaSource, netPathType);
 
         if (mTrackAdapter != null) {
             mTrackAdapter.onSourceChanged();
