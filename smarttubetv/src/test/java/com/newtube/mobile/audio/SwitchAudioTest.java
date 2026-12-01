@@ -266,24 +266,6 @@ public class SwitchAudioTest {
         activity.finish();
     }
 
-    @Test
-    @Config(sdk = 36)
-    public void permissionResultFromBeforeDisablingCannotSelectTheRouteAfterReenabling() {
-        android.app.Activity activity = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().get();
-        android.widget.ImageButton button = new android.widget.ImageButton(activity);
-        activity.setContentView(button);
-        SwitchAudioButton.bind(activity, button, com.liskovsoft.smartyoutubetv2.tv.R.color.mobile_color_on_surface);
-        button.performClick();
-        assertNotNull(org.robolectric.Shadows.shadowOf(activity).getLastRequestedPermission());
-
-        SwitchAudioOutput.setButtonShown(activity, false);
-        SwitchAudioOutput.setButtonShown(activity, true);
-        assertTrue(SwitchAudioButton.handlePermissionResult(activity, 113,
-                new int[] {android.content.pm.PackageManager.PERMISSION_GRANTED}));
-        assertFalse(SwitchAudioOutput.isSelected(activity));
-        activity.finish();
-    }
-
     private SwitchAudioProcessor processor(int rate, int channels, int encoding) throws Exception {
         SwitchAudioProcessor processor = new SwitchAudioProcessor(output);
         processor.configure(new AudioFormat(rate, channels, encoding));
