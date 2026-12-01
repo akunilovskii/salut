@@ -59,9 +59,16 @@
         android:textColor="@color/mobile_color_on_surface"
         android:textSize="24sp"
         android:textStyle="bold"
-        app:layout_constraintEnd_toStartOf="@id/mobile_switch_audio"
+        app:layout_constraintEnd_toStartOf="@id/mobile_podcast_toggle"
         app:layout_constraintStart_toEndOf="@id/mobile_title_back"
         app:layout_constraintTop_toTopOf="parent" />
+
+    <com.newtube.mobile.ui.common.PodcastToggle
+        android:id="@+id/mobile_podcast_toggle"
+        android:layout_width="@dimen/mobile_icon_action_width"
+        android:layout_height="@dimen/mobile_browse_top_bar_height"
+        app:layout_constraintEnd_toStartOf="@id/mobile_switch_audio"
+        app:layout_constraintTop_toTopOf="@id/mobile_title_bar" />
 
     <ImageButton
         android:id="@+id/mobile_switch_audio"

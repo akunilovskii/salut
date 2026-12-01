@@ -2,6 +2,7 @@ package com.newtube.mobile.ui.browse;
 
 import android.app.Activity;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.TextView;
@@ -23,6 +24,7 @@ final class BrowseTopBar {
     private final View mBack;
     private final int mWordmarkInset;
     private final int mBesideBackInset;
+    private final Drawable mWordmark;
 
     BrowseTopBar(Activity activity, Runnable onBack) {
         mTitle = activity.findViewById(R.id.mobile_title_bar);
@@ -31,6 +33,20 @@ final class BrowseTopBar {
         mWordmarkInset = mTitle.getPaddingStart();
         mBesideBackInset = activity.getResources()
                 .getDimensionPixelSize(R.dimen.mobile_dialog_title_inset_with_back);
+        mWordmark = activity.getDrawable(R.drawable.ic_salut_toolbar_logo);
+        mTitle.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (mBack.getVisibility() != View.VISIBLE && right - left != oldRight - oldLeft) {
+                showWordmark();
+            }
+        });
+    }
+
+    private void showWordmark() {
+        int available = mTitle.getWidth() - mTitle.getPaddingStart() - mTitle.getPaddingEnd();
+        int width = Math.min(mWordmark.getIntrinsicWidth(), Math.max(0, available));
+        int height = Math.round(width * (float) mWordmark.getIntrinsicHeight() / mWordmark.getIntrinsicWidth());
+        mWordmark.setBounds(0, 0, width, height);
+        mTitle.setCompoundDrawablesRelative(mWordmark, null, null, null);
     }
 
     /**
@@ -39,8 +55,9 @@ final class BrowseTopBar {
      */
     void show(boolean subScreen, CharSequence title) {
         mBack.setVisibility(subScreen ? View.VISIBLE : View.GONE);
-        mTitle.setCompoundDrawablesRelativeWithIntrinsicBounds(subScreen ? 0 : R.drawable.ic_salut_toolbar_logo,
-                0, 0, 0);
+        if (subScreen) {
+            mTitle.setCompoundDrawablesRelative(null, null, null, null);
+        }
         mTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         mTitle.setTextScaleX(1f);
         mTitle.setLetterSpacing(0f);
@@ -52,5 +69,8 @@ final class BrowseTopBar {
         }
         mTitle.setPaddingRelative(subScreen ? mBesideBackInset : mWordmarkInset,
                 mTitle.getPaddingTop(), mTitle.getPaddingEnd(), mTitle.getPaddingBottom());
+        if (!subScreen) {
+            showWordmark();
+        }
     }
 }

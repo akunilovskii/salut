@@ -26,6 +26,10 @@ final class SabrFormatAdapter {
     }
 
     static SabrStreamInfo adapt(MediaItemFormatInfo info) {
+        return adapt(info, false);
+    }
+
+    static SabrStreamInfo adapt(MediaItemFormatInfo info, boolean audioOnly) {
         if (!eligible(info)) throw new IllegalArgumentException("SABR requires accepted TV VOD metadata");
         List<SabrStreamInfo.Track> tracks = new ArrayList<>();
         boolean audio = false;
@@ -40,6 +44,7 @@ final class SabrFormatAdapter {
             if (!match.find()) continue;
             String codecs = match.group(1);
             boolean isAudio = container.startsWith("audio/");
+            if (audioOnly && !isAudio) continue;
             String sampleMime = isAudio ? MimeTypes.getAudioMediaMimeType(codecs) : MimeTypes.getVideoMediaMimeType(codecs);
             if (sampleMime == null) continue;
             long modified = number(candidate.getLmt(), -1);
@@ -64,7 +69,10 @@ final class SabrFormatAdapter {
             tracks.add(new SabrStreamInfo.Track(format.build(), modified, candidate.getXtags(),
                     candidate.getAudioTrackId(), candidate.isDrc()));
         }
-        if (!audio || !video) throw new IllegalArgumentException("No complete supported SABR A/V selection");
+        if (!audio || (!audioOnly && !video)) {
+            throw new IllegalArgumentException(audioOnly
+                    ? "No supported SABR audio" : "No complete supported SABR A/V selection");
+        }
         MediaItemFormatInfo.ClientInfo client = info.getClientInfo();
         return new SabrStreamInfo(info.getVideoId(), Math.multiplyExact(number(info.getLengthSeconds(), -1), 1_000_000),
                 info.getServerAbrStreamingUrl(), info.getVideoPlaybackUstreamerConfig(),
