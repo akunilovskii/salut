@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Phone podcast mode:** Use the Podcast button in the phone toolbar to play a separate audio stream in the background or with the screen off. The app remembers the setting and returns to video at the current position when you switch it off. If the video has no supported separate audio stream, the player shows a notice. Scheduled livestreams keep checking for the broadcast to begin. On-demand podcasts using generated DASH can recover from expired audio segment links without reloading playback. The inactive Podcast icon is white in both themes, with a thin dark outline in light theme. Turning it on shows a short hint beside the button. The Podcast button follows the same spacing as neighboring browse toolbar actions. Podcast playback keeps the CPU and Wi-Fi available while the screen is off. The phone preserves the active playback service during temporary network interruptions and source changes. Podcast playback honors the selected recovery policy for experimental SABR streams.
+
 - **Switch audio on phones:** After updating, enable Show Switch button in Settings > General to display the Switch audio button on both the Browse and player screens. Turning the setting off returns audio to the phone.
 
 ## 1.19.0 - 2026-11-26

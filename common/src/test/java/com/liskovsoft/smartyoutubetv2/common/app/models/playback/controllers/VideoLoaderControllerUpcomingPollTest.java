@@ -7,6 +7,7 @@ import android.content.Context;
 import android.os.Looper;
 
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
@@ -42,6 +43,10 @@ public class VideoLoaderControllerUpcomingPollTest {
     private VideoLoaderController controller;
     private Video current;
     private boolean inPip;
+    private boolean podcastMode;
+    private boolean mediaAvailable;
+    private int podcastOpens;
+    private int dashOpens;
     private int suggestionRequests;
     private String startTimestamp;
 
@@ -71,6 +76,11 @@ public class VideoLoaderControllerUpcomingPollTest {
                         case "getPositionMs": return 0L;
                         case "setVideo": current = (Video) args[0]; return null;
                         case "isEmbed": return false;
+                        case "openAudioOnly":
+                            if (podcastMode) podcastOpens++;
+                            return podcastMode;
+                        case "setAspectRatio": return null;
+                        case "openDash": dashOpens++; return null;
                         case "resetPlayerState":
                         case "showProgressBar":
                         case "showPlaybackNotice":
@@ -178,6 +188,33 @@ public class VideoLoaderControllerUpcomingPollTest {
         assertEquals(2, requests.size());
     }
 
+    @Test
+    public void podcastModePollsUntilMediaIsAvailable() {
+        podcastMode = true;
+        assertPollThenOpen(1, 0);
+    }
+
+    @Test
+    public void ordinaryModePollsThenOpensGeneratedLiveDash() {
+        assertPollThenOpen(0, 1);
+    }
+
+    private void assertPollThenOpen(int expectedPodcastOpens, int expectedDashOpens) {
+        controller.onNewVideo(current);
+        answerNotLive(0);
+        assertEquals(0, podcastOpens);
+
+        idle(Duration.ofSeconds(30));
+        assertEquals(2, requests.size());
+
+        mediaAvailable = true;
+        answerNotLive(1);
+        assertEquals(expectedPodcastOpens, podcastOpens);
+        assertEquals(expectedDashOpens, dashOpens);
+        idle(Duration.ofSeconds(30));
+        assertEquals(2, requests.size());
+    }
+
     private void answerNotLive(int index) {
         responses.get(index).onNext(upcomingFormatInfo());
         responses.get(index).onComplete();
@@ -194,6 +231,11 @@ public class VideoLoaderControllerUpcomingPollTest {
                 (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "getVideoId": return current.videoId;
+                        case "containsMedia":
+                        case "containsDashFormats":
+                        case "isLive": return mediaAvailable;
+                        case "getAdaptiveFormats": return mediaAvailable ? List.of(adaptiveFormat()) : List.of();
+                        case "getStartTimeMs": return mediaAvailable ? 1L : 0L;
                         case "getTitle": return "Upcoming";
                         case "getPlayabilityReason": return "Live in 20 minutes";
                         case "getStartTimestamp": return startTimestamp;
@@ -205,6 +247,19 @@ public class VideoLoaderControllerUpcomingPollTest {
                     if (type == float.class) return 1f;
                     if (type == double.class) return 0d;
                     return null;
+                });
+    }
+
+    private static MediaFormat adaptiveFormat() {
+        return (MediaFormat) Proxy.newProxyInstance(MediaFormat.class.getClassLoader(),
+                new Class<?>[] {MediaFormat.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getWidth": return 1280;
+                        case "getHeight": return 720;
+                        case "getLoudnessDb": return null;
+                        case "getMimeType": return "video/mp4";
+                        default: throw new AssertionError("Unexpected format call: " + method.getName());
+                    }
                 });
     }
 

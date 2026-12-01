@@ -40,4 +40,6 @@ public interface PlaybackView extends PlayerManager {
      * it genuinely resumes or the user moves on - it deliberately stays up across retries.
      */
     default void showPlaybackNotice(String message) {}
+    default void onPlaybackRecoveryExhausted() {}
+    default boolean wantsPlaybackRecovery() { return true; }
 }
