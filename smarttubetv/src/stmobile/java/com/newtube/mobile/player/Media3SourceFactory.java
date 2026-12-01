@@ -979,6 +979,11 @@ public class Media3SourceFactory {
         return source;
     }
 
+    static boolean isGeneratedDashSource(@Nullable MediaSource source) {
+        MediaItem.LocalConfiguration local = source == null ? null : source.getMediaItem().localConfiguration;
+        return local != null && GENERATED_MANIFEST_URI.equals(local.uri);
+    }
+
     @Nullable
     MediaSource fromPodcastFormatInfo(MediaItemFormatInfo info) {
         ReadinessGate gate = ReadinessGate.forAnswer(info);

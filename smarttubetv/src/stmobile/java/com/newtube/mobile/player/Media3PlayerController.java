@@ -534,14 +534,16 @@ public class Media3PlayerController implements Player.Listener {
             mMainHandler.post(mOpenGeneration.guard(generation, "deliver", () -> {
                 long deliveredAtMs = android.os.SystemClock.elapsedRealtime();
                 long deliveredAtOpenMs = NetPath.elapsedMs();
-                openMediaSource(result, netPathType);
+                String sourcePath = "podcast".equals(netPathType)
+                        && Media3SourceFactory.isGeneratedDashSource(result) ? "podcast-dash-mpd" : netPathType;
+                openMediaSource(result, sourcePath);
                 // NEWTUBE(open-phases): info -> prepare was a flat 40-50 ms median on the Pixel
                 // (release, compiled) for every open; this splits it into executor queueing, XML
                 // generation, XML parse + source creation, and the main-thread hop back. Written
                 // AFTER prepare() so the line itself is never on the open's critical path; its +X
                 // is the delivery time, i.e. the moment prepare started.
                 NetPath.log(NetPath.context() + " source-build +" + deliveredAtOpenMs
-                        + " type=" + netPathType + ' ' + timing.describe(deliveredAtMs));
+                        + " type=" + sourcePath + ' ' + timing.describe(deliveredAtMs));
             }));
         }));
     }
@@ -555,7 +557,7 @@ public class Media3PlayerController implements Player.Listener {
             return;
         }
 
-        boolean podcast = "podcast".equals(netPathType);
+        boolean podcast = "podcast".equals(netPathType) || "podcast-dash-mpd".equals(netPathType);
         if (mediaSource == null) {
             if (podcast && mOnPodcastUnavailable != null) {
                 mOnPodcastUnavailable.run();
@@ -606,9 +608,9 @@ public class Media3PlayerController implements Player.Listener {
     private void armRepoint(String netPathType) {
         disarmRepoint();
         boolean dash = "dash-mpd".equals(netPathType) || "dash-mpd-stash".equals(netPathType)
-                || "dash-mpd+hls".equals(netPathType);
+                || "dash-mpd+hls".equals(netPathType) || "podcast-dash-mpd".equals(netPathType);
         MediaItemFormatInfo answer = mReadinessAnswer;
-        if (!dash || answer == null || (getVideo() != null && getVideo().isLive)) {
+        if (!dash || answer == null || answer.isLive() || (getVideo() != null && getVideo().isLive)) {
             return;
         }
         mRepoint = MediaRepoint.arm(getVideoId(), answer, this::onSwapNeeded);
