@@ -4,4 +4,5 @@
     <string name="mobile_podcast_on">On</string>
     <string name="mobile_podcast_off">Off</string>
     <string name="mobile_podcast_unavailable">Podcast mode is unavailable for this video.</string>
+    <string name="mobile_podcast_hint">Podcast mode. Videos play as audio only</string>
 </resources>
