@@ -16,22 +16,13 @@ import com.newtube.mobile.casting.RemoteVolumeOverlay;
 import com.newtube.mobile.ui.playback.MobilePlaybackService;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 
-import java.util.WeakHashMap;
-
 /** One-tap audio route shared by the home toolbar and video controls. */
 public final class SwitchAudioButton {
     private static final int REQUEST_NETWORK = 113;
     private static final String LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
     private static final int VOLUME_KEY_STEP_PERCENT = 5;
 
-    private static final WeakHashMap<Activity, Boolean> PENDING_PERMISSION_REQUESTS = new WeakHashMap<>();
-
     private SwitchAudioButton() { }
-
-    static void cancelPendingPermissionRequests() {
-        // Consume the old result even if the buttons are enabled again in the meantime.
-        PENDING_PERMISSION_REQUESTS.replaceAll((activity, pending) -> false);
-    }
 
     public static void bindVolumeController(Activity activity) {
         MobilePlaybackService.bindActivityVolume(activity);
@@ -97,8 +88,6 @@ public final class SwitchAudioButton {
                 MobileSnackbar.show(activity, activity.getString(R.string.switch_audio_local), null, null, 2000);
             } else if (Build.VERSION.SDK_INT >= 36
                     && activity.checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
-                if (PENDING_PERMISSION_REQUESTS.containsKey(activity)) return;
-                PENDING_PERMISSION_REQUESTS.put(activity, true);
                 activity.requestPermissions(new String[]{LOCAL_NETWORK}, REQUEST_NETWORK);
             } else {
                 output.select(true);
@@ -116,8 +105,7 @@ public final class SwitchAudioButton {
 
     public static boolean handlePermissionResult(Activity activity, int requestCode, int[] results) {
         if (requestCode != REQUEST_NETWORK) return false;
-        boolean pending = Boolean.TRUE.equals(PENDING_PERMISSION_REQUESTS.remove(activity));
-        if (!pending || !SwitchAudioOutput.isButtonShown(activity)) return true;
+        if (!SwitchAudioOutput.isButtonShown(activity)) return true;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             SwitchAudioOutput.get(activity).select(true);
             MobileSnackbar.show(activity, activity.getString(R.string.switch_audio_connecting), null, null, 2000);

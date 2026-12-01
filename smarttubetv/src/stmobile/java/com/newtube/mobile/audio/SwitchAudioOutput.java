@@ -116,7 +116,6 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
         if (!shown || !isButtonShown(preferences)) {
             edit.putBoolean(SELECTED, false);
         }
-        if (!shown) SwitchAudioButton.cancelPendingPermissionRequests();
         edit.apply();
         SwitchAudioOutput output = instance;
         if (!shown && output != null) output.disconnect();
