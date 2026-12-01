@@ -28,7 +28,7 @@ public class TerminalSourceErrorTest {
         PlaybackView player = (PlaybackView) Proxy.newProxyInstance(PlaybackView.class.getClassLoader(),
                 new Class<?>[]{PlaybackView.class}, (proxy, method, args) -> {
                     switch (method.getName()) {
-                        case "setTitle": case "showPlaybackNotice":
+                        case "onPlaybackRecoveryExhausted": case "setTitle": case "showPlaybackNotice":
                         case "showProgressBar": case "showOverlay":
                             calls.add(method.getName()); return null;
                         default: throw new AssertionError("Unexpected recovery call: " + method.getName());
@@ -48,9 +48,26 @@ public class TerminalSourceErrorTest {
                 ReflectionHelpers.ClassParameter.from(String.class, "stale-network-callback"),
                 ReflectionHelpers.ClassParameter.from(boolean.class, true));
         controller.onLongBuffering();
-        assertEquals(List.of("setTitle", "showPlaybackNotice", "showProgressBar", "showOverlay"), calls);
+        assertEquals(List.of("onPlaybackRecoveryExhausted", "setTitle", "showPlaybackNotice", "showProgressBar", "showOverlay"), calls);
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5));
-        assertEquals(4, calls.size());
+        assertEquals(5, calls.size());
+    }
+
+    @Test public void queuedNetworkRecoveryDoesNotReloadAnExplicitlyPausedPlayer() {
+        PlaybackView player = (PlaybackView) Proxy.newProxyInstance(PlaybackView.class.getClassLoader(),
+                new Class<?>[]{PlaybackView.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("wantsPlaybackRecovery")) return false;
+                    throw new AssertionError("Unexpected recovery: " + method.getName());
+                });
+        ErrorFixerController controller = new ErrorFixerController() {
+            @Override public PlaybackView getPlayer() { return player; }
+        };
+        ReflectionHelpers.setField(controller, "mErrorCapped", true);
+        ReflectionHelpers.setField(controller, "mAutoRetryAttempt", 2);
+        ReflectionHelpers.callInstanceMethod(controller, "requestAutoRetry",
+                ReflectionHelpers.ClassParameter.from(String.class, "network"),
+                ReflectionHelpers.ClassParameter.from(boolean.class, true));
+        assertEquals(2, (int) ReflectionHelpers.getField(controller, "mAutoRetryAttempt"));
     }
 
     @Test public void activeStatefulSourceCannotEnterTheGenericLongBufferingRescue() {
