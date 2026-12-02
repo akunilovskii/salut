@@ -423,7 +423,10 @@ public class MobileSnackbarTest {
     @Test
     public void operationResultFollowsTheNewForegroundActivity() {
         sCallbacks.onActivityResumed(host);
-        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT);
+        ViewGroup content = host.findViewById(android.R.id.content);
+        View button = new View(host);
+        content.addView(button, new android.widget.FrameLayout.LayoutParams(48, 48));
+        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT, MobileSnackbar.anchor(button));
         idle(400);
         assertEquals(1, countShown(TEXT));
 
@@ -432,11 +435,15 @@ public class MobileSnackbarTest {
         sCallbacks.onActivityPaused(host);
         sCallbacks.onActivityResumed(next);
         try {
-            progress.complete(DONE, null, null);
+            AtomicInteger undos = new AtomicInteger();
+            progress.complete(DONE, "Undo", undos::incrementAndGet);
             idle(400);
             assertEquals(0, countShown(TEXT));
             assertEquals(0, countShown(DONE));
             assertEquals(1, count(next.findViewById(android.R.id.content), DONE));
+            idle(3_000);
+            assertTrue(next.findViewById(com.google.android.material.R.id.snackbar_action).performClick());
+            assertEquals(1, undos.get());
         } finally {
             sCallbacks.onActivityPaused(next);
             sCallbacks.onActivityStopped(next);
