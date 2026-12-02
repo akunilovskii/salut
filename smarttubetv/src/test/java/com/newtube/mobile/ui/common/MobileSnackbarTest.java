@@ -413,6 +413,47 @@ public class MobileSnackbarTest {
         assertEquals(1, undos.get());
     }
 
+    @Test
+    public void operationResultFollowsTheNewForegroundActivity() {
+        sCallbacks.onActivityResumed(host);
+        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT);
+        idle(400);
+        assertEquals(1, countShown(TEXT));
+
+        Activity next = Robolectric.buildActivity(Activity.class).setup().get();
+        next.setTheme(R.style.Theme_NewTube);
+        sCallbacks.onActivityPaused(host);
+        sCallbacks.onActivityResumed(next);
+        try {
+            progress.complete(DONE, null, null);
+            idle(400);
+            assertEquals(0, countShown(TEXT));
+            assertEquals(0, countShown(DONE));
+            assertEquals(1, count(next.findViewById(android.R.id.content), DONE));
+        } finally {
+            sCallbacks.onActivityPaused(next);
+            sCallbacks.onActivityStopped(next);
+            next.finish();
+        }
+    }
+
+    @Test
+    public void operationResultUsesToastAfterTheAppGoesToBackground() {
+        sCallbacks.onActivityResumed(host);
+        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT);
+        idle(400);
+        assertEquals(1, countShown(TEXT));
+
+        sCallbacks.onActivityPaused(host);
+        sCallbacks.onActivityStopped(host);
+        progress.complete(DONE, null, null);
+        idle(2_000);
+
+        assertEquals(0, countShown(TEXT));
+        assertEquals(0, countShown(DONE));
+        assertEquals(DONE, ShadowToast.getTextOfLatestToast());
+    }
+
     private void assertRenderedNotice(ViewGroup content, Snackbar notice, int width, int height) {
         // Resize the window so ViewRootImpl handles layout requests from the host's layout listener.
         host.getWindow().setLayout(width, height);
