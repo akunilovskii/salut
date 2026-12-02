@@ -314,7 +314,11 @@ public final class MobileSnackbar {
 
     /** Begins an operation initiated by a phone control, including one in a closing menu. */
     public static Operation startOperation(Context context, CharSequence text) {
-        Pending pending = new Pending(text, null, null, Snackbar.LENGTH_INDEFINITE, currentAnchor());
+        return startOperation(context, text, currentAnchor());
+    }
+
+    public static Operation startOperation(Context context, CharSequence text, @Nullable Anchor anchor) {
+        Pending pending = new Pending(text, null, null, Snackbar.LENGTH_INDEFINITE, anchor);
         deliver(context, pending);
         return new Operation(context.getApplicationContext(), pending);
     }
@@ -423,7 +427,7 @@ public final class MobileSnackbar {
     }
 
     /** Start the result lifetime when the operation completes. */
-    public static void finishTransient(@Nullable Snackbar notice, CharSequence text,
+    private static void finishTransient(@Nullable Snackbar notice, CharSequence text,
                                        @Nullable CharSequence action, @Nullable Runnable onAction) {
         if (notice == null || !notice.isShownOrQueued()) return;
         notice.setText(text);
