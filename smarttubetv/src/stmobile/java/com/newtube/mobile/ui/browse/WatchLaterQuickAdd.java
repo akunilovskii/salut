@@ -1,5 +1,7 @@
 package com.newtube.mobile.ui.browse;
 
+import android.view.View;
+
 import androidx.annotation.NonNull;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
@@ -19,9 +21,12 @@ import com.newtube.mobile.ui.common.MobileSnackbar;
 import com.newtube.mobile.watchlater.WatchLaterAddition;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
 
@@ -30,6 +35,7 @@ public final class WatchLaterQuickAdd implements DefaultLifecycleObserver, Media
     private final MobileActivity mActivity;
     private final CompositeDisposable mActions = new CompositeDisposable();
     private final Set<String> mPending = new HashSet<>();
+    private final Map<String, Snackbar> mAddNotices = new LinkedHashMap<>();
     private Snackbar mNotice;
 
     public WatchLaterQuickAdd(MobileActivity activity) {
@@ -38,7 +44,7 @@ public final class WatchLaterQuickAdd implements DefaultLifecycleObserver, Media
         MediaServiceManager.instance().addAccountListener(this);
     }
 
-    public void add(Video video) {
+    public void add(Video video, View button) {
         if (video == null || !video.hasVideo() || video.isPlaylistAsChannel()) {
             return;
         }
@@ -52,24 +58,49 @@ public final class WatchLaterQuickAdd implements DefaultLifecycleObserver, Media
             return;
         }
         WatchLaterAddition addition = new WatchLaterAddition(storeFor(account));
-        mActions.add(RxHelper.execute(addition.add(videoId).doFinally(() -> mPending.remove(videoId)),
+        MobileSnackbar.Anchor anchor = MobileSnackbar.anchor(button);
+        Snackbar notice = MobileSnackbar.showTransient(mActivity,
+                mActivity.getString(R.string.mobile_watch_later_adding), null, null,
+                anchor, Snackbar.LENGTH_INDEFINITE);
+        mAddNotices.put(videoId, notice);
+        mActions.add(RxHelper.execute(addition.add(videoId).observeOn(AndroidSchedulers.mainThread()),
                 result -> {
-                    if (result.added) {
-                        playlistEdited();
-                    }
-                    mNotice = MobileSnackbar.showTransient(mActivity,
-                            mActivity.getString(result.added ? R.string.mobile_watch_later_added : R.string.mobile_watch_later_already_saved),
-                            result.added ? mActivity.getString(R.string.mobile_undo) : null,
-                            result.added ? () -> undo(addition, result) : null);
-                }, error -> showError(R.string.mobile_watch_later_add_failed)));
+                    mPending.remove(videoId);
+                    mAddNotices.remove(videoId);
+                    if (result.added) playlistEdited();
+                    finishAdd(notice, anchor, result.added
+                                    ? R.string.mobile_watch_later_added : R.string.mobile_watch_later_already_saved,
+                            result.added ? () -> undo(addition, result, anchor) : null);
+                }, error -> {
+                    mPending.remove(videoId);
+                    mAddNotices.remove(videoId);
+                    finishAdd(notice, anchor, R.string.mobile_watch_later_add_failed, null);
+                }));
     }
 
-    private void undo(WatchLaterAddition addition, WatchLaterAddition.Result result) {
+    private void finishAdd(Snackbar notice, MobileSnackbar.Anchor anchor, int message, Runnable undo) {
+        String text = mActivity.getString(message);
+        String action = undo == null ? null : mActivity.getString(R.string.mobile_undo);
+        if (notice != null && notice.isShownOrQueued()) {
+            MobileSnackbar.finishTransient(notice, text, action, undo);
+            mNotice = notice;
+        } else {
+            mNotice = MobileSnackbar.showTransient(mActivity, text, action, undo, anchor, 0);
+        }
+    }
+
+    private void undo(WatchLaterAddition addition, WatchLaterAddition.Result result, MobileSnackbar.Anchor anchor) {
         if (!mPending.add(result.videoId)) {
             return;
         }
-        mActions.add(RxHelper.execute(addition.undo(result).doFinally(() -> mPending.remove(result.videoId)),
-                error -> showError(R.string.mobile_watch_later_undo_failed), this::playlistEdited));
+        mActions.add(RxHelper.execute(addition.undo(result).observeOn(AndroidSchedulers.mainThread()),
+                error -> {
+                    mPending.remove(result.videoId);
+                    finishAdd(null, anchor, R.string.mobile_watch_later_undo_failed, null);
+                }, () -> {
+                    mPending.remove(result.videoId);
+                    playlistEdited();
+                }));
     }
 
     private WatchLaterAddition.Store storeFor(Account account) {
@@ -102,10 +133,6 @@ public final class WatchLaterQuickAdd implements DefaultLifecycleObserver, Media
         };
     }
 
-    private void showError(int message) {
-        mNotice = MobileSnackbar.showTransient(mActivity, mActivity.getString(message), null, null);
-    }
-
     private void playlistEdited() {
         BrowsePresenter.instance(mActivity).onPlaylistEdited();
     }
@@ -114,6 +141,10 @@ public final class WatchLaterQuickAdd implements DefaultLifecycleObserver, Media
     public void onAccountChanged(Account account) {
         mActions.clear();
         mPending.clear();
+        for (Snackbar notice : mAddNotices.values()) {
+            if (notice != null) notice.dismiss();
+        }
+        mAddNotices.clear();
         if (mNotice != null) {
             mNotice.dismiss();
         }

@@ -78,14 +78,23 @@ public class MobileSnackbarTest {
 
     @Test
     public void screenLeftResumedBehindTheSheetStillGetsTheSnackbar() {
+        ViewGroup content = host.findViewById(android.R.id.content);
+        View opener = new View(host);
+        content.addView(opener, new android.widget.FrameLayout.LayoutParams(48, 48));
         sCallbacks.onActivityResumed(host);
-        sCallbacks.onActivityResumed(sheet); // Android 17: the host is NOT paused
+        // Android 17: the host can stay resumed under the translucent sheet.
+        MobileSnackbar.openMenu(opener, () -> { });
+        sCallbacks.onActivityResumed(sheet);
 
         MobileSnackbar.show(host, TEXT, "View", () -> { });
         sCallbacks.onActivityPaused(sheet); // the sheet closes; the host gets no resume
         idle(400);
 
         assertEquals(1, countShown(TEXT));
+        View bar = content.findViewById(com.google.android.material.R.id.snackbar_text);
+        while (bar.getParent() != content) bar = (View) bar.getParent();
+        assertEquals(Math.round(4 * host.getResources().getDisplayMetrics().density),
+                bar.getTop() - opener.getBottom());
         idle(2_000);
         assertNull("no fallback Toast on top of the Snackbar", ShadowToast.getLatestToast());
     }
@@ -359,6 +368,49 @@ public class MobileSnackbarTest {
             up.recycle();
             notice.dismiss();
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-mdpi")
+    public void noticeMovesAboveAnEdgeButtonAndFallsBackWhenTheCardIsRebound() {
+        ViewGroup content = host.findViewById(android.R.id.content);
+        View button = new View(host);
+        content.addView(button, new android.widget.FrameLayout.LayoutParams(48, 48));
+        MobileSnackbar.bindAnchor(button, "first");
+        sCallbacks.onActivityResumed(host);
+        Snackbar notice = MobileSnackbar.showTransient(host, TEXT, null, null,
+                MobileSnackbar.anchor(button), Snackbar.LENGTH_INDEFINITE);
+        idle(400);
+        View bar = notice.getView();
+        assertEquals(4, bar.getTop() - button.getBottom());
+
+        button.setTranslationY(content.getHeight() - button.getHeight());
+        idle(200);
+        assertEquals(4, (int) button.getY() - bar.getBottom());
+
+        MobileSnackbar.bindAnchor(button, "second");
+        button.setTranslationY(0);
+        idle(200);
+        assertEquals(12, content.getHeight() - bar.getBottom());
+        notice.dismiss();
+    }
+
+    @Test
+    public void operationKeepsTheSameNoticeAndStartsUndoTimeOnConfirmation() {
+        sCallbacks.onActivityResumed(host);
+        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT);
+        idle(5_000);
+        ViewGroup content = host.findViewById(android.R.id.content);
+        TextView message = content.findViewById(com.google.android.material.R.id.snackbar_text);
+        assertEquals(TEXT, message.getText().toString());
+
+        AtomicInteger undos = new AtomicInteger();
+        progress.complete(DONE, "Undo", undos::incrementAndGet);
+        idle(3_000);
+        assertEquals(message, content.findViewById(com.google.android.material.R.id.snackbar_text));
+        assertEquals(DONE, message.getText().toString());
+        assertTrue(content.findViewById(com.google.android.material.R.id.snackbar_action).performClick());
+        assertEquals(1, undos.get());
     }
 
     private void assertRenderedNotice(ViewGroup content, Snackbar notice, int width, int height) {
