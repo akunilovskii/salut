@@ -319,16 +319,17 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
 
     public void removeFromPlaylist(Video video, String playlistId, String playlistTitle, PlaylistEditCallback callback) {
         Context context = getContext();
+        Confirmation feedback = startConfirmation();
         // Each edit completes independently, including consecutive swipe removals.
         RxHelper.execute(mMediaItemService.removeFromPlaylistObserve(playlistId, video.videoId),
                 error -> {
                     callback.onError();
-                    confirm(context.getString(R.string.feedback_failed));
+                    feedback.complete(context.getString(R.string.feedback_failed));
                 },
                 () -> {
                     callback.onRemoved();
                     BrowsePresenter.instance(context).onPlaylistEdited();
-                    confirm(context.getString(R.string.removed_from, playlistTitle),
+                    feedback.complete(context.getString(R.string.removed_from, playlistTitle),
                             context.getString(R.string.action_undo),
                             () -> undoRemoveFromOwnPlaylist(context, video, playlistId, playlistTitle, callback));
                 });
@@ -336,14 +337,15 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
 
     private void undoRemoveFromOwnPlaylist(Context context, Video video, String playlistId, String playlistTitle,
                                            PlaylistEditCallback callback) {
+        Confirmation feedback = startConfirmation();
         Observable<Void> addObserve = video.mediaItem != null ?
                 mMediaItemService.addToPlaylistObserve(playlistId, video.mediaItem) : mMediaItemService.addToPlaylistObserve(playlistId, video.videoId);
         RxHelper.execute(addObserve,
-                error -> confirm(context.getString(R.string.feedback_failed)),
+                error -> feedback.complete(context.getString(R.string.feedback_failed)),
                 () -> {
                     callback.onRestored();
                     BrowsePresenter.instance(context).onPlaylistEdited();
-                    confirm(context.getString(R.string.added_to, playlistTitle));
+                    feedback.complete(context.getString(R.string.added_to, playlistTitle));
                 });
     }
 
@@ -609,6 +611,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
     private void sendFeedbackPhone(boolean channel) {
         Video video = mVideo; // closeDialog() below may reset the presenter's state
         VideoMenuCallback callback = mCallback;
+        Confirmation feedback = startConfirmation();
         closeDialog();
 
         MediaItem item = video.mediaItem;
@@ -630,18 +633,18 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                             NetPath.log(line + " code=" + result.getCode() + " ok=" + ok
                                     + " processed=" + result.isProcessed() + " ms=" + (SystemClock.elapsedRealtime() - startMs));
                             if (!ok) {
-                                confirm(getContext().getString(R.string.feedback_failed));
+                                feedback.complete(getContext().getString(R.string.feedback_failed));
                                 return;
                             }
                             if (callback != null) {
                                 callback.onItemAction(video, VideoMenuCallback.ACTION_REMOVE);
                             }
-                            confirm(getContext().getString(channel ? R.string.you_wont_see_this_channel : R.string.you_wont_see_this_video));
+                            feedback.complete(getContext().getString(channel ? R.string.you_wont_see_this_channel : R.string.you_wont_see_this_video));
                         },
                         error -> {
                             NetPath.log(line + " code=-1 ok=false ms=" + (SystemClock.elapsedRealtime() - startMs)
                                     + " error=" + error.getClass().getSimpleName() + ":" + NetPath.trunc(error.getMessage(), 80));
-                            confirm(getContext().getString(R.string.feedback_failed));
+                            feedback.complete(getContext().getString(R.string.feedback_failed));
                         }
                 );
     }
@@ -1214,33 +1217,34 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
     private void toggleSubscribePhone() {
         Video video = mVideo; // closeDialog() below may reset the presenter's state
         VideoMenuCallback callback = mCallback;
+        Confirmation feedback = startConfirmation();
         closeDialog();
 
         com.liskovsoft.mediaserviceinterfaces.data.ChannelStateStore.Snapshot state =
                 com.liskovsoft.youtubeapi.service.ChannelStateService.current(video.channelId);
         if (state != null) {
             video.isSubscribed = state.subscribed;
-            toggleSubscribePhone(video, callback, null);
+            toggleSubscribePhone(video, callback, null, feedback);
         } else if (video.channelId != null && video.videoId != null) {
             mSubscribeAction = com.liskovsoft.youtubeapi.service.ChannelStateService.load(video.channelId, video.videoId, false)
                     .observeOn(io.reactivex.rxjava3.android.schedulers.AndroidSchedulers.mainThread()).subscribe(value -> {
                         video.isSubscribed = value.subscribed;
-                        toggleSubscribePhone(video, callback, null);
-                    }, error -> confirm(getContext().getString(R.string.subscribe_failed)));
+                        toggleSubscribePhone(video, callback, null, feedback);
+                    }, error -> feedback.complete(getContext().getString(R.string.subscribe_failed)));
         } else {
             mServiceManager.loadMetadata(video, metadata -> {
                 video.sync(metadata);
-                toggleSubscribePhone(video, callback, null);
-            });
+                toggleSubscribePhone(video, callback, null, feedback);
+            }, error -> feedback.complete(getContext().getString(R.string.subscribe_failed)), null);
         }
     }
 
-    private void toggleSubscribePhone(Video video, VideoMenuCallback callback, Runnable onDone) {
+    private void toggleSubscribePhone(Video video, VideoMenuCallback callback, Runnable onDone, Confirmation feedback) {
         boolean subscribe = !video.isSubscribed;
         String channel = video.getAuthor();
 
         if (video.channelId == null) {
-            confirm(getContext().getString(subscribe ? R.string.subscribe_failed : R.string.unsubscribe_failed));
+            feedback.complete(getContext().getString(subscribe ? R.string.subscribe_failed : R.string.unsubscribe_failed));
             return;
         }
 
@@ -1250,25 +1254,27 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
                 mMediaItemService.subscribeObserve(video.channelId) : mMediaItemService.unsubscribeObserve(video.channelId);
 
         mSubscribeAction = RxHelper.execute(observable,
-                error -> confirm(getContext().getString(subscribe ? R.string.subscribe_failed : R.string.unsubscribe_failed)),
+                error -> feedback.complete(getContext().getString(subscribe ? R.string.subscribe_failed : R.string.unsubscribe_failed)),
                 () -> {
                     video.isSubscribed = subscribe;
                     if (!subscribe && callback != null) {
                         callback.onItemAction(video, VideoMenuCallback.ACTION_UNSUBSCRIBE);
                     }
-                    if (onDone != null) {
-                        onDone.run();
-                        return;
-                    }
                     String message = channel == null
                             ? getContext().getString(subscribe ? R.string.subscribed_to_channel : R.string.unsubscribed_from_channel)
                             : getContext().getString(subscribe ? R.string.subscribed_to_channel_name : R.string.unsubscribed_from_channel_name, channel);
+                    if (onDone != null) {
+                        onDone.run();
+                        feedback.complete(message);
+                        return;
+                    }
                     // Undo re-toggles. Undoing an unsubscribe made from the Subscriptions feed also
                     // reloads it, since the feed already dropped that channel's videos.
                     boolean reloadFeed = !subscribe && video.belongsToSubscriptions();
-                    confirm(message, getContext().getString(R.string.action_undo),
+                    feedback.complete(message, getContext().getString(R.string.action_undo),
                             () -> toggleSubscribePhone(video, null, reloadFeed
-                                    ? () -> BrowsePresenter.instance(getContext()).refresh(false) : () -> { }));
+                                    ? () -> BrowsePresenter.instance(getContext()).refresh(false) : () -> { },
+                                    startConfirmation()));
                 });
     }
 
