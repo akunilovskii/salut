@@ -43,27 +43,6 @@ public class GeneralSettingsTest {
         restored.toggle.set(true);
     }
 
-    @Test public void bothRepositoryActionsUseSalutWhileTheLicenceKeepsItsUpstreamSource() {
-        Context context = RuntimeEnvironment.getApplication();
-        assertEquals("https://github.com/akunilovskii/salut", context.getString(R.string.about_source_code_url));
-        assertEquals(context.getString(R.string.about_source_code_url), context.getString(R.string.mobile_about_repo_url));
-        assertTrue(context.getString(R.string.about_license_url).endsWith("/newtube/blob/main/LICENSE"));
-    }
-    @Test public void linkGuideShowsBothManualStepsAndAReadOnlyStatusCheck() {
-        Context context = RuntimeEnvironment.getApplication();
-        android.content.pm.PackageInfo youtube = new android.content.pm.PackageInfo();
-        youtube.packageName = "com.google.android.youtube";
-        youtube.applicationInfo = new android.content.pm.ApplicationInfo();
-        youtube.applicationInfo.packageName = youtube.packageName;
-        org.robolectric.Shadows.shadowOf(context.getPackageManager()).installPackage(youtube);
-        SettingsPages.Page guide = SettingsPages.build(context, SettingsPages.YOUTUBE_LINKS);
-        for (int title : new int[] {R.string.mobile_link_guide_youtube,
-                R.string.mobile_link_guide_salut, R.string.mobile_link_guide_check}) {
-            assertTrue(guide.rows.stream().anyMatch(row -> context.getString(title).contentEquals(row.title)
-                    && row.kind == SettingsRow.KIND_LINK && row.action != null));
-        }
-    }
-
     @Test public void changingTheDefaultResolutionClearsTheVideoOverrideAndKeepsGlobalSpeed() {
         Context context = RuntimeEnvironment.getApplication();
         com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData preferences =

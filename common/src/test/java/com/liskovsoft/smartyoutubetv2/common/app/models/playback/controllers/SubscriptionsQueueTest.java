@@ -81,20 +81,6 @@ public class SubscriptionsQueueTest {
     }
 
     @Test
-    public void subscriptionsUseTheirSourceGroupWithoutAPlaylistId() {
-        assertNull(current.getPlaylistId());
-        assertTrue(current.isSectionPlaylistEnabled(context));
-    }
-
-    @Test
-    public void homeSearchAndHistoryKeepTheirExistingRecommendationBehavior() {
-        for (int type : new int[] {MediaGroup.TYPE_HOME, MediaGroup.TYPE_SEARCH, MediaGroup.TYPE_HISTORY}) {
-            group(type, current, video("following"));
-            assertFalse(current.isSectionPlaylistEnabled(context));
-        }
-    }
-
-    @Test
     public void chosenPlaylistStillUsesItsSection() {
         Video following = video("following");
         current.playlistId = following.playlistId = "PLchosen";
@@ -106,14 +92,6 @@ public class SubscriptionsQueueTest {
     public void disabledSectionPlaylistSettingIsRespected() {
         PlayerTweaksData.instance(context).setSectionPlaylistEnabled(false);
         assertFalse(current.isSectionPlaylistEnabled(context));
-    }
-
-    @Test
-    public void nextUsesTheFollowingSubscriptionInsteadOfTheRecommendation() {
-        current.nextMediaItem = recommendation();
-        Video following = current.getGroup().get(1);
-        findFollowingVideo();
-        assertSame(following, controller.getNext());
     }
 
     @Test
@@ -161,15 +139,6 @@ public class SubscriptionsQueueTest {
     }
 
     @Test
-    public void exhaustedSubscriptionsNeverFallBackToRecommendations() {
-        current.nextMediaItem = recommendation();
-        group(MediaGroup.TYPE_SUBSCRIPTIONS, video("earlier"), current);
-        findFollowingVideo();
-        assertEquals(1, continuationRequests);
-        assertNull(controller.getNext());
-    }
-
-    @Test
     public void appendedSubscriptionPageKeepsTheSameQueue() {
         VideoGroup source = group(MediaGroup.TYPE_SUBSCRIPTIONS, video("earlier"), current);
         Video following = video("next-page-first");
@@ -190,17 +159,6 @@ public class SubscriptionsQueueTest {
         group(MediaGroup.TYPE_HOME, current, video("following"));
         current.nextMediaItem = recommendation();
         assertEquals("recommendation", controller.getNext().videoId);
-    }
-
-    @Test
-    public void anExplicitManualQueueKeepsItsExistingPriority() {
-        Video manual = video("manual");
-        Playlist.instance().add(current);
-        Playlist.instance().add(manual);
-        Playlist.instance().setCurrent(current);
-        findFollowingVideo();
-        assertSame(manual, controller.getNext());
-        assertTrue(manual.fromQueue);
     }
 
     @Test

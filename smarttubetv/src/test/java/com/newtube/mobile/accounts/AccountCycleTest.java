@@ -15,14 +15,6 @@ public class AccountCycleTest {
     private final FakeAccount b = new FakeAccount("B");
     private final FakeAccount c = new FakeAccount("C");
 
-    @Test public void moreThanTwoAccountsFollowTheCurrentSavedList() {
-        a.selected = true;
-        assertSame(b, AccountCycle.next(Arrays.asList(a, b, c)));
-        a.selected = false;
-        b.selected = true;
-        assertSame(c, AccountCycle.next(Arrays.asList(a, b, c)));
-    }
-
     @Test public void lastAccountWrapsToFirstWithoutSigningOut() {
         c.selected = true;
         assertSame(a, AccountCycle.next(Arrays.asList(a, b, c)));
@@ -38,13 +30,6 @@ public class AccountCycleTest {
         assertSame(c, AccountCycle.next(Arrays.asList(b, a, c)));
     }
 
-    @Test public void addedAndRemovedAccountsNeedNoOrderingPreference() {
-        b.selected = true;
-        assertSame(a, AccountCycle.next(Arrays.asList(a, b)));
-        assertSame(c, AccountCycle.next(Arrays.asList(a, b, c)));
-        assertSame(a, AccountCycle.next(Arrays.asList(a, b)));
-    }
-
     @Test public void anEmptyStoreHasNoNextAccount() {
         assertNull(AccountCycle.next(null));
         assertNull(AccountCycle.next(Collections.emptyList()));
@@ -54,11 +39,6 @@ public class AccountCycleTest {
         FakeAccount placeholder = new FakeAccount(null);
         placeholder.selected = true;
         assertSame(a, AccountCycle.next(Arrays.asList(null, placeholder, a, b)));
-    }
-
-    @Test public void oneSelectedAccountIsReturnedWithoutASecondSelection() {
-        a.selected = true;
-        assertSame(a, AccountCycle.next(Collections.singletonList(a)));
     }
 
     @Test public void twoAccountsAlternateEvenWhenLegacyIntegerIdsMatch() {

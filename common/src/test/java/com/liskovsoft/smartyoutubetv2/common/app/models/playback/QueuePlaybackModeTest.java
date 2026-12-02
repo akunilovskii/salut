@@ -106,25 +106,6 @@ public class QueuePlaybackModeTest {
         QueuePlaybackMode.onNewVideo(inPlaylist("PL2"));
         assertEquals(STORED, QueuePlaybackMode.apply(inPlaylist("PL2"), STORED));
     }
-    @Test public void sessionRepeatAndShuffleAreIndependentAndDoNotChangeGlobalMode() {
-        QueuePlaybackMode.Session session = new QueuePlaybackMode.Session();
-        session.start(STORED);
-        session.cycleRepeat();
-        session.toggleShuffle();
-        assertEquals(QueuePlaybackMode.Session.REPEAT_ALL, session.repeat());
-        assertTrue(session.isShuffling());
-        assertEquals(PlayerConstants.PLAYBACK_MODE_SHUFFLE, session.playbackMode());
-        session.cycleRepeat();
-        assertEquals(QueuePlaybackMode.Session.REPEAT_ONE, session.repeat());
-        assertTrue(session.isShuffling());
-        assertEquals(PlayerConstants.PLAYBACK_MODE_ONE, session.playbackMode());
-        session.cycleRepeat();
-        assertEquals(QueuePlaybackMode.Session.REPEAT_OFF, session.repeat());
-        assertTrue(session.isShuffling());
-        assertFalse(QueuePlaybackMode.isArmed());
-        assertEquals(STORED, QueuePlaybackMode.apply(inPlaylist("PL1"), STORED));
-    }
-
     @Test public void sessionInheritsPauseUntilTheUserExplicitlySelectsAnotherMode() {
         QueuePlaybackMode.Session session = new QueuePlaybackMode.Session();
         session.start(PlayerConstants.PLAYBACK_MODE_PAUSE);

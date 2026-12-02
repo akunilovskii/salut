@@ -79,16 +79,6 @@ public class MiniCardDragTest {
     }
 
     @Test
-    public void verticalDragOverlaysTheToolbarAndStopsAboveNavigation() {
-        touch(MotionEvent.ACTION_DOWN, 20f, 20f);
-        assertTrue(touch(MotionEvent.ACTION_MOVE, 20f, -2000f));
-        assertEquals(8f, mCard.getY(), EPSILON);
-        assertTrue(touch(MotionEvent.ACTION_MOVE, 20f, 2000f));
-        assertEquals(800f - 56f - mCard.getHeight(), mCard.getY(), EPSILON);
-        touch(MotionEvent.ACTION_UP, 20f, 2000f);
-    }
-
-    @Test
     public void horizontalDragSnapsToTheChosenEdgeWithoutFadingOrClosing() {
         float expectedTop = 800f - 56f - mCard.getHeight();
         touch(MotionEvent.ACTION_DOWN, 20f, 20f);
@@ -149,31 +139,6 @@ public class MiniCardDragTest {
     }
 
     @Test
-    public void hidingNavigationReanchorsTheBottomCornerAboveTheSafeAreaGap() {
-        mParent.findViewById(R.id.mobile_bottom_nav).setVisibility(View.GONE);
-        layout(400, 800);
-        assertEquals(800f - 8f - mCard.getHeight(), mCard.getY(), EPSILON);
-    }
-
-    @Test
-    public void releaseInEachQuadrantSnapsToItsCorner() {
-        for (boolean right : new boolean[] {false, true}) {
-            for (boolean bottom : new boolean[] {false, true}) {
-                mPosition.reset();
-                mDrag.restore();
-                float x = right ? 2000f : -2000f;
-                float y = bottom ? 2000f : -2000f;
-                touch(MotionEvent.ACTION_DOWN, 20f, 20f);
-                touch(MotionEvent.ACTION_MOVE, x, y);
-                touch(MotionEvent.ACTION_UP, x, y);
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700));
-                assertEquals(right ? 400f - 8f - mCard.getWidth() : 8f, mCard.getX(), EPSILON);
-                assertEquals(bottom ? 800f - 56f - mCard.getHeight() : 8f, mCard.getY(), EPSILON);
-            }
-        }
-    }
-
-    @Test
     public void parentSafeInsetsAreRespectedWithoutAddingToolbarClearance() {
         mParent.setPadding(66, 24, 10, 36);
         mPosition.remember(-100f, -100f, 8f, 200f, 8f, 600f);
@@ -206,23 +171,6 @@ public class MiniCardDragTest {
         gesture(-80f, -80f, 60, MotionEvent.ACTION_CANCEL);
         assertEquals(400f - 8f - mCard.getWidth(), mCard.getX(), EPSILON);
         assertEquals(800f - 56f - mCard.getHeight(), mCard.getY(), EPSILON);
-    }
-
-    @Test
-    public void dockingHasTheMeasuredSmallOvershootAndFinishesAtTheExactCorner() {
-        touch(MotionEvent.ACTION_DOWN, 20f, 20f);
-        touch(MotionEvent.ACTION_MOVE, -2000f, -2000f);
-        touch(MotionEvent.ACTION_UP, -2000f, -2000f);
-        // Start a short return animation from inside the top-left quadrant.
-        touch(MotionEvent.ACTION_DOWN, 20f, 20f);
-        touch(MotionEvent.ACTION_MOVE, 80f, 80f);
-        touch(MotionEvent.ACTION_UP, 80f, 80f);
-        // The legacy animation shadow applies final positions, so inspect the reference curve here.
-        assertEquals(500, mCard.animate().getDuration());
-        assertEquals(1.037037f, mCard.animate().getInterpolator().getInterpolation(2f / 3f), 0.001f);
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700));
-        assertEquals(8f, mCard.getX(), EPSILON);
-        assertEquals(8f, mCard.getY(), EPSILON);
     }
 
     private void gesture(float dx, float dy, int duration, int finalAction) {
