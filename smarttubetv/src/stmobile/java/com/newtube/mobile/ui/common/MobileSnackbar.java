@@ -235,7 +235,7 @@ public final class MobileSnackbar {
         if (pending == null) {
             return;
         }
-        if (SystemClock.uptimeMillis() - pending.createdAtMs > PENDING_MAX_AGE_MS) {
+        if (SystemClock.uptimeMillis() - pending.enqueuedAtMs > PENDING_MAX_AGE_MS) {
             // Too late for this screen. Leave it waiting: while it is still sPending, its fallback
             // Toast has not run yet (that clears it), so the Toast still comes and nothing is lost.
             // Reached when the main thread was busy for seconds - a resume queued before the
@@ -291,6 +291,7 @@ public final class MobileSnackbar {
         // A menu sheet in front (usually closing because of this very tap), or between two screens:
         // the screen that resumes next takes the message. Nothing resumes (app in the background):
         // the old Toast, so the message is never lost.
+        pending.enqueuedAtMs = SystemClock.uptimeMillis();
         sPending = pending;
         deliverToUnpausedHostLater(pending);
         Context app = context.getApplicationContext();
@@ -305,6 +306,7 @@ public final class MobileSnackbar {
     }
 
     private static void display(Activity activity, Pending pending) {
+        pending.host = new WeakReference<>(activity);
         pending.bar = make(activity, pending.text, pending.action, pending.onAction,
                 pending.durationMs, pending.anchor);
     }
@@ -342,10 +344,18 @@ public final class MobileSnackbar {
             mPending.action = action;
             mPending.onAction = onAction;
             mPending.durationMs = action == null ? PLAIN_DURATION_MS : ACTION_DURATION_MS;
-            if (mPending.bar != null && mPending.bar.isShownOrQueued()) {
+            Activity host = mPending.host != null ? mPending.host.get() : null;
+            Activity front = sResumed != null ? sResumed.get() : null;
+            if (mPending.bar != null && mPending.bar.isShownOrQueued()
+                    && host == front && canHost(host)) {
                 finishTransient(mPending.bar, text, action,
                         onAction == null ? null : () -> withAnchor(mPending.anchor, onAction));
             } else if (sPending != mPending && sPosted != mPending) {
+                if (mPending.bar != null) {
+                    mPending.bar.dismiss();
+                    mPending.bar = null;
+                    mPending.host = null;
+                }
                 deliver(mContext, mPending);
             }
         }
@@ -533,9 +543,10 @@ public final class MobileSnackbar {
         @Nullable Runnable onAction;
         int durationMs;
         @Nullable Snackbar bar;
+        @Nullable WeakReference<Activity> host;
         boolean dismissed;
         @Nullable final Anchor anchor;
-        final long createdAtMs = SystemClock.uptimeMillis();
+        long enqueuedAtMs;
 
         Pending(CharSequence text, @Nullable CharSequence action, @Nullable Runnable onAction, int durationMs, @Nullable Anchor anchor) {
             this.anchor = anchor;
