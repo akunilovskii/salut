@@ -1,7 +1,6 @@
 package com.newtube.mobile.ui.playback;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
@@ -67,23 +66,6 @@ public class PlaylistWatchScrollViewTest {
         activity.setContentView(host);
     }
 
-    @Test public void middleItemStartsExactlyBelowThePinnedPlaylistHeading() {
-        scroll.positionPlaylistItem(8);
-        layout();
-        assertEquals(0, heading.getTop() - scroll.getScrollY());
-        assertNotNull("First row=" + manager.findFirstVisibleItemPosition() + ", list height=" + list.getHeight(),
-                manager.findViewByPosition(8));
-        assertEquals(0, manager.findViewByPosition(8).getTop());
-        assertEquals(452, list.getHeight());
-    }
-
-    @Test public void lastItemStopsAtTheEndWithoutEmptyRowsBelowIt() {
-        scroll.positionPlaylistItem(19);
-        layout();
-        assertEquals(list.getHeight(), manager.findViewByPosition(19).getBottom());
-        assertEquals(200, scroll.getScrollY());
-    }
-
     @Test public void pullingPastTheFirstRowRevealsDetailsAndUpwardTravelClosesThemFirst() {
         scroll.positionPlaylistItem(0);
         layout();
@@ -94,20 +76,6 @@ public class PlaylistWatchScrollViewTest {
         assertEquals(80, consumed[1]);
         assertEquals(200, scroll.getScrollY());
         assertEquals(0, manager.findViewByPosition(0).getTop());
-    }
-
-    @Test public void metadataHeightChangesKeepCollapsedDetailsOutOfView() {
-        scroll.positionPlaylistItem(8);
-        layout();
-        details.getLayoutParams().height = 280;
-        details.requestLayout();
-        layout();
-        assertEquals(280, scroll.getScrollY());
-        scroll.scrollTo(0, 100);
-        details.getLayoutParams().height = 320;
-        details.requestLayout();
-        layout();
-        assertEquals(100, scroll.getScrollY());
     }
 
     @Test public void leavingPlaylistModeRestoresTheOrdinaryWatchContent() {

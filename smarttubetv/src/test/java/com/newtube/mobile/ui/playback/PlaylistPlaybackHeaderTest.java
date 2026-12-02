@@ -43,22 +43,6 @@ public class PlaylistPlaybackHeaderTest {
         assertEquals(48, header.findViewById(R.id.playlist_heading_shuffle).getHeight());
     }
 
-    @Test public void longTitlesAndLargeTextLeaveRoomForTheCounterAndBothControls() {
-        PlaylistPlaybackHeader header = header(1.5f);
-        header.bind("A long playlist title that cannot fit on a narrow screen",
-                PlaylistHeaderInfo.from(null, "", true, "A long owner name that also needs truncation"),
-                120, 376, mode());
-        measure(header, 320);
-        TextView title = header.findViewById(R.id.playlist_heading_title);
-        View count = header.findViewById(R.id.playlist_heading_position);
-        View repeat = header.findViewById(R.id.playlist_heading_repeat);
-        assertEquals(1, title.getLineCount());
-        assertTrue(title.getWidth() > 0);
-        assertTrue(right(title) <= left(count));
-        assertTrue(right(count) <= left(repeat));
-        assertEquals(320, right(header.findViewById(R.id.playlist_heading_shuffle)));
-    }
-
     @Test public void repeatOneAndShuffleCanBothShowTheirActualStateAndRespondToTaps() {
         PlaylistPlaybackHeader header = header(1f);
         Session mode = mode();

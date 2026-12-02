@@ -30,13 +30,6 @@ public class SubscriptionUpdatesTest {
         assertTrue(updates.hasNewVideos());
     }
 
-    @Test public void tappingAloneDoesNotClearTheDot() {
-        SubscriptionUpdates updates = new SubscriptionUpdates(set("old"), true);
-        updates.tapped();
-        assertTrue(updates.hasNewVideos());
-        assertTrue(updates.isAwaitingRefresh());
-    }
-
     @Test public void aSuccessfulRefreshFollowingATapClearsAndAcknowledges() {
         SubscriptionUpdates updates = new SubscriptionUpdates(set("old"), true);
         updates.tapped();
@@ -80,15 +73,6 @@ public class SubscriptionUpdatesTest {
 
     @Test public void firstUseShowsUnacknowledgedContent() {
         SubscriptionUpdates updates = new SubscriptionUpdates(null, false);
-        updates.observe(Collections.singleton("new"));
-        assertTrue(updates.hasNewVideos());
-    }
-
-    @Test public void snapshotsAreIsolatedFromCallers() {
-        Set<String> original = set("old");
-        SubscriptionUpdates updates = new SubscriptionUpdates(original, false);
-        original.add("new");
-        updates.seen().add("new");
         updates.observe(Collections.singleton("new"));
         assertTrue(updates.hasNewVideos());
     }

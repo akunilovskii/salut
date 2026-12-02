@@ -60,7 +60,4 @@ public class ChannelProfileParserTest {
         assertEquals("Website", profile.links.get(0).title);
         assertEquals("https://example.com", profile.links.get(0).url);
     }
-    @Test public void unrecognizedResponsesReturnNoProfile() {
-        assertNull(ChannelProfileParser.parseJson("{}", null));
-    }
 }

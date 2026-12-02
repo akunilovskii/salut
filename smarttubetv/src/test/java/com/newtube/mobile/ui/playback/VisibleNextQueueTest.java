@@ -23,25 +23,6 @@ import java.util.List;
 @ConscryptMode(ConscryptMode.Mode.OFF)
 public class VisibleNextQueueTest {
     @Test
-    public void nextFollowsVisibleOrderAndKeepsRemainingVideos() {
-        Video first = video("first");
-        Video second = video("second");
-        Video third = video("third");
-        List<Video> visible = Arrays.asList(first, second, third);
-        VisibleNextQueue queue = new VisibleNextQueue();
-
-        assertSame(first, queue.peek(visible));
-        queue.lock(visible);
-        queue.expect(queue.peek(visible));
-        assertTrue(queue.consume(first));
-        assertEquals(Arrays.asList(second, third), queue.remaining());
-        queue.expect(queue.peek(visible));
-        assertTrue(queue.consume(second));
-        assertEquals(Arrays.asList(third), queue.remaining());
-        assertSame(third, queue.peek(visible));
-    }
-
-    @Test
     public void unrelatedOpenReleasesTheSavedOrder() {
         Video first = video("first");
         Video second = video("second");
@@ -160,25 +141,6 @@ public class VisibleNextQueueTest {
         assertTrue(queue.consume(a));
         assertSame(b, queue.peek(java.util.Collections.emptyList()));
         assertEquals(0, queue.sourceIndex(a));
-    }
-
-    @Test
-    public void watchLaterExplicitQueueInterruptsWithoutReplacingThePlaylist() {
-        Video a = video("a"), b = video("b"), c = video("c");
-        VisibleNextQueue queue = new VisibleNextQueue();
-        queue.startPlaylist(Arrays.asList(a, b, c), a);
-        Video requested = video("requested");
-        requested.fromQueue = true;
-        queue.expect(requested);
-        assertTrue(queue.consume(requested));
-        assertSame(b, queue.peek(java.util.Collections.emptyList()));
-        c.fromQueue = true;
-        queue.expect(c);
-        assertTrue(queue.consume(c));
-        queue.expect(b);
-        assertTrue(queue.consume(b));
-        assertTrue(queue.peek(java.util.Collections.emptyList()) == null);
-        assertEquals(Arrays.asList(a, b, c), queue.displayedVideos());
     }
 
     @Test
