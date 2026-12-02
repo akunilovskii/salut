@@ -391,7 +391,7 @@ public final class MobileSnackbar {
         return activity instanceof MobileAppDialogActivity || activity instanceof MobileUpdateActivity;
     }
 
-    /** A non-blocking, translucent notice with the requested three-second default lifetime. */
+    /** A non-blocking notice with the requested three-second default lifetime. */
     @Nullable
     public static Snackbar showTransient(Activity activity, CharSequence text, @Nullable CharSequence action,
                                          @Nullable Runnable onAction) {
@@ -405,13 +405,18 @@ public final class MobileSnackbar {
         if (front != activity || !canHost(front)) {
             return null;
         }
-        Snackbar snackbar = make(front, text, action, onAction, durationMs, anchor);
-        if (snackbar != null) {
-            if (snackbar.getView().getBackground() != null) {
-                snackbar.getView().getBackground().mutate().setAlpha(230);
-            }
+        return make(front, text, action, onAction, durationMs, anchor);
+    }
+
+    /** Show a short-lived notice owned by a control in the foreground content window. */
+    @Nullable
+    public static Snackbar showTransient(View button, CharSequence text, @Nullable CharSequence action,
+                                         @Nullable Runnable onAction, int durationMs) {
+        Activity front = sResumed != null ? sResumed.get() : null;
+        if (!canHost(front) || button.getRootView() != front.getWindow().getDecorView()) {
+            return null;
         }
-        return snackbar;
+        return make(front, text, action, onAction, durationMs, anchor(button));
     }
 
     /** Start the result lifetime when the operation completes. */
