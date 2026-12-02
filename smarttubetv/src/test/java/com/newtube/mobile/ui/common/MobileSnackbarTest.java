@@ -205,11 +205,18 @@ public class MobileSnackbarTest {
     }
 
     @Test
-    public void quickNoticeUsesThreeSecondsAndOnlyItsBackgroundIsTranslucent() {
+    public void quickNoticeUsesThreeSecondsAndSharesTheStandardBackground() {
         sCallbacks.onActivityResumed(host);
         Snackbar notice = MobileSnackbar.showTransient(host, "Added to Watch later", "Undo", () -> { });
         assertEquals(3_000, notice.getDuration());
-        assertEquals(230, notice.getView().getBackground().getAlpha());
+        int backgroundAlpha = notice.getView().getBackground().getAlpha();
+        notice.dismiss();
+        MobileSnackbar.show(host, TEXT, null, null);
+        idle(400);
+        ViewGroup content = host.findViewById(android.R.id.content);
+        View standard = content.findViewById(com.google.android.material.R.id.snackbar_text);
+        while (standard.getParent() != content) standard = (View) standard.getParent();
+        assertEquals(standard.getBackground().getAlpha(), backgroundAlpha);
         assertEquals(1f, notice.getView().getAlpha(), 0f);
         notice.dismiss();
     }
