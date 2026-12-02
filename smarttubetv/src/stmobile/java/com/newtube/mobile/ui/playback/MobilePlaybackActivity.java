@@ -975,7 +975,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // Gear menu: quality/speed/PiP plus the long tail of SmartTube player actions
         // (see openPlayerMenu). The top-right row provides cast, speed and player settings.
         if (mMoreButton != null) {
-            mMoreButton.setOnClickListener(v -> openPlayerMenu());
+            mMoreButton.setOnClickListener(v -> MobileSnackbar.withAnchor(MobileSnackbar.anchor(v), this::openPlayerMenu));
         }
 
         // Cast picker (Route B). The button stays visible even while the sender implementation is
@@ -988,7 +988,8 @@ public class MobilePlaybackActivity extends MobileActivity
                 R.color.mobile_player_on_video);
         PlayerSpeedButton.bind(mSpeedButton, PlayerData.instance(this),
                 () -> mExoPlayerController != null ? getSpeed() : 1f,
-                this::applySpeed, this::showSpeedSheet);
+                speed -> MobileSnackbar.withAnchor(MobileSnackbar.anchor(mSpeedButton), () -> applySpeed(speed)),
+                () -> MobileSnackbar.withAnchor(MobileSnackbar.anchor(mSpeedButton), this::showSpeedSheet));
 
         mTimeBar.addListener(new TimeBar.OnScrubListener() {
             @Override
@@ -1086,26 +1087,26 @@ public class MobilePlaybackActivity extends MobileActivity
         // a plain ACTION_SEND of the video url (per brief), independent of the presenter.
         // NEWTUBE(snackbar): signed out, Like/Dislike/Save explain themselves with a Sign in action
         // (WatchActionFeedback); Subscribe confirms with the channel's name and Undo.
-        mWatchLike.setOnClickListener(v -> {
+        mWatchLike.setOnClickListener(v -> MobileSnackbar.withAnchor(MobileSnackbar.anchor(v), () -> {
             if (!WatchActionFeedback.blockIfSignedOut(this, R.string.mobile_sign_in_to_rate)) {
                 onRateTapped(R.id.action_thumbs_up);
             }
-        });
-        mWatchDislike.setOnClickListener(v -> {
+        }));
+        mWatchDislike.setOnClickListener(v -> MobileSnackbar.withAnchor(MobileSnackbar.anchor(v), () -> {
             if (!WatchActionFeedback.blockIfSignedOut(this, R.string.mobile_sign_in_to_rate)) {
                 onRateTapped(R.id.action_thumbs_down);
             }
-        });
+        }));
         mWatchSubscribe.setOnClickListener(v -> onSubscribeTapped());
         mWatchShare.setOnClickListener(v -> shareCurrentVideo());
         // Save opens the same add/remove-from-playlist sheet as gear -> More -> Save to playlist.
-        mWatchSave.setOnClickListener(v -> {
+        mWatchSave.setOnClickListener(v -> MobileSnackbar.withAnchor(MobileSnackbar.anchor(v), () -> {
             if (!WatchActionFeedback.blockIfSignedOut(this, R.string.msg_sign_in_to_save)) {
-                openPlayerOption(R.id.action_playlist_add, false);
+                MobileSnackbar.openMenu(v, () -> openPlayerOption(R.id.action_playlist_add, false));
             }
-        });
+        }));
         // Download: the quality picker, or the download's own menu once it is on the device.
-        mWatchDownload.setOnClickListener(v -> onDownloadTapped());
+        mWatchDownload.setOnClickListener(v -> MobileSnackbar.withAnchor(MobileSnackbar.anchor(v), this::onDownloadTapped));
         DownloadRegistry.instance(this).addListener(mDownloadsListener);
 
         mWatchAvatar.setOnClickListener(v -> openCurrentChannel());
@@ -4437,6 +4438,7 @@ public class MobilePlaybackActivity extends MobileActivity
      */
     private void addMenuRow(LinearLayout container, BottomSheetDialog sheet, int iconRes,
                             int labelRes, String trailing, boolean chevron, Runnable action) {
+        MobileSnackbar.Anchor noticeAnchor = MobileSnackbar.currentAnchor();
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -4488,10 +4490,10 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             if (!chevron) {
                 sheet.dismiss();
-                action.run();
+                MobileSnackbar.withAnchor(noticeAnchor, action);
                 return;
             }
-            action.run();
+            MobileSnackbar.withAnchor(noticeAnchor, action);
             handOffSheet(sheet);
         });
 
@@ -7505,6 +7507,7 @@ public class MobilePlaybackActivity extends MobileActivity
      * YouTube. Issues #52/#53: a stored pick used to drag every later dubbed video onto it.
      */
     private void showAudioTrackSheet() {
+        MobileSnackbar.Anchor noticeAnchor = MobileSnackbar.currentAnchor();
         List<AudioTrackChoices.Choice> choices = audioTrackChoices();
         if (choices.size() < 2) {
             return; // the video changed under the gear sheet
@@ -7536,7 +7539,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 // An explicit pick outranks the error fixer's per-video audio fallback, which
                 // restoreAudioFormat would otherwise re-apply on a reload of this video.
                 playerData.setTempAudioFormat(null);
-                MobileSnackbar.show(this, getString(R.string.mobile_audio_track_toast, choice.label), null, null, 1_500);
+                MobileSnackbar.show(this, getString(R.string.mobile_audio_track_toast, choice.label), null, null, 1_500, noticeAnchor);
             });
         }
 
@@ -7648,6 +7651,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void showCaptionsSheet() {
+        MobileSnackbar.Anchor noticeAnchor = MobileSnackbar.currentAnchor();
         cancelAutoHide();
 
         List<FormatItem> tracks = new ArrayList<>();
@@ -7678,13 +7682,13 @@ public class MobilePlaybackActivity extends MobileActivity
         // "(auto-generated)" wording, so no section header is needed).
         LinearLayout trackList = content.findViewById(R.id.captions_sheet_track_list);
         addQualityRow(trackList, getString(R.string.mobile_captions_off), !areCaptionsOn(), () -> {
-            applyCaptionFormat(FormatItem.SUBTITLE_NONE);
+            MobileSnackbar.withAnchor(noticeAnchor, () -> applyCaptionFormat(FormatItem.SUBTITLE_NONE));
             dialog.dismiss();
         });
         tracks.addAll(autoTracks);
         for (FormatItem item : tracks) {
             addQualityRow(trackList, captionLabel(item), item.isSelected(), () -> {
-                applyCaptionFormat(item);
+                MobileSnackbar.withAnchor(noticeAnchor, () -> applyCaptionFormat(item));
                 dialog.dismiss();
             });
         }
@@ -7737,6 +7741,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void showSpeedSheet() {
+        MobileSnackbar.Anchor noticeAnchor = MobileSnackbar.currentAnchor();
         cancelAutoHide();
 
         float current = mExoPlayerController != null ? mExoPlayerController.getSpeed() : -1;
@@ -7752,7 +7757,7 @@ public class MobilePlaybackActivity extends MobileActivity
         LinearLayout list = content.findViewById(R.id.speed_sheet_list);
         for (float speed : SPEED_PRESETS) {
             addQualityRow(list, speedLabel(speed), Helpers.floatEquals(speed, current), () -> {
-                applySpeed(speed);
+                MobileSnackbar.withAnchor(noticeAnchor, () -> applySpeed(speed));
                 dialog.dismiss();
             });
         }
