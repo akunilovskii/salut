@@ -17,7 +17,6 @@ import android.widget.TextView;
 
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.ui.common.PodcastToggle;
-import com.newtube.mobile.ui.common.MobileSnackbar;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -72,7 +71,6 @@ public class BrowseToolbarLayoutTest {
     }
 
     private void assertPodcastHint(String message, int inactiveIcon) {
-        MobileSnackbar.install(org.robolectric.RuntimeEnvironment.getApplication());
         try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
             Activity activity = controller.get();
             activity.setTheme(R.style.Theme_NewTube);
