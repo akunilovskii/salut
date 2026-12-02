@@ -3,6 +3,7 @@ package com.newtube.mobile.ui.common;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Handler;
@@ -412,11 +413,13 @@ public final class MobileSnackbar {
     @Nullable
     public static Snackbar showTransient(View button, CharSequence text, @Nullable CharSequence action,
                                          @Nullable Runnable onAction, int durationMs) {
-        Activity front = sResumed != null ? sResumed.get() : null;
-        if (!canHost(front) || button.getRootView() != front.getWindow().getDecorView()) {
-            return null;
+        Context context = button.getContext();
+        while (context instanceof ContextWrapper && !(context instanceof Activity)) {
+            context = ((ContextWrapper) context).getBaseContext();
         }
-        return make(front, text, action, onAction, durationMs, anchor(button));
+        if (!(context instanceof Activity) || !button.isAttachedToWindow()) return null;
+        Activity host = (Activity) context;
+        return canHost(host) ? make(host, text, action, onAction, durationMs, anchor(button)) : null;
     }
 
     /** Start the result lifetime when the operation completes. */
