@@ -52,6 +52,32 @@
             android:textStyle="bold"
             tools:text="Some Channel" />
 
+        <EditText
+            android:id="@+id/mobile_channel_search_input"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/mobile_search_field_background"
+            android:hint="@string/mobile_channel_search"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:paddingHorizontal="16dp"
+            android:saveEnabled="false"
+            android:singleLine="true"
+            android:textColor="@color/mobile_color_on_surface"
+            android:textColorHint="@color/mobile_color_on_surface_secondary"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/mobile_channel_search_button"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_toolbar_touch"
+            android:contentDescription="@string/mobile_channel_search"
+            android:padding="12dp"
+            android:src="@drawable/ic_mobile_search" />
+
         <com.newtube.mobile.ui.common.PodcastToggle
             android:id="@id/mobile_podcast_toggle"
             android:layout_width="48dp"
@@ -59,7 +85,14 @@
 
     </LinearLayout>
 
-    <androidx.coordinatorlayout.widget.CoordinatorLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:id="@+id/mobile_channel_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
     <com.google.android.material.appbar.AppBarLayout android:id="@+id/mobile_channel_appbar" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?attr/newtubeColorBackground" app:elevation="0dp">
     <include layout="@layout/mobile_channel_header" />
 
@@ -121,6 +154,35 @@
 
     </FrameLayout>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <FrameLayout
+        android:id="@+id/mobile_channel_search_results"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/mobile_channel_search_grid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="@dimen/mobile_card_spacing"
+            android:scrollbars="vertical" />
+
+        <include
+            android:id="@+id/mobile_channel_search_load_state"
+            layout="@layout/mobile_page_load_state" />
+
+        <ProgressBar
+            android:id="@+id/mobile_channel_search_progress"
+            style="?android:attr/progressBarStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:visibility="gone"
+            android:indeterminateTint="@color/mobile_color_primary" />
+    </FrameLayout>
+    </FrameLayout>
 
     </LinearLayout>
 

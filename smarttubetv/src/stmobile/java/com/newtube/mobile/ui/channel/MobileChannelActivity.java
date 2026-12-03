@@ -79,6 +79,7 @@ public class MobileChannelActivity extends MobileActivity
 
     private ChannelPresenter mPresenter;
     private ChannelHeaderController mHeader;
+    private ChannelVideoSearch mChannelSearch;
 
     private RecyclerView mGrid;
     private GridLayoutManager mLayoutManager;
@@ -138,6 +139,8 @@ public class MobileChannelActivity extends MobileActivity
         mBackButton.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
 
         mPresenter = ChannelPresenter.instance(this);
+        mChannelSearch = new ChannelVideoSearch(this, mPresenter::getOpenedChannelId,
+                this::onSearchVideoClicked, this::onVideoLongClicked);
 
         applyChannelTitle();
 
@@ -259,6 +262,12 @@ public class MobileChannelActivity extends MobileActivity
             SourcePlaybackLaunch.prepare(video, mAdapter.getCurrentList());
             mPresenter.onVideoItemClicked(video);
         }
+    }
+
+    private void onSearchVideoClicked(Video video) {
+        mChannelSearch.hideKeyboard();
+        SourcePlaybackLaunch.prepare(video, mChannelSearch.getVideos());
+        mPresenter.onVideoItemClicked(video);
     }
 
     private boolean onVideoLongClicked(Video video) {
@@ -527,6 +536,7 @@ public class MobileChannelActivity extends MobileActivity
 
     @Override
     protected void onDestroy() {
+        mChannelSearch.destroy();
         if (mHeader != null) mHeader.destroy();
         MiniPlayerBridge.unregisterMiniHost(this);
         mTornDown = true;
@@ -539,6 +549,7 @@ public class MobileChannelActivity extends MobileActivity
     }
 
     private void handleBack() {
+        if (mChannelSearch.close()) return;
         if (mHeader != null && mHeader.closeAbout()) return;
         if (mPresenter != null && mPresenter.getView() == this) {
             mPresenter.onFinish();
@@ -550,6 +561,7 @@ public class MobileChannelActivity extends MobileActivity
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        mChannelSearch.updateLayout(newConfig);
 
         if (mLayoutManager != null) {
             mLayoutManager.setSpanCount(
@@ -721,6 +733,7 @@ public class MobileChannelActivity extends MobileActivity
     @Override
     public void clear() {
         runOnUiThread(() -> {
+            if (!mSwipe.isRefreshing()) mChannelSearch.close();
             mSections.clear();
             mShortsEmptied = false;
             mActiveSectionId = -1;
