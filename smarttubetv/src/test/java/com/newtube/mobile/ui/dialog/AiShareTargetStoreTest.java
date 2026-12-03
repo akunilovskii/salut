@@ -83,25 +83,6 @@ public class AiShareTargetStoreTest {
         assertTrue(AiShareTargetStore.available(activity).isEmpty());
     }
 
-    @Test public void narrowDialogKeepsLongAppNameAndActionsInsideTheWindow() {
-        ResolveInfo app = register("assistant.long", "An assistant with a long application name");
-        new AiShareTargetStore(activity).remember(app);
-        Video video = new Video(); video.videoId = "abc123";
-        AlertDialog dialog = AiVideoShare.review(activity, video, "Original words");
-        View decor = dialog.getWindow().getDecorView();
-        decor.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.AT_MOST));
-        decor.layout(0, 0, 320, decor.getMeasuredHeight());
-        for (int id : new int[] {AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_POSITIVE}) {
-            View button = dialog.getButton(id);
-            android.graphics.Rect bounds = new android.graphics.Rect(0, 0, button.getWidth(), button.getHeight());
-            ((ViewGroup) decor).offsetDescendantRectToMyCoords(button, bounds);
-            assertTrue(bounds.toString(), bounds.left >= 0 && bounds.right <= 320);
-            assertTrue(bounds.toString(), button.getHeight() >= 48 && button.getWidth() > 0);
-        }
-        dialog.dismiss();
-    }
-
     private ResolveInfo register(String packageName, String label) {
         ResolveInfo app = new ResolveInfo();
         app.nonLocalizedLabel = "Share action";

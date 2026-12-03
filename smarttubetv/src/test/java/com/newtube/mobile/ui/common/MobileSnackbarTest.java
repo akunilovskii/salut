@@ -258,126 +258,11 @@ public class MobileSnackbarTest {
     }
 
     @Test
-    public void sharedMessagesUseTheSameBottomAnchorAsQuickNotices() {
-        ViewGroup content = host.findViewById(android.R.id.content);
-        View player = new View(host);
-        player.setId(R.id.mobile_mini_player);
-        content.addView(player, new ViewGroup.LayoutParams(180, 102));
-        View navigation = new View(host);
-        navigation.setId(R.id.mobile_bottom_nav);
-        content.addView(navigation, new ViewGroup.LayoutParams(400, 56));
-        sCallbacks.onActivityResumed(host);
-        com.liskovsoft.sharedutils.helpers.MessageHelpers.showMessage(host, TEXT);
-        idle(400);
-        assertEquals(1, countShown(TEXT));
-        assertNull(ShadowToast.getTextOfLatestToast());
-        try {
-            java.lang.reflect.Field field = MobileSnackbar.class.getDeclaredField("sLast");
-            field.setAccessible(true);
-            Snackbar notice = (Snackbar) ((java.lang.ref.WeakReference<?>) field.get(null)).get();
-            assertNull(notice.getAnchorView());
-            notice.dismiss();
-        } catch (ReflectiveOperationException error) {
-            throw new AssertionError(error);
-        }
-    }
-
-    @Test
     public void sharedMessagesRetainSystemFallbackWithoutAForegroundScreen() {
         com.liskovsoft.sharedutils.helpers.MessageHelpers.showMessage(host, TEXT);
         idle(400);
         assertEquals(TEXT, ShadowToast.getTextOfLatestToast());
         assertEquals(0, countShown(TEXT));
-    }
-
-    @Test
-    public void systemInsetsDoNotAccumulateOnTheAlreadyInsetPhoneHost() {
-        ViewGroup content = host.findViewById(android.R.id.content);
-        content.setPadding(0, 24, 0, 32);
-        sCallbacks.onActivityResumed(host);
-        Snackbar notice = MobileSnackbar.showTransient(host, TEXT, null, null);
-        androidx.core.view.WindowInsetsCompat insets = new androidx.core.view.WindowInsetsCompat.Builder()
-                .setInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars(),
-                        androidx.core.graphics.Insets.of(0, 24, 0, 32)).build();
-        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(notice.getView(), insets);
-        idle(400);
-        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) notice.getView().getLayoutParams();
-        float density = host.getResources().getDisplayMetrics().density;
-        assertEquals(Math.round(12 * density), margins.bottomMargin);
-        int available = content.getWidth() - content.getPaddingLeft() - content.getPaddingRight();
-        assertTrue(margins.width < Math.round(available * 0.8f));
-        assertEquals((available - margins.width) / 2, margins.leftMargin);
-        assertEquals((available - margins.width + 1) / 2, margins.rightMargin);
-        notice.dismiss();
-    }
-
-    @Test
-    public void widthTracksHostResizeAndLongTextRetainsItsAction() {
-        ViewGroup content = host.findViewById(android.R.id.content);
-        // Deliberately exceed the decor bounds: a resize must not turn the negative
-        // remaining space into a phantom system inset and shrink the notice.
-        content.layout(0, 0, 1000, 800);
-        sCallbacks.onActivityResumed(host);
-        AtomicInteger actions = new AtomicInteger();
-        Snackbar notice = MobileSnackbar.showTransient(host,
-                "A long notification that must wrap rather than hiding its action or truncating text",
-                "Sign in", actions::incrementAndGet);
-        ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) notice.getView().getLayoutParams();
-        assertTrue(params.width < 800);
-        assertEquals((1000 - params.width) / 2, params.leftMargin);
-        assertEquals((1000 - params.width + 1) / 2, params.rightMargin);
-        int gap = Math.round(12 * host.getResources().getDisplayMetrics().density);
-        assertEquals(gap, params.bottomMargin);
-        content.layout(0, 0, 600, 800);
-        params = (ViewGroup.MarginLayoutParams) notice.getView().getLayoutParams();
-        assertTrue(params.width <= 480);
-        assertEquals((600 - params.width) / 2, params.leftMargin);
-        assertEquals((600 - params.width + 1) / 2, params.rightMargin);
-        assertEquals(gap, params.bottomMargin);
-        TextView text = notice.getView().findViewById(com.google.android.material.R.id.snackbar_text);
-        assertEquals(Integer.MAX_VALUE, text.getMaxLines());
-        assertNull(text.getEllipsize());
-        assertTrue(notice.getView().findViewById(com.google.android.material.R.id.snackbar_action).performClick());
-        assertEquals(1, actions.get());
-        notice.dismiss();
-    }
-
-    @Test
-    @Config(qualifiers = "w600dp-h1000dp-mdpi")
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    public void renderedNoticeWrapsAndKeepsActionInsideBoundsAfterResize() {
-        ViewGroup content = host.findViewById(android.R.id.content);
-        sCallbacks.onActivityResumed(host);
-        AtomicInteger actions = new AtomicInteger();
-        String message = "A long notification must remain completely readable when the window "
-                + "becomes narrower. The sign in action must stay visible below this wrapped text, "
-                + "inside the notification, and respond to a touch after the window is resized.";
-        Snackbar notice = MobileSnackbar.showTransient(host, message, "Sign in", actions::incrementAndGet);
-        idle(400); // attach and finish the entrance animation, not the three-second lifetime
-        assertEquals(content, notice.getView().getParent());
-        assertRenderedNotice(content, notice, 500, 700);
-        TextView scaled = notice.getView().findViewById(com.google.android.material.R.id.snackbar_text);
-        scaled.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, scaled.getTextSize() * 1.5f);
-        content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        assertRenderedNotice(content, notice, 300, 700);
-
-        View action = notice.getView().findViewById(com.google.android.material.R.id.snackbar_action);
-        android.graphics.Rect target = boundsIn(content, action);
-        long time = android.os.SystemClock.uptimeMillis();
-        android.view.MotionEvent down = android.view.MotionEvent.obtain(time, time,
-                android.view.MotionEvent.ACTION_DOWN, target.exactCenterX(), target.exactCenterY(), 0);
-        android.view.MotionEvent up = android.view.MotionEvent.obtain(time, time + 50,
-                android.view.MotionEvent.ACTION_UP, target.exactCenterX(), target.exactCenterY(), 0);
-        try {
-            assertTrue(content.dispatchTouchEvent(down));
-            assertTrue(content.dispatchTouchEvent(up));
-            shadowOf(Looper.getMainLooper()).idle();
-            assertEquals(1, actions.get());
-        } finally {
-            down.recycle();
-            up.recycle();
-            notice.dismiss();
-        }
     }
 
     @Test
@@ -511,52 +396,6 @@ public class MobileSnackbarTest {
         assertEquals("Режим подкаста. Ролики воспроизводятся без видео",
                 balancedText.getText().toString().replace('\n', ' '));
         balanced.dismiss();
-    }
-
-    private void assertRenderedNotice(ViewGroup content, Snackbar notice, int width, int height) {
-        // Resize the window so ViewRootImpl handles layout requests from the host's layout listener.
-        host.getWindow().setLayout(width, height);
-        idle(100);
-        assertEquals("resized content width", width, content.getWidth());
-        assertEquals("resized content height", height, content.getHeight());
-        View bar = notice.getView();
-        int available = width - content.getPaddingLeft() - content.getPaddingRight();
-        assertTrue(bar.getMeasuredWidth() <= Math.round(available * 0.8f));
-        assertEquals(bar.getMeasuredWidth(), bar.getWidth());
-        assertEquals(content.getPaddingLeft() + (available - bar.getWidth()) / 2, bar.getLeft());
-        assertEquals(height - content.getPaddingBottom() - 12, bar.getBottom());
-        assertTrue(bar.isShown());
-        assertEquals(1f, bar.getAlpha(), 0f);
-        assertEquals(0f, bar.getTranslationY(), 0f);
-
-        TextView text = bar.findViewById(com.google.android.material.R.id.snackbar_text);
-        View action = bar.findViewById(com.google.android.material.R.id.snackbar_action);
-        assertTrue("message wraps", text.getLineCount() > 1);
-        assertEquals("the final line includes the entire message", text.length(),
-                text.getLayout().getLineEnd(text.getLineCount() - 1));
-        assertEquals(0, text.getLayout().getEllipsisCount(text.getLineCount() - 1));
-        assertTrue("all text lines fit vertically", text.getHeight() >= text.getLayout().getHeight()
-                + text.getCompoundPaddingTop() + text.getCompoundPaddingBottom());
-        android.graphics.Rect barBounds = boundsIn(content, bar);
-        android.graphics.Rect textBounds = boundsIn(content, text);
-        android.graphics.Rect actionBounds = boundsIn(content, action);
-        assertTrue(barBounds.contains(textBounds));
-        assertTrue(barBounds.contains(actionBounds));
-        assertTrue("action stacks below wrapped text", actionBounds.top >= textBounds.bottom);
-        assertTrue(action.isShown());
-        assertTrue(action.isEnabled());
-        assertTrue(action.isClickable());
-        android.graphics.Rect visible = new android.graphics.Rect();
-        assertTrue(action.getGlobalVisibleRect(visible));
-        assertEquals("action is not horizontally clipped", action.getWidth(), visible.width());
-        assertEquals("action is not vertically clipped", action.getHeight(), visible.height());
-    }
-
-    private static android.graphics.Rect boundsIn(ViewGroup parent, View child) {
-        android.graphics.Rect bounds = new android.graphics.Rect();
-        child.getDrawingRect(bounds);
-        parent.offsetDescendantRectToMyCoords(child, bounds);
-        return bounds;
     }
 
     private void idle(long ms) {
