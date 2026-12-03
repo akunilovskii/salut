@@ -10,11 +10,12 @@ internal class MediaGroupOptions private constructor(val removeShorts: Boolean =
                                       val removeUpcoming: Boolean = false,
                                       val removeWatched: Boolean = false,
                                       val groupType: Int,
-                                      val enableLegacyUI: Boolean = false) {
+                                      val enableLegacyUI: Boolean = false,
+                                      val channelSearchId: String? = null) {
     val clientTV by lazy { if (enableLegacyUI) AppClient.TV_LEGACY else AppClient.TV }
 
     companion object {
-        fun create(groupType: Int, channelId: String? = null): MediaGroupOptions {
+        fun create(groupType: Int, channelId: String? = null, channelSearchId: String? = null): MediaGroupOptions {
             val data = MediaServiceData.instance()
             val removeShorts = (MediaGroup.TYPE_SUBSCRIPTIONS == groupType && data.isContentHidden(MediaServiceData.CONTENT_SHORTS_SUBSCRIPTIONS))
                     || (MediaGroup.TYPE_HOME == groupType && data.isContentHidden(MediaServiceData.CONTENT_SHORTS_HOME))
@@ -42,7 +43,8 @@ internal class MediaGroupOptions private constructor(val removeShorts: Boolean =
                 removeUpcoming,
                 removeWatched,
                 groupType,
-                enableLegacyUI
+                enableLegacyUI,
+                channelSearchId
             )
         }
     }
