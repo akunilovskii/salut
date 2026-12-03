@@ -182,6 +182,10 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         return mChannel != null && mChannel.channelId != null ? mChannel.channelId : mChannelId;
     }
 
+    public String getOpenedChannelId() {
+        return mChannelId != null ? mChannelId : getChannelId();
+    }
+
     public void setChannelId(String channelId) {
         mChannelId = channelId;
     }

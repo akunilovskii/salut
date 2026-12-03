@@ -468,6 +468,14 @@ class YouTubeContentService implements ContentService {
         return RxHelper.fromCallable(() -> getChannelSearch(channelId, query));
     }
 
+    @Override
+    public Observable<MediaGroup> getChannelVideoSearchObserve(String channelId, String query) {
+        return RxHelper.fromCallable(() -> {
+            checkSigned();
+            return getBrowseService2().getChannelVideoSearch(UtilsService.canonicalChannelId(channelId), query);
+        });
+    }
+
     private void emitGroups(ObservableEmitter<List<MediaGroup>> emitter, kotlin.Pair<List<MediaGroup>, String> groupsAndKey) {
         emitGroups(emitter, groupsAndKey, false);
     }
@@ -734,6 +742,11 @@ class YouTubeContentService implements ContentService {
 
     @Override
     public MediaGroup continueGroup(MediaGroup mediaGroup) {
+        if (mediaGroup instanceof BaseMediaGroup && ((BaseMediaGroup) mediaGroup).isChannelVideoSearch()) {
+            checkSigned();
+            return getBrowseService2().continueGroup(mediaGroup);
+        }
+
         MediaGroup result = continueGroupChecked(mediaGroup);
 
         if (result == null) {
