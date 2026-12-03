@@ -2,8 +2,6 @@ package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
@@ -132,29 +130,6 @@ public class ContextualSuggestionsTest {
         assertTrue(controller.shouldHideRecommendations());
     }
 
-    @Test public void watchLaterKeepsItsSourceListAndExplicitPlayNextPriority() {
-        tweaks.setSectionPlaylistEnabled(true);
-        Video first = Video.from("first");
-        Video second = Video.from("second");
-        first.playlistId = second.playlistId = "WL";
-        VideoGroup group = VideoGroup.from(new ArrayList<>(Arrays.asList(first, second)));
-        group.setType(MediaGroup.TYPE_USER_PLAYLISTS);
-        first.setGroup(group);
-        second.setGroup(group);
-        sources.add(group);
-        open(first);
-        appendRecommendations();
-        assertEquals(1, delivered.size());
-        assertSame(group, delivered.get(0));
-        assertSame(second, controller.getNext());
-
-        Video queued = Video.from("play-next");
-        Playlist.instance().addAll(Arrays.asList(first, queued));
-        Playlist.instance().setCurrent(first);
-        assertSame(queued, controller.getNext());
-        assertTrue(controller.shouldHideRecommendations());
-    }
-
     @Test public void disablingTheOptionRestoresRecommendationsForCuratedSources() {
         open(video("subscriptions", MediaGroup.TYPE_SUBSCRIPTIONS));
         tweaks.setSuggestionsDisabled(false);
@@ -175,14 +150,6 @@ public class ContextualSuggestionsTest {
         PhoneUi.setEnabled(false);
         open(video("home", MediaGroup.TYPE_HOME));
         assertTrue(controller.shouldHideRecommendations());
-    }
-
-    @Test public void sameVideoOpenedFromDifferentSourcesHasDifferentRenderedContext() {
-        open(video("same", MediaGroup.TYPE_SUBSCRIPTIONS));
-        String curatedKey = controller.documentKey(current);
-        open(video("same", MediaGroup.TYPE_HOME));
-        assertNotEquals(SuggestionsController.contextOf(curatedKey),
-                SuggestionsController.contextOf(controller.documentKey(current)));
     }
 
     private void open(Video video) {

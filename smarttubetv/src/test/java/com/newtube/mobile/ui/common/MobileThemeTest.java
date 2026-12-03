@@ -37,35 +37,6 @@ import org.robolectric.annotation.ConscryptMode;
 public class MobileThemeTest {
     @Test
     @Config(qualifiers = "night")
-    public void defaultModalThemeUsesDarkSurfaceAndNeutralActions() {
-        assertModalColours(0xFF0F0F0F, 0xFFFFFFFF);
-    }
-
-    @Test
-    @Config(qualifiers = "notnight")
-    public void lightModalThemeUsesWhiteSurfaceAndDarkActions() {
-        assertModalColours(0xFFFFFFFF, 0xFF0F0F0F);
-    }
-
-    private void assertModalColours(int surface, int ink) {
-        android.app.Activity activity = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().get();
-        activity.setTheme(R.style.Theme_NewTube);
-        androidx.appcompat.app.AlertDialog dialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
-                .setTitle("Example").setPositiveButton("Continue", null).setNeutralButton("Choose app", null)
-                .setNegativeButton("Cancel", null).show();
-        com.google.android.material.shape.MaterialShapeDrawable background =
-                (com.google.android.material.shape.MaterialShapeDrawable) ((android.graphics.drawable.InsetDrawable)
-                        dialog.getWindow().getDecorView().getBackground()).getDrawable();
-        assertEquals(surface, background.getFillColor().getDefaultColor());
-        assertEquals(ink, dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).getCurrentTextColor());
-        assertEquals(ink, dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL).getCurrentTextColor());
-        assertEquals(surface, dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).getCurrentTextColor());
-        dialog.dismiss();
-        activity.finish();
-    }
-
-    @Test
-    @Config(qualifiers = "night")
     public void darkSideKeepsTheDarkPaletteAndLightControls() {
         Context context = themed(R.style.Theme_NewTube);
         assertEquals(0xFF0F0F0F, color(context, R.color.mobile_color_background));

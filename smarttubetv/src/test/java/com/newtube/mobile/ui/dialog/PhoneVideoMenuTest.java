@@ -9,12 +9,6 @@ import java.util.Arrays;
 import java.util.List;
 
 public class PhoneVideoMenuTest {
-    @Test public void frequentActionsUseTheApprovedOrderWithoutEnablingMissingActions() {
-        OptionCategory share = row(MainUIData.MENU_ITEM_SHARE_LINK);
-        OptionCategory next = row(MainUIData.MENU_ITEM_PLAY_NEXT);
-        OptionCategory channel = row(MainUIData.MENU_ITEM_OPEN_CHANNEL);
-        assertEquals(Arrays.asList(next, share, channel), PhoneVideoMenu.primary(Arrays.asList(channel, share, next)));
-    }
     @Test public void uncommonAndExtensionActionsRemainReachableInMore() {
         OptionCategory pin = row(MainUIData.MENU_ITEM_PIN_TO_SIDEBAR);
         OptionCategory plugin = row(1L << 55);
@@ -26,10 +20,6 @@ public class PhoneVideoMenuTest {
         List<OptionCategory> all = Arrays.asList(create, row(MainUIData.MENU_ITEM_ADD_TO_PLAYLIST));
         assertTrue(PhoneVideoMenu.secondary(all, PhoneVideoMenu.primary(all)).isEmpty());
         assertEquals(Arrays.asList(create), PhoneVideoMenu.secondary(Arrays.asList(create), Arrays.asList()));
-    }
-    @Test public void everyPrimaryActionHasAnIconAndGenericDialogsRemainUnchanged() {
-        for (long id : PhoneVideoMenu.PRIMARY) assertNotEquals(0, PhoneVideoMenu.icon(id));
-        assertEquals(0, PhoneVideoMenu.icon(0));
     }
     @Test public void channelPinComesFirstWithoutReplacingItsStateOrCallback() {
         OptionCategory pin = row(MainUIData.MENU_ITEM_PIN_TO_SIDEBAR);

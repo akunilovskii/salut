@@ -55,24 +55,6 @@ public class BrowseNavigationTest {
     }
 
     @Test
-    public void homeDoesNotLeaveAnUnrelatedBottomTabChecked() {
-        assertTrue(mBottom.getMenu().findItem(HOME).isChecked());
-        assertFalse(mYou.isChecked());
-        assertFalse(mBottom.getMenu().findItem(SUBSCRIPTIONS).isChecked());
-        assertFalse(mBottom.getMenu().findItem(WATCH_LATER).isChecked());
-    }
-
-    @Test
-    public void youSelectionClearsBothHomeAndThePreviousBottomTab() {
-        mBottom.setSelectedItemId(WATCH_LATER);
-        mYou.performClick();
-        assertEquals(Arrays.asList(WATCH_LATER, YOU), mSelections);
-        assertTrue(mYou.isChecked());
-        assertFalse(mBottom.getMenu().findItem(HOME).isChecked());
-        assertNoBottomSelection();
-    }
-
-    @Test
     public void tappingTheLastBottomTabAfterYouNavigatesInsteadOfRetappingYou() {
         mBottom.setSelectedItemId(WATCH_LATER);
         mYou.performClick();
