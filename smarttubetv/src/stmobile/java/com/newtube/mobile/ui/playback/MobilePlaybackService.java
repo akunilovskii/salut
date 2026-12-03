@@ -216,8 +216,15 @@ public class MobilePlaybackService extends Service {
 
         @Override
         public void play() {
+            restartSleepTimer();
             super.play();
             notifyPlayClicked();
+        }
+
+        @Override
+        public void pause() {
+            restartSleepTimer();
+            super.pause();
         }
 
         @Override
@@ -264,13 +271,21 @@ public class MobilePlaybackService extends Service {
         }
     }
 
+    private void restartSleepTimer() {
+        if (mPresenter != null) {
+            mPresenter.restartSleepTimer();
+        }
+    }
+
     private void skipToNext() {
+        restartSleepTimer();
         if (mPresenter != null) {
             Utils.post(() -> mPresenter.onNextClicked());
         }
     }
 
     private void skipToPrevious() {
+        restartSleepTimer();
         if (mPresenter != null) {
             Utils.post(() -> mPresenter.onPreviousClicked());
         }
@@ -311,6 +326,7 @@ public class MobilePlaybackService extends Service {
         mMediaSession.setCallback(new MediaSessionCompat.Callback() {
             @Override
             public void onPlay() {
+                restartSleepTimer();
                 if (mPlayer != null) {
                     if (mPlayer.getPlaybackState() == Player.STATE_IDLE
                             && mPlayer.getPlayerError() == null && mPlayer.getMediaItemCount() > 0) {
@@ -325,6 +341,7 @@ public class MobilePlaybackService extends Service {
 
             @Override
             public void onPause() {
+                restartSleepTimer();
                 if (mPlayer != null) {
                     mPlayer.setPlayWhenReady(false);
                 }
@@ -332,6 +349,7 @@ public class MobilePlaybackService extends Service {
 
             @Override
             public void onSeekTo(long pos) {
+                restartSleepTimer();
                 if (mPlayer != null) {
                     mPlayer.seekTo(pos);
                 }
@@ -349,6 +367,7 @@ public class MobilePlaybackService extends Service {
 
             @Override
             public void onStop() {
+                restartSleepTimer();
                 stopPlayback();
             }
         });
@@ -650,6 +669,7 @@ public class MobilePlaybackService extends Service {
     }
 
     private void setSwitchVolume(int value) {
+        restartSleepTimer();
         int bounded = Math.max(0, Math.min(100, value));
         SwitchAudioOutput.get(this).setVolume(bounded);
         if (mSwitchVolumeProvider != null) mSwitchVolumeProvider.setCurrentVolume(bounded);
