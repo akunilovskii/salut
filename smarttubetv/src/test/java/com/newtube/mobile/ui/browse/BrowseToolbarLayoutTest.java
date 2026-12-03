@@ -9,7 +9,6 @@ import android.app.Activity;
 import android.app.Application;
 import android.os.Looper;
 import android.widget.TextView;
-import android.widget.PopupWindow;
 
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.ui.common.PodcastToggle;
@@ -27,18 +26,23 @@ import org.robolectric.annotation.ConscryptMode;
 public class BrowseToolbarLayoutTest {
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h900dp-notnight-mdpi")
-    public void lightPodcastToggleShowsEnglishHintOnlyWhenActivated() throws Exception {
+    public void lightPodcastToggleShowsEnglishHintOnlyWhenActivated() {
         assertPodcastHint("Podcast mode. Videos play as audio only", R.drawable.ic_mobile_podcast_outlined);
     }
 
-    private void assertPodcastHint(String message, int inactiveIcon) throws Exception {
+    private void assertPodcastHint(String message, int inactiveIcon) {
         try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
             Activity activity = controller.get();
             activity.setTheme(R.style.Theme_NewTube);
             activity.setContentView(R.layout.activity_mobile_browse);
             PodcastToggle toggle = activity.findViewById(R.id.mobile_podcast_toggle);
             assertFalse(toggle.isSelected());
-            assertNull(hintOf(toggle));
+            assertNull(hintOf(activity));
+            assertNull(toggle.getTooltipText());
+            assertEquals(activity.getText(R.string.mobile_podcast), toggle.getContentDescription());
+            assertFalse(toggle.performLongClick());
+            idle(800);
+            assertNull(hintOf(activity));
             assertEquals(255, toggle.getImageAlpha());
             assertNull(toggle.getImageTintList());
             assertEquals(inactiveIcon, org.robolectric.Shadows.shadowOf(toggle.getDrawable()).getCreatedFromResId());
@@ -51,18 +55,20 @@ public class BrowseToolbarLayoutTest {
                     toggle.getImageTintList().getDefaultColor());
             assertEquals(activity.getText(R.string.mobile_podcast_on),
                     androidx.core.view.ViewCompat.getStateDescription(toggle));
-            assertTrue(hintOf(toggle).isShowing());
-            assertEquals(message, ((TextView) hintOf(toggle).getContentView()).getText().toString());
-            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4));
-            assertNull(hintOf(toggle));
+            idle(400);
+            assertEquals(message, hintOf(activity).getText().toString().replace('\n', ' '));
+            idle(4_000);
+            assertNull(hintOf(activity));
 
             toggle.performClick();
             assertFalse(toggle.isSelected());
-            assertNull(hintOf(toggle));
+            assertNull(hintOf(activity));
             toggle.performClick();
-            assertTrue(hintOf(toggle).isShowing());
-            PodcastToggle previous = toggle;
+            idle(400);
+            assertEquals(message, hintOf(activity).getText().toString().replace('\n', ' '));
+            Activity previous = activity;
             controller.recreate();
+            idle(400);
             assertNull(hintOf(previous));
             activity = controller.get();
             activity.setTheme(R.style.Theme_NewTube);
@@ -73,20 +79,22 @@ public class BrowseToolbarLayoutTest {
                 activity.setContentView(layout);
                 toggle = activity.findViewById(R.id.mobile_podcast_toggle);
                 assertTrue("Saved selection on layout " + layout, toggle.isSelected());
-                assertNull(hintOf(toggle));
+                assertNull(hintOf(activity));
             }
             assertEquals(activity.getColor(R.color.mobile_player_cast_active),
                     toggle.getImageTintList().getDefaultColor());
             toggle.performClick();
             assertFalse(toggle.isSelected());
-            assertNull(hintOf(toggle));
+            assertNull(hintOf(activity));
         }
     }
 
-    private static PopupWindow hintOf(PodcastToggle toggle) throws ReflectiveOperationException {
-        var field = PodcastToggle.class.getDeclaredField("mHint");
-        field.setAccessible(true);
-        return (PopupWindow) field.get(toggle);
+    private static TextView hintOf(Activity activity) {
+        return activity.findViewById(com.google.android.material.R.id.snackbar_text);
+    }
+
+    private static void idle(long millis) {
+        org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(millis));
     }
 
 }

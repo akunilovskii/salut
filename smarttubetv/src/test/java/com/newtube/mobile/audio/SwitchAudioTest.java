@@ -33,13 +33,73 @@ public class SwitchAudioTest {
     @Before public void setup() throws Exception {
         context = RuntimeEnvironment.getApplication();
         context.getSharedPreferences("switch_audio_output", Context.MODE_PRIVATE).edit().clear().commit();
+        SwitchAudioOutput.setButtonShown(context, true);
         output = new SwitchAudioOutput(context, (connected, failed) -> { });
         socket = new FakeSocket();
         field("socket", socket);
         field("connected", true);
     }
 
+    @Test public void upgradeWithoutChoiceIgnoresTheSavedRouteUntilTheUserSelectsItAgain() throws Exception {
+        context.getSharedPreferences("switch_audio_output", Context.MODE_PRIVATE).edit()
+                .remove(SwitchAudioOutput.SHOW_BUTTON).putBoolean("selected", true)
+                .putString("address", "192.0.2.1").putInt("volume", 42).apply();
+        assertFalse(SwitchAudioOutput.isButtonShown(context));
+        assertFalse(SwitchAudioOutput.isSelected(context));
+        assertFalse(output.isSelected());
+        output.connect();
+        assertFalse(output.isConnecting());
+        output.setVolume(80);
+        assertEquals(42, SwitchAudioOutput.getSavedVolume(context));
+        assertPhonePcm();
+
+        SwitchAudioOutput.setButtonShown(context, true);
+        assertTrue(SwitchAudioOutput.isButtonShown(context));
+        assertFalse(output.isSelected());
+        assertFalse(output.isConnecting());
+        assertEquals(42, SwitchAudioOutput.getSavedVolume(context));
+        assertEquals("192.0.2.1", context.getSharedPreferences("switch_audio_output", Context.MODE_PRIVATE)
+                .getString("address", null));
+    }
+
+    @Test public void upgradeFromMainAndPreviewRequiresANewOptIn() {
+        android.content.SharedPreferences preferences =
+                context.getSharedPreferences("switch_audio_output", Context.MODE_PRIVATE);
+        preferences.edit().remove(SwitchAudioOutput.SHOW_BUTTON).putBoolean("show_button", false)
+                .putBoolean("switch_buttons_opt_in", true).putBoolean("selected", true)
+                .putString("address", "192.0.2.1").putInt("volume", 42).commit();
+
+        assertFalse(SwitchAudioOutput.isButtonShown(context));
+        assertFalse(preferences.contains("show_button"));
+        assertFalse(preferences.contains("switch_buttons_opt_in"));
+        assertFalse(preferences.contains("selected"));
+        SwitchAudioOutput upgraded = new SwitchAudioOutput(context, (connected, failed) -> { });
+        assertFalse(upgraded.isSelected());
+        upgraded.connect();
+        assertFalse(upgraded.isConnecting());
+        upgraded.setVolume(80);
+        assertEquals(42, SwitchAudioOutput.getSavedVolume(context));
+        assertEquals("192.0.2.1", preferences.getString("address", null));
+
+        SwitchAudioOutput.setButtonShown(context, true);
+        // An older build of the same package can recreate its own keys.
+        preferences.edit().putBoolean("show_button", true).putBoolean("switch_buttons_opt_in", false).commit();
+        SwitchAudioOutput restarted = new SwitchAudioOutput(context, (connected, failed) -> { });
+        assertTrue(SwitchAudioOutput.isButtonShown(context));
+        assertFalse(preferences.contains("show_button"));
+        assertFalse(preferences.contains("switch_buttons_opt_in"));
+        assertFalse(restarted.isSelected());
+        assertFalse(restarted.isConnecting());
+        SwitchAudioOutput.setButtonShown(context, false);
+        assertFalse(SwitchAudioOutput.isButtonShown(context));
+        assertTrue(preferences.contains(SwitchAudioOutput.SHOW_BUTTON));
+    }
+
     @Test public void phonePreservesPcmAndDoesNotTransmit() throws Exception {
+        assertPhonePcm();
+    }
+
+    private void assertPhonePcm() throws Exception {
         SwitchAudioProcessor processor = processor(48000, 2, C.ENCODING_PCM_16BIT);
         ByteBuffer input = pcm16(960, 2, (short) 12345);
         processor.queueInput(input);
@@ -177,6 +237,8 @@ public class SwitchAudioTest {
     }
 
     @Test public void bothButtonsObserveVisibilityAndHiddenButtonIgnoresLatePermission() {
+        context.getSharedPreferences("switch_audio_output", Context.MODE_PRIVATE).edit()
+                .remove(SwitchAudioOutput.SHOW_BUTTON).apply();
         android.app.Activity activity = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().get();
         android.widget.LinearLayout root = new android.widget.LinearLayout(activity);
         android.widget.ImageButton browse = new android.widget.ImageButton(activity);
@@ -186,7 +248,12 @@ public class SwitchAudioTest {
         activity.setContentView(root);
         SwitchAudioButton.bind(activity, browse, com.liskovsoft.smartyoutubetv2.tv.R.color.mobile_color_on_surface);
         SwitchAudioButton.bind(activity, player, com.liskovsoft.smartyoutubetv2.tv.R.color.mobile_color_on_surface);
+        assertEquals(android.view.View.GONE, browse.getVisibility());
+        assertEquals(android.view.View.GONE, player.getVisibility());
+        SwitchAudioOutput.setButtonShown(activity, true);
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         assertEquals(android.view.View.VISIBLE, browse.getVisibility());
+        assertEquals(android.view.View.VISIBLE, player.getVisibility());
         SwitchAudioOutput.setButtonShown(activity, false);
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
         assertEquals(android.view.View.GONE, browse.getVisibility());

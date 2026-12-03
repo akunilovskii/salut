@@ -32,6 +32,8 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.ClickbaitRemover;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 
+import com.newtube.mobile.ui.common.MobileSnackbar;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -124,7 +126,11 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     private final OnVideoLongClickListener mLongClickListener;
     /** NEWTUBE(feed-avatars): set = cards show their channel's avatar, and tapping it calls this. */
     private OnVideoClickListener mChannelClickListener;
-    private OnVideoClickListener mWatchLaterAction;
+    public interface OnWatchLaterAction {
+        void add(Video video, View button);
+    }
+
+    private OnWatchLaterAction mWatchLaterAction;
     /** Held here; ChannelAvatars holds it weakly, so it goes away with this adapter. */
     private final ChannelAvatars.Listener mAvatarListener = this::onAvatarsChanged;
 
@@ -183,7 +189,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         }
     }
 
-    public void setWatchLaterAction(OnVideoClickListener action) {
+    public void setWatchLaterAction(OnWatchLaterAction action) {
         boolean changed = (mWatchLaterAction == null) != (action == null);
         mWatchLaterAction = action;
         if (changed && getItemCount() > 0) {
@@ -421,10 +427,11 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             // ⋮ = the exact long-press context menu, just discoverable (Not interested, Open
             // channel, playlists...). Hidden when the host screen has no menu wired.
             if (mOverflow != null) {
+                MobileSnackbar.bindAnchor(mOverflow, video);
                 mOverflow.setVisibility(longClickListener == null ? View.GONE : View.VISIBLE);
                 mOverflow.setOnClickListener(v -> {
                     if (mVideo != null && longClickListener != null) {
-                        longClickListener.onVideoLongClick(mVideo);
+                        MobileSnackbar.openMenu(v, () -> longClickListener.onVideoLongClick(mVideo));
                     }
                 });
                 // NEWTUBE(a11y): one of 40 identical "More options" otherwise.
@@ -446,15 +453,16 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             bindThumbnail(context, video);
         }
 
-        void bindWatchLater(OnVideoClickListener action) {
+        void bindWatchLater(OnWatchLaterAction action) {
             if (mWatchLater == null) {
                 return;
             }
             boolean visible = action != null && mVideo != null && mVideo.hasVideo() && !mVideo.isPlaylistAsChannel();
+            MobileSnackbar.bindAnchor(mWatchLater, mVideo);
             mWatchLater.setVisibility(visible ? View.VISIBLE : View.GONE);
             mWatchLater.setOnClickListener(v -> {
                 if (mVideo != null && action != null) {
-                    action.onVideoClick(mVideo);
+                    action.add(mVideo, v);
                 }
             });
             mWatchLater.setContentDescription(visible && mVideo.getTitle() != null
@@ -688,6 +696,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         }
 
         public void unbind() {
+            MobileSnackbar.bindAnchor(mWatchLater, null);
+            MobileSnackbar.bindAnchor(mOverflow, null);
             mVideo = null;
             mBoundThumbUrl = null;
             Glide.with(itemView.getContext().getApplicationContext()).clear(mThumbnail);

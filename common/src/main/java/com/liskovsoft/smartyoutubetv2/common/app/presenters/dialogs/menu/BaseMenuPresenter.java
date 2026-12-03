@@ -135,6 +135,31 @@ public abstract class BaseMenuPresenter extends BasePresenter<Void> {
         void show(Context context, String message, String action, Runnable onAction);
     }
 
+    public interface Confirmation {
+        void complete(CharSequence message, CharSequence action, Runnable onAction);
+
+        default void complete(CharSequence message) {
+            complete(message, null, null);
+        }
+    }
+
+    public interface OperationSink {
+        Confirmation start(Context context, CharSequence progress);
+    }
+
+    private static OperationSink sOperationSink;
+
+    public static void setOperationSink(OperationSink sink) {
+        sOperationSink = sink;
+    }
+
+    protected Confirmation startConfirmation() {
+        return sOperationSink != null
+                ? sOperationSink.start(getContext(), getContext().getString(R.string.wait_data_loading))
+                : (message, action, onAction) -> confirm(message.toString(),
+                        action != null ? action.toString() : null, onAction);
+    }
+
     private static ConfirmationSink sConfirmationSink;
 
     public static void setConfirmationSink(ConfirmationSink sink) {

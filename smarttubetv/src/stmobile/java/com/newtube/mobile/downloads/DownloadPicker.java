@@ -29,11 +29,11 @@ import io.reactivex.rxjava3.disposables.Disposable;
  * bottom sheet every other picker in the app is - and hand the choice to the service.
  */
 public final class DownloadPicker {
-    private static final long SLOW_FETCH_NOTICE_MS = 700;
     /** A little over the action Snackbar's 4 s on screen. */
     private static final long REWORD_WINDOW_MS = 6_000;
 
     @Nullable private static Disposable sFetch;
+    @Nullable private static MobileSnackbar.Operation sPreparing;
 
     private DownloadPicker() {
     }
@@ -48,35 +48,37 @@ public final class DownloadPicker {
         }
 
         RxHelper.disposeActions(sFetch);
-
-        Handler main = new Handler(Looper.getMainLooper());
-        Runnable slowNotice = () -> MobileSnackbar.show(context, R.string.mobile_download_preparing);
-        main.postDelayed(slowNotice, SLOW_FETCH_NOTICE_MS);
-
+        if (sPreparing != null) sPreparing.dismiss();
+        MobileSnackbar.Anchor anchor = MobileSnackbar.currentAnchor();
+        MobileSnackbar.Operation preparing = MobileSnackbar.startOperation(context,
+                context.getString(R.string.mobile_download_preparing));
+        sPreparing = preparing;
         sFetch = YouTubeMediaItemService.instance()
                 .getFormatInfoObserve(video.videoId)
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(info -> {
-                    main.removeCallbacks(slowNotice);
-                    present(context, video, info);
+                    sPreparing = null;
+                    present(context, video, info, anchor, preparing);
                 }, error -> {
-                    main.removeCallbacks(slowNotice);
-                    MobileSnackbar.show(context, R.string.mobile_download_unavailable);
+                    sPreparing = null;
+                    preparing.complete(context.getString(R.string.mobile_download_unavailable), null, null);
                 });
     }
 
-    private static void present(Context context, Video video, @Nullable MediaItemFormatInfo info) {
+    private static void present(Context context, Video video, @Nullable MediaItemFormatInfo info,
+                                @Nullable MobileSnackbar.Anchor anchor, MobileSnackbar.Operation preparing) {
         if (info == null || info.isUnplayable()) {
             String reason = info != null ? info.getPlayabilityReason() : null;
-            MobileSnackbar.show(context, reason != null ? reason : context.getString(R.string.mobile_download_unavailable), null, null);
+            preparing.complete(reason != null ? reason : context.getString(R.string.mobile_download_unavailable), null, null);
             return;
         }
 
         List<DownloadOption> options = DownloadOptions.build(info.getAdaptiveFormats(), info.getUrlFormats());
         if (options.isEmpty()) {
-            MobileSnackbar.show(context, R.string.mobile_download_unavailable);
+            preparing.complete(context.getString(R.string.mobile_download_unavailable), null, null);
             return;
         }
+        preparing.dismiss();
 
         // The format info carries the canonical title/author; the card may only have a partial one.
         String title = video.getTitle() != null ? video.getTitle() : info.getTitle();
@@ -105,7 +107,7 @@ public final class DownloadPicker {
                 description += MetaSeparator.DOT + context.getString(R.string.mobile_download_already);
             }
 
-            dialog.appendSingleButton(UiOptionItem.from(label, description, optionItem -> {
+            dialog.appendSingleButton(UiOptionItem.from(label, description, optionItem -> MobileSnackbar.withAnchor(anchor, () -> {
                 dialog.closeDialog();
                 if (alreadyHere) {
                     // NEWTUBE(snackbar): the same file is already on the device - say so rather
@@ -124,7 +126,7 @@ public final class DownloadPicker {
                 MobileSnackbar.show(context, started,
                         context.getString(R.string.mobile_download_view), () -> openDownloads(context));
                 rewordWhenDone(context, item, started, size);
-            }));
+            })));
         }
 
         dialog.showDialog(context.getString(R.string.dialog_download));

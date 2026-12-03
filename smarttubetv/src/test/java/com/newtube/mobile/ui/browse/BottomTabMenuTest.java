@@ -38,11 +38,22 @@ public class BottomTabMenuTest {
     }
 
     @Test public void accountOffersSettingsWithoutHideAndLongPressDoesNotSwitchAccounts() {
-        View anchor = anchor();
+        Activity host = Robolectric.buildActivity(Activity.class).setup().get();
+        host.setTheme(R.style.Theme_NewTube);
+        host.setContentView(R.layout.activity_mobile_browse);
+        PhoneBottomNavigation nav = host.findViewById(R.id.mobile_bottom_nav);
+        int id = R.id.mobile_tab_long_press;
+        android.view.MenuItem item = nav.getMenu().add(0, id, 0, "Account");
+        View anchor = nav.findViewById(id);
         AtomicInteger switches = new AtomicInteger();
         AtomicInteger settings = new AtomicInteger();
         anchor.setOnClickListener(view -> switches.incrementAndGet());
         BottomTabMenu.bind(anchor, null, settings::incrementAndGet);
+        item.setTitle("Updated account");
+        nav.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(80, View.MeasureSpec.AT_MOST));
+        nav.layout(0, 0, 320, nav.getMeasuredHeight());
+        assertNull(anchor.getTooltipText());
         assertTrue(anchor.performLongClick());
         assertEquals(0, switches.get());
         assertEquals(0, settings.get());

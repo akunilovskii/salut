@@ -78,14 +78,23 @@ public class MobileSnackbarTest {
 
     @Test
     public void screenLeftResumedBehindTheSheetStillGetsTheSnackbar() {
+        ViewGroup content = host.findViewById(android.R.id.content);
+        View opener = new View(host);
+        content.addView(opener, new android.widget.FrameLayout.LayoutParams(48, 48));
         sCallbacks.onActivityResumed(host);
-        sCallbacks.onActivityResumed(sheet); // Android 17: the host is NOT paused
+        // Android 17: the host can stay resumed under the translucent sheet.
+        MobileSnackbar.openMenu(opener, () -> { });
+        sCallbacks.onActivityResumed(sheet);
 
         MobileSnackbar.show(host, TEXT, "View", () -> { });
         sCallbacks.onActivityPaused(sheet); // the sheet closes; the host gets no resume
         idle(400);
 
         assertEquals(1, countShown(TEXT));
+        View bar = content.findViewById(com.google.android.material.R.id.snackbar_text);
+        while (bar.getParent() != content) bar = (View) bar.getParent();
+        assertEquals(Math.round(4 * host.getResources().getDisplayMetrics().density),
+                bar.getTop() - opener.getBottom());
         idle(2_000);
         assertNull("no fallback Toast on top of the Snackbar", ShadowToast.getLatestToast());
     }
@@ -196,6 +205,23 @@ public class MobileSnackbarTest {
     }
 
     @Test
+    public void quickNoticeUsesThreeSecondsAndSharesTheStandardBackground() {
+        sCallbacks.onActivityResumed(host);
+        Snackbar notice = MobileSnackbar.showTransient(host, "Added to Watch later", "Undo", () -> { });
+        assertEquals(3_000, notice.getDuration());
+        int backgroundAlpha = notice.getView().getBackground().getAlpha();
+        notice.dismiss();
+        MobileSnackbar.show(host, TEXT, null, null);
+        idle(400);
+        ViewGroup content = host.findViewById(android.R.id.content);
+        View standard = content.findViewById(com.google.android.material.R.id.snackbar_text);
+        while (standard.getParent() != content) standard = (View) standard.getParent();
+        assertEquals(standard.getBackground().getAlpha(), backgroundAlpha);
+        assertEquals(1f, notice.getView().getAlpha(), 0f);
+        notice.dismiss();
+    }
+
+    @Test
     public void quickNoticeOffersUndoWithoutRequiringIt() {
         sCallbacks.onActivityResumed(host);
         AtomicInteger undos = new AtomicInteger();
@@ -237,6 +263,139 @@ public class MobileSnackbarTest {
         idle(400);
         assertEquals(TEXT, ShadowToast.getTextOfLatestToast());
         assertEquals(0, countShown(TEXT));
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-mdpi")
+    public void noticeMovesAboveAnEdgeButtonAndFallsBackWhenTheCardIsRebound() {
+        ViewGroup content = host.findViewById(android.R.id.content);
+        View button = new View(host);
+        content.addView(button, new android.widget.FrameLayout.LayoutParams(48, 48));
+        MobileSnackbar.bindAnchor(button, "first");
+        sCallbacks.onActivityResumed(host);
+        Snackbar notice = MobileSnackbar.showTransient(host, TEXT, null, null,
+                MobileSnackbar.anchor(button), Snackbar.LENGTH_INDEFINITE);
+        idle(400);
+        View bar = notice.getView();
+        assertEquals(4, bar.getTop() - button.getBottom());
+
+        button.setTranslationY(content.getHeight() - button.getHeight());
+        idle(200);
+        assertEquals(4, (int) button.getY() - bar.getBottom());
+
+        MobileSnackbar.bindAnchor(button, "second");
+        button.setTranslationY(0);
+        idle(200);
+        assertEquals(12, content.getHeight() - bar.getBottom());
+        notice.dismiss();
+    }
+
+    @Test
+    public void operationKeepsTheSameNoticeAndStartsUndoTimeOnConfirmation() {
+        sCallbacks.onActivityResumed(host);
+        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT);
+        idle(5_000);
+        ViewGroup content = host.findViewById(android.R.id.content);
+        TextView message = content.findViewById(com.google.android.material.R.id.snackbar_text);
+        assertEquals(TEXT, message.getText().toString());
+
+        AtomicInteger undos = new AtomicInteger();
+        progress.complete(DONE, "Undo", undos::incrementAndGet);
+        idle(3_000);
+        assertEquals(message, content.findViewById(com.google.android.material.R.id.snackbar_text));
+        assertEquals(DONE, message.getText().toString());
+        assertTrue(content.findViewById(com.google.android.material.R.id.snackbar_action).performClick());
+        assertEquals(1, undos.get());
+    }
+
+    @Test
+    public void operationResultFollowsTheNewForegroundActivity() {
+        sCallbacks.onActivityResumed(host);
+        ViewGroup content = host.findViewById(android.R.id.content);
+        View button = new View(host);
+        content.addView(button, new android.widget.FrameLayout.LayoutParams(48, 48));
+        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT, MobileSnackbar.anchor(button));
+        idle(400);
+        assertEquals(1, countShown(TEXT));
+
+        Activity next = Robolectric.buildActivity(Activity.class).setup().get();
+        next.setTheme(R.style.Theme_NewTube);
+        sCallbacks.onActivityPaused(host);
+        sCallbacks.onActivityResumed(next);
+        try {
+            AtomicInteger undos = new AtomicInteger();
+            progress.complete(DONE, "Undo", undos::incrementAndGet);
+            idle(400);
+            assertEquals(0, countShown(TEXT));
+            assertEquals(0, countShown(DONE));
+            assertEquals(1, count(next.findViewById(android.R.id.content), DONE));
+            idle(3_000);
+            assertTrue(next.findViewById(com.google.android.material.R.id.snackbar_action).performClick());
+            assertEquals(1, undos.get());
+        } finally {
+            sCallbacks.onActivityPaused(next);
+            sCallbacks.onActivityStopped(next);
+            next.finish();
+        }
+    }
+
+    @Test
+    public void operationResultUsesToastAfterTheAppGoesToBackground() {
+        sCallbacks.onActivityResumed(host);
+        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT);
+        idle(400);
+        assertEquals(1, countShown(TEXT));
+
+        sCallbacks.onActivityPaused(host);
+        sCallbacks.onActivityStopped(host);
+        progress.complete(DONE, null, null);
+        idle(2_000);
+
+        assertEquals(0, countShown(TEXT));
+        assertEquals(0, countShown(DONE));
+        assertEquals(DONE, ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
+    @Config(qualifiers = "ru-rRU-w320dp-h800dp-mdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    public void compactWatchLaterAndBalancedRussianNoticeFitTheSurface() {
+        sCallbacks.onActivityResumed(host);
+        AtomicInteger undos = new AtomicInteger();
+        Snackbar notice = MobileSnackbar.showTransient(host,
+                host.getText(R.string.mobile_watch_later_added), host.getText(R.string.mobile_undo),
+                undos::incrementAndGet);
+        idle(400);
+        View bar = notice.getView();
+        TextView text = bar.findViewById(com.google.android.material.R.id.snackbar_text);
+        View action = bar.findViewById(com.google.android.material.R.id.snackbar_action);
+        assertEquals(1, text.getLineCount());
+        assertTrue(bar.getWidth() < 256);
+        assertTrue(action.performClick());
+        assertEquals(1, undos.get());
+
+        Snackbar stacked = MobileSnackbar.showTransient(host, "Готово",
+                "Вернуть видео в список просмотра", undos::incrementAndGet);
+        idle(400);
+        TextView stackedText = stacked.getView().findViewById(com.google.android.material.R.id.snackbar_text);
+        TextView stackedAction = stacked.getView().findViewById(com.google.android.material.R.id.snackbar_action);
+        assertEquals(1, stackedText.getLineCount());
+        assertEquals(0, stackedAction.getLayout().getEllipsisCount(stackedAction.getLineCount() - 1));
+        assertTrue(stackedAction.getTop() >= stackedText.getBottom());
+        stacked.dismiss();
+
+        Snackbar balanced = MobileSnackbar.showTransient(host,
+                "Режим подкаста. Ролики воспроизводятся без видео", null, null);
+        idle(400);
+        View balancedBar = balanced.getView();
+        TextView balancedText = balancedBar.findViewById(com.google.android.material.R.id.snackbar_text);
+        assertEquals(2, balancedText.getLineCount());
+        assertTrue(balancedBar.getWidth() < 256);
+        android.text.Layout layout = balancedText.getLayout();
+        assertTrue(Math.abs(layout.getLineWidth(0) - layout.getLineWidth(1)) < 55);
+        assertEquals("Режим подкаста. Ролики воспроизводятся без видео",
+                balancedText.getText().toString().replace('\n', ' '));
+        balanced.dismiss();
     }
 
     private void idle(long ms) {
