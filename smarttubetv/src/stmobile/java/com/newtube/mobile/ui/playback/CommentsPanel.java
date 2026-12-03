@@ -1905,7 +1905,7 @@ final class CommentsPanel implements CommentsAdapter.Listener, CommentsPanelLayo
                                 () -> {
                                     mPostRequest = null;
                                     if (generation == mGeneration && !mReleased) {
-                                        applyCommentEdit(entry, commentId, text);
+                                        applyCommentEdit(entry, commentId, text, videoId);
                                         composer.finish();
                                     }
                                 });
@@ -1921,8 +1921,9 @@ final class CommentsPanel implements CommentsAdapter.Listener, CommentsPanelLayo
         mComposer.show();
     }
 
-    private void applyCommentEdit(CommentsAdapter.Entry edited, String id, String text) {
-        edited.setEditedMessage(text);
+    private void applyCommentEdit(CommentsAdapter.Entry edited, String id, String text, String videoId) {
+        List<CommentItem.Span> spans = CommentsAdapter.editedMessageSpans(text, videoId);
+        edited.setEditedMessage(text, spans);
         List<CommentsAdapter.Entry> entries = allTopEntries();
         if (mThread != null) {
             entries.addAll(mThread.entries);
@@ -1932,7 +1933,7 @@ final class CommentsPanel implements CommentsAdapter.Listener, CommentsPanelLayo
         }
         for (CommentsAdapter.Entry entry : entries) {
             if (id.equals(entry.item.getId())) {
-                entry.setEditedMessage(text);
+                entry.setEditedMessage(text, spans);
             }
         }
         mListAdapter.notifyComment(id);

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Phone comments:** Edit your own comments and replies from their action menu. The editor opens with the original text and keeps your changes available to retry if saving fails.
+- **Phone comments:** Edit your own comments and replies from their action menu. The editor opens with the original text and keeps your changes available to retry if saving fails. Links and timestamps stay tappable after saving.
 
 - **Phone notices:** The background fits the text and action up to 80% of the safe width. Two-line messages balance at word breaks. The podcast activation hint and Watch later notices use the same background as other phone notices. Show action notices 4 dp below the button or above it when space is tight. After a menu closes, use its opener. If the button is no longer visible, show the notice at the bottom. Quick-add to Watch later shows progress immediately, then updates with the result and offers Undo after a successful addition. If you leave the screen during a menu operation or Watch later addition, its result appears on the current screen or as a toast when the app is in the background.
 

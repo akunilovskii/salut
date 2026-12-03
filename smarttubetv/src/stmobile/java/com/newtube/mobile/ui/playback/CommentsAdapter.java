@@ -21,6 +21,8 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.ReplacementSpan;
 import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
+import android.text.style.URLSpan;
+import android.text.util.Linkify;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -100,15 +102,25 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         private CharSequence mText;
         @Nullable
         private String mEditedMessage;
+        private List<CommentItem.Span> mEditedSpans;
 
         @Nullable
         String message() {
             return mEditedMessage != null ? mEditedMessage : item.getMessage();
         }
 
-        void setEditedMessage(String message) {
+        void setEditedMessage(String message, List<CommentItem.Span> spans) {
             mEditedMessage = message;
+            mEditedSpans = spans;
             forgetStyledText();
+        }
+
+        CharSequence styledText(Listener listener, int linkColor) {
+            if (mText == null) {
+                List<CommentItem.Span> spans = mEditedMessage != null ? mEditedSpans : item.getMessageSpans();
+                mText = buildText(message(), spans, listener, linkColor);
+            }
+            return mText;
         }
 
         Entry(CommentItem item, boolean isReply) {
@@ -625,11 +637,9 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
             mMeta.setText(buildMeta(item, creatorHandle));
 
-            if (entry.mText == null) {
-                entry.mText = entry.mEditedMessage != null ? entry.mEditedMessage : buildText(item, mListener, mLinkColor);
-            }
-            mMessage.setText(entry.mText);
-            mMessage.setVisibility(TextUtils.isEmpty(entry.mText) ? View.GONE : View.VISIBLE);
+            CharSequence text = entry.styledText(mListener, mLinkColor);
+            mMessage.setText(text);
+            mMessage.setVisibility(TextUtils.isEmpty(text) ? View.GONE : View.VISIBLE);
             mMessage.setExpanded(mIsParent || entry.expanded, false);
 
             bindLike(false);
@@ -873,9 +883,35 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         }
     }
 
-    /** The comment text with YouTube's bold stretches and links (timestamps included) in place. */
-    static CharSequence buildText(CommentItem item, Listener listener, int linkColor) {
-        String message = item.getMessage();
+    private static final Pattern TIMESTAMP =
+            Pattern.compile("(?<![\\w:/])(?:[0-9]{1,4}:[0-5][0-9]|[0-9]{1,4}):[0-5][0-9](?![\\w:])");
+
+    /** An edit can move, remove, or introduce links, so scan the saved text at its new offsets. */
+    static List<CommentItem.Span> editedMessageSpans(String message, String videoId) {
+        SpannableString text = new SpannableString(message);
+        Linkify.addLinks(text, Linkify.WEB_URLS);
+        List<CommentItem.Span> spans = new ArrayList<>();
+        for (URLSpan url : text.getSpans(0, text.length(), URLSpan.class)) {
+            spans.add(new CommentItem.Span(text.getSpanStart(url), text.getSpanEnd(url),
+                    false, url.getURL(), null, -1));
+        }
+        Matcher timestamps = TIMESTAMP.matcher(message);
+        while (timestamps.find()) {
+            if (text.getSpans(timestamps.start(), timestamps.end(), URLSpan.class).length != 0) {
+                continue;
+            }
+            int seconds = 0;
+            for (String part : timestamps.group().split(":")) {
+                seconds = seconds * 60 + Integer.parseInt(part);
+            }
+            spans.add(new CommentItem.Span(timestamps.start(), timestamps.end(), false, null, videoId, seconds));
+        }
+        return spans;
+    }
+
+    /** The comment text with bold stretches and clickable links and timestamps in place. */
+    private static CharSequence buildText(@Nullable String message, @Nullable List<CommentItem.Span> spans,
+                                          Listener listener, int linkColor) {
         if (TextUtils.isEmpty(message)) {
             return "";
         }
@@ -885,7 +921,6 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             length--;
         }
         message = message.substring(0, length);
-        List<CommentItem.Span> spans = item.getMessageSpans();
         if (spans == null || spans.isEmpty()) {
             return message;
         }
