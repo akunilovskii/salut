@@ -9,10 +9,16 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.Editable;
+import android.text.Layout;
+import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -456,19 +462,19 @@ public final class MobileSnackbar {
         sLast = new WeakReference<>(snackbar);
         sLastText = text;
         View bar = snackbar.getView();
-        android.widget.TextView message = bar.findViewById(
+        TextView message = bar.findViewById(
                 com.google.android.material.R.id.snackbar_text);
         message.setMaxLines(Integer.MAX_VALUE);
         message.setEllipsize(null);
-        // Stack the action below multiline text rather than squeezing or clipping it.
-        snackbar.setMaxInlineActionWidth(1);
+        snackbar.setMaxInlineActionWidth(-1);
         snackbar.setGestureInsetBottomIgnored(true);
         ViewGroup parent = (ViewGroup) bar.getParent();
         // Before show the Snackbar is not attached; its layout params belong to the content host.
         if (parent == null) parent = (ViewGroup) root;
         final ViewGroup host = parent;
         Rect anchorBounds = new Rect();
-        Runnable geometry = () -> updateGeometry(bar, host, anchor, anchorBounds);
+        NoticeWidth sizing = new NoticeWidth(bar, message);
+        Runnable geometry = () -> updateGeometry(bar, host, anchor, anchorBounds, sizing);
         ViewTreeObserver.OnPreDrawListener trackAnchor = () -> {
             geometry.run();
             return true;
@@ -482,12 +488,12 @@ public final class MobileSnackbar {
         host.addOnLayoutChangeListener(listener);
         bar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) {
-                if (anchor != null) host.getViewTreeObserver().addOnPreDrawListener(trackAnchor);
+                host.getViewTreeObserver().addOnPreDrawListener(trackAnchor);
                 geometry.run();
             }
             @Override public void onViewDetachedFromWindow(View view) {
                 host.removeOnLayoutChangeListener(listener);
-                if (anchor != null) host.getViewTreeObserver().removeOnPreDrawListener(trackAnchor);
+                host.getViewTreeObserver().removeOnPreDrawListener(trackAnchor);
             }
         });
         geometry.run();
@@ -495,7 +501,7 @@ public final class MobileSnackbar {
         return snackbar;
     }
 
-    private static void updateGeometry(View bar, ViewGroup host, @Nullable Anchor anchor, Rect bounds) {
+    private static void updateGeometry(View bar, ViewGroup host, @Nullable Anchor anchor, Rect bounds, NoticeWidth sizing) {
         if (!(bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
         View window = host.getRootView();
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(host);
@@ -511,7 +517,7 @@ public final class MobileSnackbar {
                 - host.getWidth() + host.getPaddingRight()));
         int available = Math.max(0, host.getWidth() - host.getPaddingLeft()
                 - host.getPaddingRight() - left - right);
-        int width = Math.round(available * 0.8f);
+        int width = sizing.fit(Math.round(available * 0.8f));
         ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) bar.getLayoutParams();
         int oldWidth = margins.width;
         int oldLeft = margins.leftMargin;
@@ -545,6 +551,126 @@ public final class MobileSnackbar {
         if (oldWidth != margins.width || oldLeft != margins.leftMargin
                 || oldRight != margins.rightMargin || oldBottom != margins.bottomMargin) {
             bar.setLayoutParams(margins);
+        }
+    }
+
+    private static final class NoticeWidth implements TextWatcher {
+        private final View mBar;
+        private final TextView mMessage;
+        private final TextView mAction;
+        private CharSequence mSource;
+        private String mActionLabel;
+        private int mLimit = -1;
+        private int mWidth;
+        private float mMessageSize;
+        private float mActionSize;
+        private boolean mFormatting;
+
+        NoticeWidth(View bar, TextView message) {
+            mBar = bar;
+            mMessage = message;
+            mAction = bar.findViewById(com.google.android.material.R.id.snackbar_action);
+            mAction.setSingleLine(false);
+            mAction.setEllipsize(null);
+            mSource = message.getText();
+            message.addTextChangedListener(this);
+        }
+
+        int fit(int limit) {
+            String action = mAction.getVisibility() == View.VISIBLE ? mAction.getText().toString() : null;
+            if (mLimit == limit && TextUtils.equals(mActionLabel, action)
+                    && mMessageSize == mMessage.getTextSize() && mActionSize == mAction.getTextSize()) {
+                return mWidth;
+            }
+            mLimit = limit;
+            mActionLabel = action;
+            mMessageSize = mMessage.getTextSize();
+            mActionSize = mAction.getTextSize();
+            LinearLayout content = (LinearLayout) mMessage.getParent();
+            int shell = mBar.getPaddingLeft() + mBar.getPaddingRight()
+                    + content.getPaddingLeft() + content.getPaddingRight();
+            int messageSpace = horizontalSpace(mMessage);
+            int inlineAction = 0;
+            if (action != null) {
+                mAction.setMaxWidth(Math.max(1, limit - shell));
+                mAction.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0, limit - shell), View.MeasureSpec.AT_MOST),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                inlineAction = mAction.getMeasuredWidth() + margins(mAction);
+            }
+            int textLimit = Math.max(1, limit - shell - messageSpace);
+            int full = desiredWidth(mSource, 0, mSource.length());
+            int width = full + messageSpace + inlineAction;
+            CharSequence display = mSource;
+            boolean multiline = full > textLimit || mSource.toString().contains("\n");
+            boolean stack = action != null && (multiline || width > limit - shell);
+            content.setOrientation(stack ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            if (stack) {
+                int single = mBar.getResources().getDimensionPixelSize(
+                        com.google.android.material.R.dimen.design_snackbar_padding_vertical);
+                int doubleLine = mBar.getResources().getDimensionPixelSize(
+                        com.google.android.material.R.dimen.design_snackbar_padding_vertical_2lines);
+                mMessage.setPaddingRelative(mMessage.getPaddingStart(), doubleLine,
+                        mMessage.getPaddingEnd(), doubleLine - single);
+            }
+            if (multiline) {
+                int splitStart = -1;
+                int splitEnd = -1;
+                int best = textLimit + 1;
+                String source = mSource.toString();
+                if (full > textLimit && !source.contains("\n")) {
+                    for (int i = 1; i < source.length() - 1; i++) {
+                        if (!Character.isWhitespace(source.charAt(i))
+                                || Character.isWhitespace(source.charAt(i - 1))) continue;
+                        int end = i + 1;
+                        while (end < source.length() && Character.isWhitespace(source.charAt(end))) end++;
+                        if (end == source.length()) break;
+                        int widest = Math.max(desiredWidth(mSource, 0, i),
+                                desiredWidth(mSource, end, source.length()));
+                        if (widest < best) {
+                            best = widest;
+                            splitStart = i;
+                            splitEnd = end;
+                        }
+                    }
+                }
+                if (splitStart >= 0) {
+                    display = new SpannableStringBuilder(mSource).replace(splitStart, splitEnd, "\n");
+                    width = Math.max(best + messageSpace, inlineAction);
+                } else {
+                    width = Math.max(Math.min(full, textLimit) + messageSpace, inlineAction);
+                }
+            } else if (stack) {
+                width = Math.max(full + messageSpace, inlineAction);
+            }
+            mFormatting = true;
+            if (!TextUtils.equals(mMessage.getText(), display)) mMessage.setText(display);
+            mFormatting = false;
+            mWidth = Math.min(limit, width + shell);
+            return mWidth;
+        }
+
+        private int desiredWidth(CharSequence text, int start, int end) {
+            return (int) Math.ceil(Layout.getDesiredWidth(text, start, end, mMessage.getPaint()));
+        }
+
+        private static int horizontalSpace(TextView view) {
+            return view.getCompoundPaddingLeft() + view.getCompoundPaddingRight() + margins(view);
+        }
+
+        private static int margins(View view) {
+            return view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp
+                    ? lp.leftMargin + lp.rightMargin : 0;
+        }
+
+        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+        @Override public void afterTextChanged(Editable s) { }
+
+        @Override
+        public void onTextChanged(CharSequence s, int start, int before, int count) {
+            if (!mFormatting) {
+                mSource = s;
+                mLimit = -1;
+            }
         }
     }
 
