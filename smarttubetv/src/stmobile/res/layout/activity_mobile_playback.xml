@@ -116,9 +116,7 @@
                     android:src="@drawable/ic_player_minimize"
                     android:tint="@color/mobile_player_on_video" />
 
-                <!-- paddingEnd must clear the full top-right options row (mobile_player_options):
-                     3 icon buttons * 48dp (no end margin) = 144dp. Otherwise the wrapped
-                     title runs under the leftmost option (cast) icon. -->
+                <!-- Keep the title clear of the top-right options row. -->
                 <TextView
                     android:id="@+id/mobile_player_title"
                     android:layout_width="match_parent"
@@ -128,7 +126,7 @@
                     android:maxLines="2"
                     android:paddingStart="56dp"
                     android:paddingTop="12dp"
-                    android:paddingEnd="148dp"
+                    android:paddingEnd="212dp"
                     android:paddingBottom="12dp"
                     android:shadowColor="#80000000"
                     android:shadowDx="0"
@@ -149,6 +147,12 @@
                     android:layout_marginTop="4dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
+                    <com.newtube.mobile.ui.common.PodcastToggle
+                        android:id="@id/mobile_podcast_toggle"
+                        android:layout_width="48dp"
+                        android:layout_height="@dimen/mobile_player_icon_button"
+                        android:tint="@color/mobile_player_on_video" />
 
                     <!-- Cast picker (casting wave): lists DIAL-discovered TVs + paired screens.
                          Route B only for now; see com.newtube.mobile.casting. -->

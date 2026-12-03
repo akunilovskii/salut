@@ -80,6 +80,11 @@
             app:iconTint="@color/mobile_color_on_inverse_surface"
             tools:visibility="visible" />
 
+        <com.newtube.mobile.ui.common.PodcastToggle
+            android:id="@id/mobile_podcast_toggle"
+            android:layout_width="48dp"
+            android:layout_height="48dp" />
+
     </LinearLayout>
 
     <FrameLayout

@@ -52,6 +52,11 @@
             android:textStyle="bold"
             tools:text="Some Channel" />
 
+        <com.newtube.mobile.ui.common.PodcastToggle
+            android:id="@id/mobile_podcast_toggle"
+            android:layout_width="48dp"
+            android:layout_height="48dp" />
+
     </LinearLayout>
 
     <androidx.coordinatorlayout.widget.CoordinatorLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">

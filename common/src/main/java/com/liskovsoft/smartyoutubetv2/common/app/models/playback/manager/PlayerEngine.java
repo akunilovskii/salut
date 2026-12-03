@@ -7,6 +7,8 @@ import java.io.InputStream;
 import java.util.List;
 
 public interface PlayerEngine extends PlayerConstants {
+    /** Allows an engine to handle the answer before the ordinary video routes are selected. */
+    default boolean openAudioOnly(MediaItemFormatInfo formatInfo) { return false; }
     /**
      * NEWTUBE(prepare-stash): hint that {@code formatInfo} is the likely NEXT video (autoplay
      * prefetch already fetched it) so the engine may pre-build the same MediaSource that

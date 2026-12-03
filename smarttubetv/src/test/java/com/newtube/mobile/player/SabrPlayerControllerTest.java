@@ -71,6 +71,35 @@ public class SabrPlayerControllerTest {
         assertFalse(controller.allowsAutomaticSourceRecovery());
     }
 
+    @Test public void podcastSabrKeepsPreferredAndFallbackRecoveryPolicies() {
+        Context context = RuntimeEnvironment.getApplication();
+        List<Throwable> errors = new ArrayList<>();
+        Media3PlayerController controller = sabrControllerThatMustNotTouchThePlayer(errors, false);
+        var format = new androidx.media3.common.Format.Builder().setId("140")
+                .setSampleMimeType("audio/mp4a-latm").setContainerMimeType("audio/mp4").build();
+        var track = new com.newtube.sabr.SabrStreamInfo.Track(format, 1, null, null, false);
+        var info = new com.newtube.sabr.SabrStreamInfo("sabrfixture", 6_000_000,
+                "https://media.googlevideo.com/videoplayback", "AA", "TVHTML5", "fixture", null, null, List.of(track));
+        var source = new com.newtube.sabr.SabrMediaSource(info,
+                new androidx.media3.datasource.DefaultHttpDataSource.Factory(),
+                androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(context));
+        IOException failure = new IOException("fixture");
+        PlaybackException error = new PlaybackException("source failure", failure,
+                PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS);
+
+        SabrSourcePreference.setPreferred(context, true);
+        controller.updateSabrSourceRole(source, "podcast");
+        assertFalse(controller.allowsAutomaticSourceRecovery());
+        controller.onPlayerError(error);
+        assertTrue(errors.get(0) instanceof TerminalSourceException);
+
+        SabrSourcePreference.setPreferred(context, false);
+        controller.updateSabrSourceRole(source, "podcast");
+        assertTrue(controller.allowsAutomaticSourceRecovery());
+        controller.onPlayerError(error);
+        assertSame(failure, errors.get(1));
+    }
+
     private Media3PlayerController sabrControllerThatMustNotTouchThePlayer(
             List<Throwable> errors, boolean fallback) {
         PlayerEventListener listener = (PlayerEventListener) Proxy.newProxyInstance(
