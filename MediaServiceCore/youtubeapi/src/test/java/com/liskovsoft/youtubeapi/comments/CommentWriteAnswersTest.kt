@@ -58,6 +58,17 @@ class CommentWriteAnswersTest {
         val error = assertThrows(IllegalStateException::class.java) { CommentWriteAnswers.createdComment(refused) }
         assertEquals("ErrorResponse: Comment failed to post.", error.message)
         assertThrows(IllegalStateException::class.java) { CommentWriteAnswers.checkDeleted(refused, "x") }
+        assertEquals(error.message, assertThrows(IllegalStateException::class.java) {
+            CommentWriteAnswers.checkUpdated(refused)
+        }.message)
+    }
+
+    @Test
+    fun recognizesAnUpdateConfirmationInsideTheAction() {
+        val done = JsonParser.parseString(
+            """{"actions":[{"updateCommentAction":{"actionResult":{"status":"STATUS_SUCCEEDED"}}}]}""")
+            .asJsonObject
+        CommentWriteAnswers.checkUpdated(done)
     }
 
     @Test
@@ -72,6 +83,7 @@ class CommentWriteAnswersTest {
         assertThrows(IllegalStateException::class.java) { CommentWriteAnswers.createdComment(JsonObject()) }
         assertThrows(IllegalStateException::class.java) { CommentWriteAnswers.createdComment(null) }
         assertThrows(IllegalStateException::class.java) { CommentWriteAnswers.checkDeleted(null, "x") }
+        assertThrows(IllegalStateException::class.java) { CommentWriteAnswers.checkUpdated(JsonObject()) }
     }
 
     private fun fixture(name: String): JsonObject =
