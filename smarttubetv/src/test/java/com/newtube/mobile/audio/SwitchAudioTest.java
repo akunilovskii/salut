@@ -62,22 +62,32 @@ public class SwitchAudioTest {
                 .getString("address", null));
     }
 
-    @Test public void legacyEnabledSwitchRequiresANewOptIn() {
+    @Test public void upgradeFromMainAndPreviewRequiresANewOptIn() {
         android.content.SharedPreferences preferences =
                 context.getSharedPreferences("switch_audio_output", Context.MODE_PRIVATE);
-        preferences.edit().remove(SwitchAudioOutput.SHOW_BUTTON).putBoolean("show_button", true)
-                .putBoolean("selected", true).putInt("volume", 42).apply();
+        preferences.edit().remove(SwitchAudioOutput.SHOW_BUTTON).putBoolean("show_button", false)
+                .putBoolean("switch_buttons_opt_in", true).putBoolean("selected", true)
+                .putString("address", "192.0.2.1").putInt("volume", 42).commit();
 
         assertFalse(SwitchAudioOutput.isButtonShown(context));
-        assertFalse(output.isSelected());
-        output.connect();
-        assertFalse(output.isConnecting());
-        output.setVolume(80);
+        assertFalse(preferences.contains("show_button"));
+        assertFalse(preferences.contains("switch_buttons_opt_in"));
+        assertFalse(preferences.contains("selected"));
+        SwitchAudioOutput upgraded = new SwitchAudioOutput(context, (connected, failed) -> { });
+        assertFalse(upgraded.isSelected());
+        upgraded.connect();
+        assertFalse(upgraded.isConnecting());
+        upgraded.setVolume(80);
         assertEquals(42, SwitchAudioOutput.getSavedVolume(context));
+        assertEquals("192.0.2.1", preferences.getString("address", null));
 
         SwitchAudioOutput.setButtonShown(context, true);
+        // An older build of the same package can recreate its own keys.
+        preferences.edit().putBoolean("show_button", true).putBoolean("switch_buttons_opt_in", false).commit();
         SwitchAudioOutput restarted = new SwitchAudioOutput(context, (connected, failed) -> { });
         assertTrue(SwitchAudioOutput.isButtonShown(context));
+        assertFalse(preferences.contains("show_button"));
+        assertFalse(preferences.contains("switch_buttons_opt_in"));
         assertFalse(restarted.isSelected());
         assertFalse(restarted.isConnecting());
         SwitchAudioOutput.setButtonShown(context, false);
