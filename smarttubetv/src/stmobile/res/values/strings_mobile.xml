@@ -120,6 +120,8 @@
     <string name="mobile_comments_try_again">Try again</string>
     <string name="mobile_comments_sign_in_to_comment">Sign in to comment</string>
     <string name="mobile_comments_more">More actions</string>
+    <string name="mobile_comments_edit">Edit</string>
+    <string name="mobile_comments_edit_failed">Couldn\'t save the comment</string>
     <string name="mobile_comments_delete">Delete</string>
     <string name="mobile_comments_delete_title">Delete comment?</string>
     <string name="mobile_comments_delete_reply_title">Delete reply?</string>

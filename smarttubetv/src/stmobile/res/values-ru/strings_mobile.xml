@@ -88,6 +88,8 @@
     <string name="mobile_comments_try_again">Попробовать снова</string>
     <string name="mobile_comments_sign_in_to_comment">Войдите, чтобы комментировать</string>
     <string name="mobile_comments_more">Ещё действия</string>
+    <string name="mobile_comments_edit">Редактировать</string>
+    <string name="mobile_comments_edit_failed">Не удалось сохранить комментарий</string>
     <string name="mobile_comments_delete">Удалить</string>
     <string name="mobile_comments_delete_title">Удалить комментарий?</string>
     <string name="mobile_comments_delete_reply_title">Удалить ответ?</string>

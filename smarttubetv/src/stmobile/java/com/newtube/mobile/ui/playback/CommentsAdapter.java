@@ -74,6 +74,7 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         void onComposeClicked(boolean reply);
         void onReplyClicked(Entry entry);
         void onMoreClicked(Entry entry, View anchor);
+        void onEditClicked(Entry entry);
         void onDeleteClicked(Entry entry);
         /** The signed-in person wrote it: it gets the ⋮ with Delete. */
         boolean isOwnComment(Entry entry);
@@ -97,6 +98,18 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         List<Entry> postedReplies = new ArrayList<>();
         @Nullable
         private CharSequence mText;
+        @Nullable
+        private String mEditedMessage;
+
+        @Nullable
+        String message() {
+            return mEditedMessage != null ? mEditedMessage : item.getMessage();
+        }
+
+        void setEditedMessage(String message) {
+            mEditedMessage = message;
+            forgetStyledText();
+        }
 
         Entry(CommentItem item, boolean isReply) {
             this.item = item;
@@ -613,7 +626,7 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             mMeta.setText(buildMeta(item, creatorHandle));
 
             if (entry.mText == null) {
-                entry.mText = buildText(item, mListener, mLinkColor);
+                entry.mText = entry.mEditedMessage != null ? entry.mEditedMessage : buildText(item, mListener, mLinkColor);
             }
             mMessage.setText(entry.mText);
             mMessage.setVisibility(TextUtils.isEmpty(entry.mText) ? View.GONE : View.VISIBLE);
@@ -810,6 +823,10 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                             context.getString(R.string.mobile_comments_open_replies)));
                 }
                 if (mListener.isOwnComment(entry)) {
+                    if (entry.item.getId() != null) {
+                        info.addAction(new AccessibilityNodeInfoCompat.AccessibilityActionCompat(R.id.comment_menu_edit,
+                                context.getString(R.string.mobile_comments_edit)));
+                    }
                     info.addAction(new AccessibilityNodeInfoCompat.AccessibilityActionCompat(R.id.comment_more,
                             context.getString(R.string.mobile_comments_delete)));
                 }
@@ -834,6 +851,9 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                         return true;
                     } else if (action == R.id.comment_reply) {
                         mListener.onReplyClicked(entry);
+                        return true;
+                    } else if (action == R.id.comment_menu_edit) {
+                        mListener.onEditClicked(entry);
                         return true;
                     } else if (action == R.id.comment_more) {
                         mListener.onDeleteClicked(entry);
