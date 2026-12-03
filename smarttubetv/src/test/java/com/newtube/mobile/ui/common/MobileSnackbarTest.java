@@ -305,7 +305,7 @@ public class MobileSnackbarTest {
         float density = host.getResources().getDisplayMetrics().density;
         assertEquals(Math.round(12 * density), margins.bottomMargin);
         int available = content.getWidth() - content.getPaddingLeft() - content.getPaddingRight();
-        assertEquals(Math.round(available * 0.8f), margins.width);
+        assertTrue(margins.width < Math.round(available * 0.8f));
         assertEquals((available - margins.width) / 2, margins.leftMargin);
         assertEquals((available - margins.width + 1) / 2, margins.rightMargin);
         notice.dismiss();
@@ -323,16 +323,16 @@ public class MobileSnackbarTest {
                 "A long notification that must wrap rather than hiding its action or truncating text",
                 "Sign in", actions::incrementAndGet);
         ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) notice.getView().getLayoutParams();
-        assertEquals(800, params.width);
-        assertEquals(100, params.leftMargin);
-        assertEquals(100, params.rightMargin);
+        assertTrue(params.width < 800);
+        assertEquals((1000 - params.width) / 2, params.leftMargin);
+        assertEquals((1000 - params.width + 1) / 2, params.rightMargin);
         int gap = Math.round(12 * host.getResources().getDisplayMetrics().density);
         assertEquals(gap, params.bottomMargin);
         content.layout(0, 0, 600, 800);
         params = (ViewGroup.MarginLayoutParams) notice.getView().getLayoutParams();
-        assertEquals(480, params.width);
-        assertEquals(60, params.leftMargin);
-        assertEquals(60, params.rightMargin);
+        assertTrue(params.width <= 480);
+        assertEquals((600 - params.width) / 2, params.leftMargin);
+        assertEquals((600 - params.width + 1) / 2, params.rightMargin);
         assertEquals(gap, params.bottomMargin);
         TextView text = notice.getView().findViewById(com.google.android.material.R.id.snackbar_text);
         assertEquals(Integer.MAX_VALUE, text.getMaxLines());
@@ -356,6 +356,9 @@ public class MobileSnackbarTest {
         idle(400); // attach and finish the entrance animation, not the three-second lifetime
         assertEquals(content, notice.getView().getParent());
         assertRenderedNotice(content, notice, 500, 700);
+        TextView scaled = notice.getView().findViewById(com.google.android.material.R.id.snackbar_text);
+        scaled.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, scaled.getTextSize() * 1.5f);
+        content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         assertRenderedNotice(content, notice, 300, 700);
 
         View action = notice.getView().findViewById(com.google.android.material.R.id.snackbar_action);
@@ -468,6 +471,48 @@ public class MobileSnackbarTest {
         assertEquals(DONE, ShadowToast.getTextOfLatestToast());
     }
 
+    @Test
+    @Config(qualifiers = "ru-rRU-w320dp-h800dp-mdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    public void compactWatchLaterAndBalancedRussianNoticeFitTheSurface() {
+        sCallbacks.onActivityResumed(host);
+        AtomicInteger undos = new AtomicInteger();
+        Snackbar notice = MobileSnackbar.showTransient(host,
+                host.getText(R.string.mobile_watch_later_added), host.getText(R.string.mobile_undo),
+                undos::incrementAndGet);
+        idle(400);
+        View bar = notice.getView();
+        TextView text = bar.findViewById(com.google.android.material.R.id.snackbar_text);
+        View action = bar.findViewById(com.google.android.material.R.id.snackbar_action);
+        assertEquals(1, text.getLineCount());
+        assertTrue(bar.getWidth() < 256);
+        assertTrue(action.performClick());
+        assertEquals(1, undos.get());
+
+        Snackbar stacked = MobileSnackbar.showTransient(host, "Готово",
+                "Вернуть видео в список просмотра", undos::incrementAndGet);
+        idle(400);
+        TextView stackedText = stacked.getView().findViewById(com.google.android.material.R.id.snackbar_text);
+        TextView stackedAction = stacked.getView().findViewById(com.google.android.material.R.id.snackbar_action);
+        assertEquals(1, stackedText.getLineCount());
+        assertEquals(0, stackedAction.getLayout().getEllipsisCount(stackedAction.getLineCount() - 1));
+        assertTrue(stackedAction.getTop() >= stackedText.getBottom());
+        stacked.dismiss();
+
+        Snackbar balanced = MobileSnackbar.showTransient(host,
+                "Режим подкаста. Ролики воспроизводятся без видео", null, null);
+        idle(400);
+        View balancedBar = balanced.getView();
+        TextView balancedText = balancedBar.findViewById(com.google.android.material.R.id.snackbar_text);
+        assertEquals(2, balancedText.getLineCount());
+        assertTrue(balancedBar.getWidth() < 256);
+        android.text.Layout layout = balancedText.getLayout();
+        assertTrue(Math.abs(layout.getLineWidth(0) - layout.getLineWidth(1)) < 55);
+        assertEquals("Режим подкаста. Ролики воспроизводятся без видео",
+                balancedText.getText().toString().replace('\n', ' '));
+        balanced.dismiss();
+    }
+
     private void assertRenderedNotice(ViewGroup content, Snackbar notice, int width, int height) {
         // Resize the window so ViewRootImpl handles layout requests from the host's layout listener.
         host.getWindow().setLayout(width, height);
@@ -476,7 +521,7 @@ public class MobileSnackbarTest {
         assertEquals("resized content height", height, content.getHeight());
         View bar = notice.getView();
         int available = width - content.getPaddingLeft() - content.getPaddingRight();
-        assertEquals(Math.round(available * 0.8f), bar.getMeasuredWidth());
+        assertTrue(bar.getMeasuredWidth() <= Math.round(available * 0.8f));
         assertEquals(bar.getMeasuredWidth(), bar.getWidth());
         assertEquals(content.getPaddingLeft() + (available - bar.getWidth()) / 2, bar.getLeft());
         assertEquals(height - content.getPaddingBottom() - 12, bar.getBottom());
