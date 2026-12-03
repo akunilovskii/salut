@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import okio.BufferedSink;
+import org.json.JSONObject;
 
 /** Lifecycle-bound form; ordinary text inputs retain the keyboard's own dictation support. */
 public final class FeedbackForm {
@@ -43,17 +44,20 @@ public final class FeedbackForm {
         this.ioScheduler = ioScheduler;
     }
 
+    private static final String ENDPOINT = "https://150.136.243.44/v1/feedback";
+    private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
+    private static final int CHECK_RECEIPT = -1;
     private static final int PICK_IMAGES = 0x5341;
     private Consumer<Intent> pickerResult;
     private Disposable imageLoad;
     private BottomSheetDialog dialog;
     private Disposable request;
-    private Call call;
+    private Submission submission;
     private boolean busy;
     private boolean completed;
 
     public void close() {
-        if (call != null) call.cancel();
+        if (submission != null) submission.cancel();
         if (request != null) request.dispose();
         if (dialog != null) dialog.dismiss();
     }
@@ -257,10 +261,10 @@ public final class FeedbackForm {
             if (!completed) draft.save();
             pickerResult = null;
             if (imageLoad != null) imageLoad.dispose();
-            if (call != null) call.cancel();
+            if (submission != null) submission.cancel();
             if (request != null) request.dispose();
             imageLoad = null;
-            call = null;
+            submission = null;
             request = null;
             dialog = null;
             busy = false;
@@ -268,7 +272,11 @@ public final class FeedbackForm {
         send.setOnClickListener(v -> {
             if (busy || loading[0] || session.pickingImages) return;
             final String payload;
-            try { payload = draft.prepare(appVersion, Build.VERSION.RELEASE); }
+            final String lookup;
+            try {
+                payload = draft.prepare(appVersion, Build.VERSION.RELEASE);
+                lookup = new JSONObject().put("reportId", new JSONObject(payload).getString("reportId")).toString();
+            }
             catch (Exception e) { MobileSnackbar.show(activity, R.string.feedback_invalid); return; }
             List<FeedbackImage> images = draft.images();
             showImageError(imageError, 0);
@@ -276,42 +284,36 @@ public final class FeedbackForm {
             renderImages.run();
             for (EditText edit : new EditText[]{description, steps, expected}) edit.setEnabled(false);
             setTypeEnabled(type, false); setSelectorEnabled(screen, false); update.run();
-            // Publish the request-local call before scheduling so dismissal can always cancel it.
-            final Call requestCall = createCall(payload, images);
-            call = requestCall;
-            request = Observable.fromCallable(() -> {
-                try (Response response = requestCall.execute()) {
-                    String receipt = response.body() == null ? "" : response.body().string();
-                    if (FeedbackDraft.accepted(response.code(), receipt, payload)) return 0;
-                    if (response.code() == 400 && !images.isEmpty()) return R.string.feedback_image_invalid;
-                    if (response.code() == 413 && !images.isEmpty()) return R.string.feedback_image_upload;
-                    return response.code() == 429 ? R.string.feedback_rate : response.code() == 400 || response.code() == 413
-                            || response.code() == 409 ? R.string.feedback_invalid : R.string.feedback_failed;
-                }
-            }).doFinally(requestCall::cancel).subscribeOn(ioScheduler).observeOn(AndroidSchedulers.mainThread()).subscribe(result -> {
+            send.setText(R.string.feedback_sending);
+            cancel.setEnabled(false);
+            // Keep the active call cancellable from scheduling through the final lookup.
+            Submission attempt = new Submission(createCall(ENDPOINT,
+                    images.isEmpty() ? RequestBody.create(JSON, payload) : imageBody(payload, images),
+                    images.isEmpty() ? 25 : 75));
+            submission = attempt;
+            request = Observable.fromCallable(() -> upload(attempt, payload, !images.isEmpty()))
+                    .subscribeOn(ioScheduler)
+                    .flatMap(result -> result == CHECK_RECEIPT ? checkReceipt(attempt, lookup)
+                            : Observable.just(result))
+                    .onErrorReturnItem(R.string.feedback_failed)
+                    .doFinally(attempt::cancel)
+                    .observeOn(AndroidSchedulers.mainThread()).subscribe(result -> {
                 if (activity.isDestroyed() || activity.isFinishing() || !sheet.isShowing()) return;
                 if (result == 0) {
                     completed = true; draft.clear(); sheet.dismiss();
                     MobileSnackbar.show(activity, R.string.feedback_success);
                 } else {
+                    send.setText(R.string.feedback_retry);
+                    cancel.setEnabled(true);
                     restore(type, screen, description, steps, expected);
                     renderImages.run();
                     update.run();
-                    if (!images.isEmpty() && (result == R.string.feedback_failed
-                            || result == R.string.feedback_image_upload || result == R.string.feedback_image_invalid)) {
-                        showImageError(imageError, result == R.string.feedback_image_invalid
-                                ? result : R.string.feedback_image_upload);
+                    if (!images.isEmpty() && (result == R.string.feedback_image_upload || result == R.string.feedback_image_invalid)) {
+                        showImageError(imageError, result);
                     } else {
                         MobileSnackbar.show(activity, result);
                     }
                 }
-            }, error -> {
-                if (activity.isDestroyed() || activity.isFinishing() || !sheet.isShowing()) return;
-                restore(type, screen, description, steps, expected);
-                renderImages.run();
-                update.run();
-                if (images.isEmpty()) MobileSnackbar.show(activity, R.string.feedback_failed);
-                else showImageError(imageError, R.string.feedback_image_upload);
             });
         });
     }
@@ -368,16 +370,77 @@ public final class FeedbackForm {
         };
     }
 
-    private Call createCall(String payload, List<FeedbackImage> images) {
-        Request request = new Request.Builder().url("https://150.136.243.44/v1/feedback")
-                .post(images.isEmpty() ? RequestBody.create(
-                        MediaType.parse("application/json; charset=utf-8"), payload) : imageBody(payload, images)).build();
+    private int upload(Submission attempt, String payload, boolean hasImages) {
+        try (Response response = attempt.active.execute()) {
+            switch (response.code()) {
+                case 202:
+                    return FeedbackDraft.accepted(202, receipt(response), payload) ? 0 : CHECK_RECEIPT;
+                case 400:
+                    return hasImages ? R.string.feedback_image_invalid : R.string.feedback_invalid;
+                case 409:
+                    return R.string.feedback_invalid;
+                case 413:
+                    return hasImages ? R.string.feedback_image_upload : R.string.feedback_invalid;
+                case 429:
+                    return R.string.feedback_rate;
+                default:
+                    return CHECK_RECEIPT;
+            }
+        } catch (IOException e) {
+            return CHECK_RECEIPT;
+        }
+    }
+
+    private Observable<Integer> checkReceipt(Submission attempt, String lookup) {
+        return Observable.range(0, 3)
+                .concatMap(index -> Observable.timer(index == 0 ? 0 : 1, TimeUnit.SECONDS, ioScheduler)
+                        .map(tick -> lookupReceipt(attempt, lookup)))
+                .takeUntil(result -> result != R.string.feedback_failed)
+                .last(R.string.feedback_failed).toObservable();
+    }
+
+    private int lookupReceipt(Submission attempt, String lookup) {
+        Call check = createCall(ENDPOINT + "/status", RequestBody.create(JSON, lookup), 3);
+        if (!attempt.use(check)) return R.string.feedback_failed;
+        try (Response response = check.execute()) {
+            if (response.code() == 200 && FeedbackDraft.matchesReceipt(receipt(response), lookup)) return 0;
+            if (response.code() == 429) return R.string.feedback_rate;
+        } catch (IOException ignored) {
+            // The upload may still finish on the receiver. Try the next bounded lookup.
+        }
+        return R.string.feedback_failed;
+    }
+
+    private static String receipt(Response response) throws IOException {
+        return response.body() == null ? "" : response.peekBody(1024).string();
+    }
+
+    private static final class Submission {
+        private Call active;
+        private boolean cancelled;
+
+        Submission(Call upload) { active = upload; }
+
+        synchronized boolean use(Call next) {
+            if (cancelled) return false;
+            active = next;
+            return true;
+        }
+
+        synchronized void cancel() {
+            cancelled = true;
+            active.cancel();
+        }
+    }
+
+    private Call createCall(String url, RequestBody body, int timeoutSeconds) {
+        Request request = new Request.Builder().url(url).post(body).build();
         if (callFactory != null) return callFactory.newCall(request);
         // Share scheduling/pooling, but never inherit legacy TLS overrides or interceptors.
         OkHttpClient shared = OkHttpManager.instance().getClient();
         return new OkHttpClient.Builder().dispatcher(shared.dispatcher()).connectionPool(shared.connectionPool())
-                .followRedirects(false).followSslRedirects(false)
-                .callTimeout(images.isEmpty() ? 25 : 75, TimeUnit.SECONDS).build().newCall(request);
+                .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+                .callTimeout(timeoutSeconds, TimeUnit.SECONDS).build().newCall(request);
     }
 
     private void restore(RadioGroup type, MaterialAutoCompleteTextView screen, EditText... fields) {

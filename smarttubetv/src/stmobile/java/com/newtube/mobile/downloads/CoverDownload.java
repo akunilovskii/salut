@@ -40,12 +40,14 @@ public final class CoverDownload {
         String id = video.videoId;
         String name = fileName(video.title, id);
         Context app = context.getApplicationContext();
+        MobileSnackbar.Operation notice = MobileSnackbar.startOperation(context,
+                context.getString(R.string.wait_data_loading));
         Single.fromCallable(() -> save(app, id, name))
                 .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
                 .doFinally(() -> ACTIVE.remove(id))
-                .subscribe(complete -> MobileSnackbar.show(context, complete
-                                ? R.string.mobile_cover_saved : R.string.mobile_cover_started),
-                        error -> MobileSnackbar.show(context, R.string.mobile_cover_failed));
+                .subscribe(complete -> notice.complete(context.getString(complete
+                                ? R.string.mobile_cover_saved : R.string.mobile_cover_started), null, null),
+                        error -> notice.complete(context.getString(R.string.mobile_cover_failed), null, null));
     }
 
     public static boolean available(Video video) { return video != null && validId(video.videoId); }

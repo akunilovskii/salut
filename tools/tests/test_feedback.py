@@ -297,6 +297,47 @@ class HttpTest(unittest.TestCase):
             self.assertEqual(self.request(body=body)[0], 400)
         self.assertEqual(self.request(body='{}', headers={'Transfer-Encoding': 'chunked'})[0], 400)
 
+    def test_status_reports_only_committed_receipt_regardless_of_delivery(self):
+        uri = 'file:feedback-status?mode=memory&cache=shared'
+        import sqlite3
+        real_connect = sqlite3.connect
+        with patch.object(server.sqlite3, 'connect', side_effect=lambda name, **kw: real_connect(name, uri=True, **kw)):
+            keeper = server.connect(uri)
+        path = '/v1/feedback/status'
+        value = payload()
+        report_id = value['reportId']
+        lookup = json.dumps({'reportId': report_id})
+        try:
+            with patch.object(server, 'connect', side_effect=lambda _: self.connect_uri(uri)):
+                code, body = self.request(path, lookup)
+                self.assertEqual((code, json.loads(body)),
+                                 (404, {'reportId': report_id, 'status': 'not_found'}))
+                png = picture()
+                self.assertEqual(self.request(body=image_body(json.dumps(value).encode(), png),
+                                             headers={'Content-Type': server.IMAGE_REQUEST})[0], 202)
+                for delivered in (0, 1):
+                    with keeper:
+                        keeper.execute('UPDATE feedback SET delivered=?, retry_at=123', (delivered,))
+                    code, body = self.request(path, lookup)
+                    self.assertEqual((code, json.loads(body)),
+                                     (200, {'reportId': report_id, 'status': 'accepted'}))
+        finally:
+            keeper.close()
+
+    def test_status_validates_body_and_limits_queries_separately(self):
+        path = '/v1/feedback/status'
+        report_id = str(uuid.uuid4())
+        self.assertEqual(self.request(path, 'x' * (server.MAX_STATUS_BODY + 1))[0], 413)
+        for value in ({'reportId': str(uuid.uuid1())}, {'reportId': report_id, 'extra': True},
+                      {'reportId': 42}):
+            self.assertEqual(self.request(path, json.dumps(value))[0], 400)
+        self.assertEqual(self.request(path, '{}', headers={'Content-Type': server.IMAGE_REQUEST})[0], 400)
+        self.http.status_rate = server.RateLimit(per_ip=1, total=1)
+        lookup = json.dumps({'reportId': report_id})
+        self.assertEqual(self.request(path, lookup)[0], 404)
+        self.assertEqual(self.request(path, lookup)[0], 429)
+        self.assertEqual(self.request(body='{}')[0], 400)
+
     def test_same_text_byte_boundary_with_and_without_images(self):
         uri = 'file:feedback-image-boundary?mode=memory&cache=shared'
         import sqlite3

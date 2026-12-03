@@ -392,6 +392,7 @@
     <string name="mobile_account_cycle_current">Next account. Current account: %1$s</string>
     <string name="mobile_account_cycle_signed_out">Switch account</string>
     <string name="mobile_watch_later_add_video">Add %1$s to Watch later</string>
+    <string name="mobile_watch_later_adding">Adding…</string>
     <string name="mobile_watch_later_added">Added to Watch later</string>
     <string name="mobile_watch_later_already_saved">Already in Watch later</string>
     <string name="mobile_watch_later_add_failed">Couldn\'t add to Watch later. Try again.</string>

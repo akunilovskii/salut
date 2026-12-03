@@ -34,6 +34,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -171,8 +172,10 @@ public class FeedbackFormTest {
             fixture.send.performClick();
             assertEquals(1, fixture.transport.created);
             assertFalse(fixture.send.isEnabled());
-            fixture.scheduler.triggerActions();
-            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(fixture.activity.getString(R.string.feedback_sending), fixture.send.getText());
+            fixture.finishWork();
+            assertEquals(3, fixture.transport.lookups);
+            assertEquals(fixture.activity.getString(R.string.feedback_retry), fixture.send.getText());
             assertEquals(1, fixture.transport.executions);
             assertTrue(fixture.dialog.isShowing());
             assertTrue(fixture.send.isEnabled());
@@ -183,6 +186,42 @@ public class FeedbackFormTest {
             assertEquals(2, fixture.transport.created);
             assertEquals(first, fixture.transport.latest.payload());
             assertEquals(first, fixture.restored().prepare("another update", "newer"));
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void lostUploadResponseChecksUntilTheCommittedIdIsFound() throws Exception {
+        try (FormFixture fixture = new FormFixture()) {
+            int code = fixture.launchPicker(fixture.dialog);
+            fixture.form.onActivityResult(fixture.activity, code, Activity.RESULT_OK, fixture.jpegSelection());
+            fixture.finishWork();
+            assertEquals(1, fixture.restored().images().size());
+            fixture.transport.fail = true;
+            fixture.transport.acceptOnLookup = 2;
+            fixture.send.performClick();
+            fixture.scheduler.triggerActions();
+            assertEquals(1, fixture.transport.lookups);
+            assertFalse(fixture.send.isEnabled());
+            assertTrue(fixture.dialog.isShowing());
+            fixture.finishWork();
+            assertEquals(1, fixture.transport.executions);
+            assertEquals(2, fixture.transport.lookups);
+            assertFalse(fixture.dialog.isShowing());
+            assertEquals("", fixture.restored().description);
+            assertTrue(fixture.restored().images().isEmpty());
+        }
+    }
+
+    @Test public void conflictNeverStartsReceiptLookup() throws Exception {
+        try (FormFixture fixture = new FormFixture()) {
+            fixture.transport.uploadCode = 409;
+            fixture.transport.acceptOnLookup = 1;
+            fixture.send.performClick();
+            fixture.finishWork();
+            assertEquals(0, fixture.transport.lookups);
+            assertTrue(fixture.dialog.isShowing());
+            fixture.assertDraftPreserved();
         }
     }
 
@@ -365,7 +404,7 @@ public class FeedbackFormTest {
             return new Intent().setData(uri);
         }
         void finishWork() {
-            scheduler.triggerActions();
+            scheduler.advanceTimeBy(3, TimeUnit.SECONDS);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
         }
         FeedbackDraft restored() {
@@ -380,15 +419,18 @@ public class FeedbackFormTest {
 
     /** Deterministic transport: no sockets, sleeps or production endpoint calls. */
     private static final class FakeTransport implements Call.Factory {
-        int created, executions;
+        int created, executions, lookups, acceptOnLookup, uploadCode;
         boolean fail;
         String receipt;
         Runnable onExecute;
         FakeCall latest;
         public Call newCall(Request request) {
-            created++;
-            latest = new FakeCall(request);
-            return latest.call;
+            FakeCall next = new FakeCall(request);
+            if (!request.url().encodedPath().endsWith("/status")) {
+                created++;
+                latest = next;
+            }
+            return next.call;
         }
         private final class FakeCall {
             final Request request;
@@ -419,12 +461,34 @@ public class FeedbackFormTest {
                 return buffer;
             }
             public Response execute() throws IOException {
-                executions++; executed = true;
+                executed = true;
+                if (request.url().encodedPath().endsWith("/status")) {
+                    lookups++;
+                    try {
+                        JSONObject lookup = new JSONObject(payload());
+                        assertEquals(1, lookup.length());
+                        okio.Buffer wire = latest.wire();
+                        String envelope = "application/vnd.salut.feedback".equals(latest.request.body().contentType().toString())
+                                ? wire.readUtf8(wire.readInt()) : wire.readUtf8();
+                        assertEquals(new JSONObject(envelope).getString("reportId"), lookup.getString("reportId"));
+                        boolean accepted = lookups == acceptOnLookup;
+                        return respond(accepted ? 200 : 404,
+                                lookup.put("status", accepted ? "accepted" : "not_found").toString());
+                    } catch (org.json.JSONException e) {
+                        throw new AssertionError(e);
+                    }
+                }
+                executions++;
                 if (onExecute != null) onExecute.run();
                 if (fail) throw new IOException("Offline");
+                int code = uploadCode != 0 ? uploadCode : receipt == null ? 503 : 202;
+                return respond(code, receipt == null ? "{}" : receipt);
+            }
+
+            private Response respond(int code, String body) {
                 return new Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                        .code(receipt == null ? 503 : 202).message("Test response")
-                        .body(ResponseBody.create(MediaType.parse("application/json"), receipt == null ? "{}" : receipt)).build();
+                        .code(code).message("Test response")
+                        .body(ResponseBody.create(MediaType.parse("application/json"), body)).build();
             }
 
         }
