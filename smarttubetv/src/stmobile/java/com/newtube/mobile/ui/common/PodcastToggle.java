@@ -7,7 +7,6 @@ import android.content.res.Configuration;
 import android.util.AttributeSet;
 
 import androidx.appcompat.widget.AppCompatImageButton;
-import androidx.appcompat.widget.TooltipCompat;
 import androidx.core.view.ViewCompat;
 
 import com.google.android.material.snackbar.Snackbar;
@@ -32,7 +31,6 @@ public final class PodcastToggle extends AppCompatImageButton {
         setBackgroundResource(R.drawable.bg_toolbar_touch);
         setScaleType(ScaleType.CENTER);
         setContentDescription(context.getText(R.string.mobile_podcast));
-        TooltipCompat.setTooltipText(this, getContentDescription());
         setOnClickListener(view -> {
             boolean enabled = !mPreferences.getBoolean(PodcastMode.ENABLED, false);
             mPreferences.edit().putBoolean(PodcastMode.ENABLED, enabled).apply();
