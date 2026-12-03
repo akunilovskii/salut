@@ -54,8 +54,10 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
     private static final String VOLUME = "volume";
     private static final String CONNECTED = "connected";
     private static final String SELECTED = "selected";
-    // Older versions defaulted to showing the buttons. Require a new explicit choice.
-    static final String SHOW_BUTTON = "switch_buttons_opt_in";
+    private static final String LEGACY_SHOW_BUTTON = "show_button";
+    private static final String PREVIEW_OPT_IN = "switch_buttons_opt_in";
+    // Use a new key so neither legacy settings nor earlier previews can grant consent.
+    static final String SHOW_BUTTON = "switch_buttons_opt_in_v2";
     private static final String ADDRESS = "address";
     private static final int DEFAULT_VOLUME = 100;
     private static final int FRAME_BYTES = 3840;
@@ -95,14 +97,26 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
     private long sentFrames;
 
     public SwitchAudioOutput(Context context, Listener listener) {
-        preferences = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        preferences = getPreferences(context);
         preferences.edit().putBoolean(CONNECTED, false).apply();
         volume = preferences.getInt(VOLUME, DEFAULT_VOLUME);
         this.listener = listener;
     }
 
+    private static SharedPreferences getPreferences(Context context) {
+        SharedPreferences preferences = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (preferences.contains(LEGACY_SHOW_BUTTON) || preferences.contains(PREVIEW_OPT_IN)) {
+            SharedPreferences.Editor edit = preferences.edit().remove(LEGACY_SHOW_BUTTON).remove(PREVIEW_OPT_IN);
+            if (!isButtonShown(preferences)) {
+                edit.remove(SELECTED);
+            }
+            edit.apply();
+        }
+        return preferences;
+    }
+
     public static boolean isButtonShown(Context context) {
-        return isButtonShown(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE));
+        return isButtonShown(getPreferences(context));
     }
 
     private static boolean isButtonShown(SharedPreferences preferences) {
@@ -110,7 +124,7 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
     }
 
     public static void setButtonShown(Context context, boolean shown) {
-        SharedPreferences preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences preferences = getPreferences(context);
         SharedPreferences.Editor edit = preferences.edit().putBoolean(SHOW_BUTTON, shown);
         // An older install can have a selected route without a saved button choice.
         if (!shown || !isButtonShown(preferences)) {
@@ -136,7 +150,7 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
     }
 
     public static boolean isSelected(Context context) {
-        return isSelected(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE));
+        return isSelected(getPreferences(context));
     }
 
     public boolean isSelected() {
