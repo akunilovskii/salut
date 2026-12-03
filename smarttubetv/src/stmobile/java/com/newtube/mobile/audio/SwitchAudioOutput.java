@@ -57,7 +57,7 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
     private static final String LEGACY_SHOW_BUTTON = "show_button";
     private static final String PREVIEW_OPT_IN = "switch_buttons_opt_in";
     // Use a new key so neither legacy settings nor earlier previews can grant consent.
-    static final String SHOW_BUTTON = "switch_buttons_opt_in_v2";
+    static final String SHOW_BUTTON = "show_switch_button";
     private static final String ADDRESS = "address";
     private static final int DEFAULT_VOLUME = 100;
     private static final int FRAME_BYTES = 3840;
