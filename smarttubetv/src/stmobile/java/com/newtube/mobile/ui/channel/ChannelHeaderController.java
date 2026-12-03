@@ -55,7 +55,8 @@ final class ChannelHeaderController {
                 () -> changeSubscription(false));
         subscribe.setOnClickListener(view -> changeSubscription(true));
         root.findViewById(R.id.channel_header_more).setOnClickListener(view -> {
-            if (channel != null) VideoMenuPresenter.instance(activity).showMenu(channel);
+            if (channel != null) MobileSnackbar.openMenu(view,
+                    () -> VideoMenuPresenter.instance(activity).showMenu(channel));
         });
         root.findViewById(R.id.channel_header_description).setOnClickListener(view -> showAbout());
         root.findViewById(R.id.channel_header_links).setOnClickListener(view -> showLinks());

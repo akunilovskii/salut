@@ -4,27 +4,21 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
-import android.graphics.drawable.GradientDrawable;
 import android.util.AttributeSet;
-import android.view.Gravity;
-import android.view.ViewGroup;
-import android.widget.PopupWindow;
-import android.widget.TextView;
 
 import androidx.appcompat.widget.AppCompatImageButton;
-import androidx.appcompat.widget.TooltipCompat;
 import androidx.core.view.ViewCompat;
 
+import com.google.android.material.snackbar.Snackbar;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.player.PodcastMode;
 
 public final class PodcastToggle extends AppCompatImageButton {
-    private static final long HINT_DURATION_MS = 3_500;
+    private static final int HINT_DURATION_MS = 3_500;
 
     private final SharedPreferences mPreferences;
     private final ColorStateList mActiveTint;
-    private PopupWindow mHint;
-    private final Runnable mHideHint = this::dismissHint;
+    private Snackbar mHint;
     private final SharedPreferences.OnSharedPreferenceChangeListener mListener =
             (preferences, key) -> refresh();
 
@@ -37,7 +31,6 @@ public final class PodcastToggle extends AppCompatImageButton {
         setBackgroundResource(R.drawable.bg_toolbar_touch);
         setScaleType(ScaleType.CENTER);
         setContentDescription(context.getText(R.string.mobile_podcast));
-        TooltipCompat.setTooltipText(this, getContentDescription());
         setOnClickListener(view -> {
             boolean enabled = !mPreferences.getBoolean(PodcastMode.ENABLED, false);
             mPreferences.edit().putBoolean(PodcastMode.ENABLED, enabled).apply();
@@ -72,37 +65,15 @@ public final class PodcastToggle extends AppCompatImageButton {
 
     private void showHint() {
         dismissHint();
-        Context context = getContext();
-        TextView hint = new TextView(context);
-        hint.setText(R.string.mobile_podcast_hint);
-        hint.setTextColor(context.getColor(R.color.mobile_color_background));
-        hint.setTextSize(14);
-        hint.setMaxWidth(dp(280));
-        hint.setPadding(dp(12), dp(8), dp(12), dp(8));
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(context.getColor(R.color.mobile_color_on_surface));
-        background.setCornerRadius(dp(8));
-        hint.setBackground(background);
-
-        mHint = new PopupWindow(hint, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, false);
-        mHint.setTouchable(false);
-        mHint.setElevation(dp(4));
-        mHint.showAsDropDown(this, 0, dp(4), Gravity.END);
-        announceForAccessibility(hint.getText());
-        postDelayed(mHideHint, HINT_DURATION_MS);
+        mHint = MobileSnackbar.showTransient(this, getContext().getText(R.string.mobile_podcast_hint),
+                null, null, HINT_DURATION_MS);
     }
 
     private void dismissHint() {
-        removeCallbacks(mHideHint);
         if (mHint != null) {
             mHint.dismiss();
             mHint = null;
         }
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     private void refresh() {
