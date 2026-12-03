@@ -28,7 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
-    private static SwitchAudioOutput instance;
+    private static volatile SwitchAudioOutput instance;
     public static synchronized SwitchAudioOutput get(Context context) {
         if (instance == null) {
             Context application = context.getApplicationContext();
@@ -40,7 +40,8 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
         }
         return instance;
     }
-    public void select(boolean selected) {
+    public synchronized void select(boolean selected) {
+        if (selected && !isButtonShown(preferences)) return;
         preferences.edit().putBoolean(SELECTED, selected).apply();
         if (selected) connect(); else disconnect();
     }
@@ -53,7 +54,10 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
     private static final String VOLUME = "volume";
     private static final String CONNECTED = "connected";
     private static final String SELECTED = "selected";
-    static final String SHOW_BUTTON = "show_button";
+    private static final String LEGACY_SHOW_BUTTON = "show_button";
+    private static final String PREVIEW_OPT_IN = "switch_buttons_opt_in";
+    // Use a new key so neither legacy settings nor earlier previews can grant consent.
+    static final String SHOW_BUTTON = "show_switch_button";
     private static final String ADDRESS = "address";
     private static final int DEFAULT_VOLUME = 100;
     private static final int FRAME_BYTES = 3840;
@@ -93,22 +97,42 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
     private long sentFrames;
 
     public SwitchAudioOutput(Context context, Listener listener) {
-        preferences = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        preferences = getPreferences(context);
         preferences.edit().putBoolean(CONNECTED, false).apply();
         volume = preferences.getInt(VOLUME, DEFAULT_VOLUME);
         this.listener = listener;
     }
 
+    private static SharedPreferences getPreferences(Context context) {
+        SharedPreferences preferences = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (preferences.contains(LEGACY_SHOW_BUTTON) || preferences.contains(PREVIEW_OPT_IN)) {
+            SharedPreferences.Editor edit = preferences.edit().remove(LEGACY_SHOW_BUTTON).remove(PREVIEW_OPT_IN);
+            if (!isButtonShown(preferences)) {
+                edit.remove(SELECTED);
+            }
+            edit.apply();
+        }
+        return preferences;
+    }
+
     public static boolean isButtonShown(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(SHOW_BUTTON, true);
+        return isButtonShown(getPreferences(context));
+    }
+
+    private static boolean isButtonShown(SharedPreferences preferences) {
+        return preferences.getBoolean(SHOW_BUTTON, false);
     }
 
     public static void setButtonShown(Context context, boolean shown) {
-        if (!shown) {
-            if (instance != null) instance.select(false);
-            else setSelected(context, false);
+        SharedPreferences preferences = getPreferences(context);
+        SharedPreferences.Editor edit = preferences.edit().putBoolean(SHOW_BUTTON, shown);
+        // An older install can have a selected route without a saved button choice.
+        if (!shown || !isButtonShown(preferences)) {
+            edit.putBoolean(SELECTED, false);
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(SHOW_BUTTON, shown).apply();
+        edit.apply();
+        SwitchAudioOutput output = instance;
+        if (!shown && output != null) output.disconnect();
     }
 
     public static int getSavedVolume(Context context) {
@@ -126,11 +150,15 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
     }
 
     public static boolean isSelected(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(SELECTED, false);
+        return isSelected(getPreferences(context));
     }
 
     public boolean isSelected() {
-        return preferences.getBoolean(SELECTED, false);
+        return isSelected(preferences);
+    }
+
+    private static boolean isSelected(SharedPreferences preferences) {
+        return isButtonShown(preferences) && preferences.getBoolean(SELECTED, false);
     }
 
     public boolean isConnecting() {
@@ -145,19 +173,22 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
         return retrying;
     }
 
-    public void setVolume(int value) {
+    public synchronized void setVolume(int value) {
+        if (!isButtonShown(preferences)) return;
         volume = Math.max(0, Math.min(100, value));
         preferences.edit().putInt(VOLUME, volume).apply();
     }
 
-    public void connect() {
+    public synchronized void connect() {
+        if (!isSelected()) return;
         retryAttempts = 0;
         retrying = false;
         mainHandler.removeCallbacks(retryConnection);
         startConnect();
     }
 
-    private void startConnect() {
+    private synchronized void startConnect() {
+        if (!isSelected()) return;
         int requestGeneration = ++generation;
         connecting = true;
         WebSocket oldSocket = socket;
@@ -170,42 +201,9 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
         preferences.edit().putBoolean(CONNECTED, false).apply();
         discoveryExecutor.execute(() -> {
             try {
+                if (generation != requestGeneration || !isSelected()) return;
                 String address = discoverAddress(requestGeneration);
-                if (generation != requestGeneration) {
-                    return;
-                }
-                Request request = new Request.Builder()
-                        .url("ws://" + address + ":12889/audio").build();
-                socket = client.newWebSocket(request, new WebSocketListener() {
-                    @Override
-                    public void onOpen(WebSocket webSocket, Response response) {
-                        if (generation != requestGeneration) {
-                            webSocket.close(1000, null);
-                            return;
-                        }
-                        socket = webSocket;
-                        connecting = false;
-                        connected = true;
-                        sentFrames = 0;
-                        Log.i(TAG, "Connected to Switch " + address);
-                        retryAttempts = 0;
-                        retrying = false;
-                        mainHandler.removeCallbacks(retryConnection);
-                        preferences.edit().putString(ADDRESS, address).putBoolean(CONNECTED, true).apply();
-                        mainHandler.post(() -> listener.onConnectionChanged(true, false));
-                    }
-
-                    @Override
-                    public void onFailure(WebSocket webSocket, Throwable error, Response response) {
-                        Log.e(TAG, "Switch audio connection failed", error);
-                        fail(requestGeneration);
-                    }
-
-                    @Override
-                    public void onClosed(WebSocket webSocket, int code, String reason) {
-                        fail(requestGeneration);
-                    }
-                });
+                openSocket(address, requestGeneration);
             } catch (IOException error) {
                 Log.e(TAG, "Switch audio discovery failed", error);
                 fail(requestGeneration);
@@ -213,7 +211,45 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
         });
     }
 
-    public void disconnect() {
+    private synchronized void openSocket(String address, int requestGeneration) {
+        if (generation != requestGeneration || !isSelected()) return;
+        Request request = new Request.Builder().url("ws://" + address + ":12889/audio").build();
+        socket = client.newWebSocket(request, new WebSocketListener() {
+            @Override
+            public void onOpen(WebSocket webSocket, Response response) {
+                onSocketOpen(webSocket, address, requestGeneration);
+            }
+
+            @Override
+            public void onFailure(WebSocket webSocket, Throwable error, Response response) {
+                Log.e(TAG, "Switch audio connection failed", error);
+                fail(requestGeneration);
+            }
+
+            @Override
+            public void onClosed(WebSocket webSocket, int code, String reason) {
+                fail(requestGeneration);
+            }
+        });
+    }
+
+    private synchronized void onSocketOpen(WebSocket webSocket, String address, int requestGeneration) {
+        if (generation != requestGeneration || !isSelected()) {
+            webSocket.close(1000, null);
+            return;
+        }
+        connecting = false;
+        connected = true;
+        sentFrames = 0;
+        Log.i(TAG, "Connected to Switch " + address);
+        retryAttempts = 0;
+        retrying = false;
+        mainHandler.removeCallbacks(retryConnection);
+        preferences.edit().putString(ADDRESS, address).putBoolean(CONNECTED, true).apply();
+        mainHandler.post(() -> listener.onConnectionChanged(true, false));
+    }
+
+    public synchronized void disconnect() {
         generation++;
         mainHandler.removeCallbacks(retryConnection);
         retryAttempts = 0;
@@ -237,7 +273,7 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
         client.connectionPool().evictAll();
     }
 
-    private void fail(int requestGeneration) {
+    private synchronized void fail(int requestGeneration) {
         if (generation != requestGeneration) {
             return;
         }
@@ -320,7 +356,7 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
 
     @Override
     public synchronized void handleBuffer(ByteBuffer buffer) {
-        if (!connected || inputRate <= 0 || inputChannels <= 0
+        if (!connected || !isButtonShown(preferences) || inputRate <= 0 || inputChannels <= 0
                 || (inputEncoding != C.ENCODING_PCM_16BIT && inputEncoding != C.ENCODING_PCM_FLOAT)) {
             return;
         }
