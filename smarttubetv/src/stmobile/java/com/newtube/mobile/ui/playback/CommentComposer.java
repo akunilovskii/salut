@@ -59,6 +59,7 @@ final class CommentComposer {
     private final EditText mInput;
     private final ImageButton mSend;
     private final View mProgress;
+    private final View mCancel;
     private final Callback mCallback;
     /** "@handle " a reply starts with: not enough to post on its own. */
     @Nullable
@@ -70,7 +71,7 @@ final class CommentComposer {
     private boolean mImeAnimating;
 
     CommentComposer(Activity activity, int hint, @Nullable CharSequence text, @Nullable String prefill,
-                    @Nullable String avatarUrl, Callback callback) {
+                    @Nullable String avatarUrl, boolean editing, Callback callback) {
         mCallback = callback;
         mPrefill = prefill != null ? prefill.trim() : null;
         mDialog = new AppCompatDialog(activity, R.style.MobileCommentComposer);
@@ -81,6 +82,13 @@ final class CommentComposer {
         mRoot = LayoutInflater.from(context).inflate(R.layout.mobile_comment_composer, null, false);
         mInput = mRoot.findViewById(R.id.comment_composer_input);
         mSend = mRoot.findViewById(R.id.comment_composer_send);
+        mCancel = mRoot.findViewById(R.id.comment_composer_cancel);
+        if (editing) {
+            mCancel.setVisibility(View.VISIBLE);
+            mCancel.setOnClickListener(v -> dismiss());
+            mSend.setImageResource(R.drawable.ic_mobile_check);
+            mSend.setContentDescription(context.getString(R.string.mobile_watch_save));
+        }
         mProgress = mRoot.findViewById(R.id.comment_composer_progress);
         mBottomPadding = mRoot.getPaddingBottom();
 
@@ -165,9 +173,15 @@ final class CommentComposer {
         mSending = sending;
         mDialog.setCancelable(!sending);
         mDialog.setCanceledOnTouchOutside(!sending);
+        mCancel.setEnabled(!sending);
         mSend.setVisibility(sending ? View.INVISIBLE : View.VISIBLE);
         mProgress.setVisibility(sending ? View.VISIBLE : View.GONE);
         updateSend();
+    }
+
+    void showSaveError() {
+        setSending(false);
+        mInput.setError(mInput.getContext().getString(R.string.mobile_comments_edit_failed));
     }
 
     private void send() {

@@ -1,5 +1,7 @@
 package com.liskovsoft.youtubeapi.comments
 
+import com.google.gson.JsonParser
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.net.URLDecoder
@@ -46,6 +48,19 @@ class CreateCommentParamsTest {
     fun escapesTheText() {
         assertEquals("\"createCommentParams\":\"EgtqTlFYQUM5SVZSdyoAUAc%3D\",\"commentText\":\"a \\\"quote\\\"\\nline\"",
             CommentsApiParams.createCommentData("jNQXAC9IVRw", "a \"quote\"\nline"))
+    }
+
+    @Test
+    fun updateUsesTheFullReplyIdAndEscapesTheText() {
+        val videoId = "jNQXAC9IVRw"
+        val replyId = "Ugws8WkM4-stbgyJzI54AaABAg.AbOBNn0tNCeAbOBPW6vShG"
+        val text = "a \"quote\"\nline"
+        val body = JsonParser.parseString("{" + CommentsApiParams.updateCommentData(videoId, replyId, text) + "}").asJsonObject
+        assertEquals(text, body.get("commentText").asString)
+        val bytes = Base64.getDecoder().decode(body.get("updateCommentParams").asString)
+        val expected = byteArrayOf(0x0A, replyId.length.toByte()) + replyId.toByteArray() +
+                byteArrayOf(0x22, videoId.length.toByte()) + videoId.toByteArray()
+        assertArrayEquals(expected, bytes)
     }
 
     private fun decode(params: String): ByteArray = Base64.getDecoder().decode(URLDecoder.decode(params, "UTF-8"))
