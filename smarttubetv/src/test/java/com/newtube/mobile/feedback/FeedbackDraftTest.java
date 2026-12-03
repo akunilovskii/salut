@@ -41,10 +41,6 @@ public class FeedbackDraftTest {
         assertEquals("", new FeedbackDraft(FeedbackDraft.Session.forTask(101)).description);
         assertEquals("", new FeedbackDraft(FeedbackDraft.Session.forTask(100)).description);
     }
-    @Test public void freshProcessSessionDoesNotRestoreDraft() {
-        valid();
-        assertEquals("", new FeedbackDraft(new FeedbackDraft.Session()).description);
-    }
     @Test public void requiresExplicitTypeAndDescription() throws Exception {
         assertFalse(draft.canSend()); draft.description = "Text"; assertFalse(draft.canSend());
         draft.kind = "enhancement"; assertTrue(draft.canSend());

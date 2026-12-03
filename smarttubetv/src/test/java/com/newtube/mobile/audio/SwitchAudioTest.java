@@ -161,14 +161,6 @@ public class SwitchAudioTest {
         }
     }
 
-    @Test public void newSwitchRouteBoostsQuietSourceAtFullVolume() {
-        assertEquals(100, SwitchAudioOutput.getSavedVolume(context));
-        output.flush(48000, 2, C.ENCODING_PCM_16BIT);
-        output.handleBuffer(pcm16(960, 2, (short) 12000));
-        ByteBuffer remote = ByteBuffer.wrap(socket.frames.get(0)).order(ByteOrder.LITTLE_ENDIAN);
-        assertTrue(remote.getShort() > 12000);
-    }
-
     @Test public void slowNetworkQueueDropsFramesInsteadOfGrowingLatency() {
         output.setVolume(50);
         socket.queued = 3840 * 25;

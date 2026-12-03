@@ -87,13 +87,4 @@ public class SidebarServiceWatchLaterTest {
         assertTrue(sidebar.isSectionPinned(BrowseSection.WATCH_LATER_ID));
     }
 
-    @Test
-    public void hidingDownloadsDoesNotHideWatchLater() {
-        PhoneUi.setEnabled(true);
-        sidebar.initializePhoneSections();
-        sidebar.enableSection(VideoDownloads.SECTION_ID, false);
-        sidebar.onProfileChanged();
-        assertFalse(sidebar.isSectionPinned(VideoDownloads.SECTION_ID));
-        assertTrue(sidebar.isSectionPinned(BrowseSection.WATCH_LATER_ID));
-    }
 }

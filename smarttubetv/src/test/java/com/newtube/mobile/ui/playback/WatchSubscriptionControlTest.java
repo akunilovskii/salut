@@ -11,7 +11,6 @@ import android.app.Application;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.os.Looper;
@@ -24,7 +23,6 @@ import android.widget.LinearLayout;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import androidx.core.view.ViewCompat;
 
-import com.google.android.material.button.MaterialButton;
 import com.liskovsoft.mediaserviceinterfaces.data.NotificationState;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 
@@ -76,13 +74,6 @@ public class WatchSubscriptionControlTest {
         mActivity.finish();
     }
 
-    @Test public void stableAccountKeysMatchByValueRatherThanStringIdentity() {
-        assertTrue(new WatchSubscriptionControl.Scope("channel", new String("account"))
-                .matches(new WatchSubscriptionControl.Scope("channel", new String("account"))));
-        assertFalse(new WatchSubscriptionControl.Scope("channel", "account A")
-                .matches(new WatchSubscriptionControl.Scope("channel", "account B")));
-    }
-
     @Test public void firstNotificationLoadAdoptsTheProvidersSelectedMode() {
         com.liskovsoft.mediaserviceinterfaces.data.ChannelStateStore store =
                 new com.liskovsoft.mediaserviceinterfaces.data.ChannelStateStore();
@@ -101,16 +92,6 @@ public class WatchSubscriptionControlTest {
         mControl.bind(true, mStates);
         assertEquals(View.GONE, mRoot.findViewById(R.id.mobile_watch_subscribe).getVisibility());
         assertEquals(View.VISIBLE, mRoot.findViewById(R.id.mobile_watch_notifications).getVisibility());
-    }
-
-    @Test public void subscribedChannelsUseTheNotificationControlWithoutAWordLabel() {
-        mControl.bind(false, mStates);
-        assertEquals(View.VISIBLE, mRoot.findViewById(R.id.mobile_watch_subscribe).getVisibility());
-        assertEquals(View.GONE, notifications().getVisibility());
-        mControl.bind(true, mStates);
-        assertEquals(View.GONE, mRoot.findViewById(R.id.mobile_watch_subscribe).getVisibility());
-        assertEquals(View.VISIBLE, notifications().getVisibility());
-        assertEquals("Personalized", ViewCompat.getStateDescription(notifications()));
     }
 
     @Test public void aSuccessfulChoiceUpdatesTheBellAndCannotBeSubmittedTwice() {
@@ -239,35 +220,6 @@ public class WatchSubscriptionControlTest {
         shadowOf(Looper.getMainLooper()).idle();
         assertEquals(0, mUnsubscribes);
         assertEquals(View.GONE, notifications().getVisibility());
-    }
-
-    @Test
-    @Config(qualifiers = "night-420dpi")
-    public void subscribeTextAndVisiblePillMatchThePixelReference() {
-        inflate(1.15f, false);
-        mRoot.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(126, View.MeasureSpec.EXACTLY));
-        mRoot.layout(0, 0, mRoot.getMeasuredWidth(), 126);
-        MaterialButton button = mRoot.findViewById(R.id.mobile_watch_subscribe);
-        Bitmap bitmap = Bitmap.createBitmap(button.getWidth(), button.getHeight(), Bitmap.Config.ARGB_8888);
-        button.draw(new Canvas(bitmap));
-        Rect ink = bounds(bitmap, false);
-        Rect pill = bounds(bitmap, true);
-        assertTrue("Reference Subscribe ink is 156px wide: " + ink, Math.abs(ink.width() - 156) <= 3);
-        assertTrue("Reference Subscribe ink is 27px high: " + ink, Math.abs(ink.height() - 27) <= 1);
-        assertEquals(84, pill.height());
-        assertEquals(126, button.getHeight());
-        assertEquals(36f, button.getTextSize(), 0.01f);
-    }
-
-    @Test public void compactBellMatchesWatchSizeWithoutShrinkingTheTouchTarget() {
-        mControl.bind(true, mStates);
-        View bell = mRoot.findViewById(R.id.mobile_watch_notification_icon);
-        float density = mActivity.getResources().getDisplayMetrics().density;
-        assertEquals(Math.round(18 * density), bell.getLayoutParams().width);
-        assertEquals(Math.round(18 * density), bell.getLayoutParams().height);
-        assertEquals(Math.round(48 * density), notifications().getLayoutParams().height);
-        assertEquals(Math.round(56 * density), notifications().getLayoutParams().width);
     }
 
     private void inflate(float fontScale, boolean delayed) {

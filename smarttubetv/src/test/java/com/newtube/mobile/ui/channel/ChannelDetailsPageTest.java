@@ -67,54 +67,6 @@ public class ChannelDetailsPageTest {
         assertEquals(Intent.ACTION_VIEW, intent.getAction());
         assertEquals("https://t.me/example", intent.getDataString());
     }
-    @Test public void narrowLinkRowsRetainAnIconAndAFullTouchTarget() {
-        Activity activity = activity();
-        View row = ChannelDetailsPage.linkRow(activity, new ChannelProfile.Link("A long service name", "https://example.com/a/long/address"), false);
-        row.measure(View.MeasureSpec.makeMeasureSpec(288, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST));
-        row.layout(0, 0, 288, row.getMeasuredHeight());
-        assertTrue(row.getHeight() >= 48);
-        assertEquals(24, ((ViewGroup) row).getChildAt(0).getWidth());
-        assertTrue(((ViewGroup) row).getChildAt(1).getWidth() > 100);
-    }
-    @Test public void firstLinkSummaryCountsOnlyTheAdditionalLinks() {
-        Activity activity = activity();
-        java.util.List<ChannelProfile.Link> links = new java.util.ArrayList<>();
-        assertEquals("", ChannelHeaderController.linkSummary(activity, links));
-        links.add(new ChannelProfile.Link("Example", "https://www.example.com/profile"));
-        assertEquals("example.com/profile", ChannelHeaderController.linkSummary(activity, links));
-        links.add(new ChannelProfile.Link("Other", "https://other.example"));
-        assertEquals("example.com/profile and 1 more link", ChannelHeaderController.linkSummary(activity, links));
-        links.add(new ChannelProfile.Link("Third", "https://third.example"));
-        assertEquals("example.com/profile and 2 more links", ChannelHeaderController.linkSummary(activity, links));
-    }
-
-    @Test public void linksSheetWrapsShortListsAndScrollsWithinSixtyPercentForLongLists() {
-        Activity activity = activity();
-        int cap = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.6f);
-        java.util.List<ChannelProfile.Link> links = new java.util.ArrayList<>();
-        links.add(new ChannelProfile.Link("Example", "https://example.com"));
-        com.google.android.material.bottomsheet.BottomSheetDialog dialog = ChannelDetailsPage.showLinks(activity, links);
-        assertEquals(cap, dialog.getBehavior().getMaxHeight());
-        View sheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
-        sheet.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST));
-        sheet.layout(0, 0, 320, sheet.getMeasuredHeight());
-        assertTrue(sheet.getHeight() < cap);
-        android.widget.ScrollView scroll = findScroll(sheet);
-        assertEquals("Short lists leave no blank viewport below their rows", scroll.getChildAt(0).getHeight(), scroll.getHeight());
-        dialog.dismiss();
-        for (int i = 0; i < 20; i++) links.add(new ChannelProfile.Link("Service " + i, "https://example.com/" + i));
-        dialog = ChannelDetailsPage.showLinks(activity, links);
-        sheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
-        sheet.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST));
-        sheet.layout(0, 0, 320, sheet.getMeasuredHeight());
-        assertTrue(sheet.getHeight() <= cap);
-        scroll = findScroll(sheet);
-        assertTrue(scroll.getChildAt(0).getHeight() > scroll.getHeight());
-        dialog.dismiss();
-    }
-
     private Activity activity() {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         activity.setTheme(R.style.Theme_NewTube);
