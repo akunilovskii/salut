@@ -78,6 +78,11 @@ public class BrowseToolbarLayoutTest {
             PodcastToggle toggle = activity.findViewById(R.id.mobile_podcast_toggle);
             assertFalse(toggle.isSelected());
             assertNull(hintOf(activity));
+            assertNull(toggle.getTooltipText());
+            assertEquals(activity.getText(R.string.mobile_podcast), toggle.getContentDescription());
+            assertFalse(toggle.performLongClick());
+            idle(800);
+            assertNull(hintOf(activity));
             assertEquals(255, toggle.getImageAlpha());
             assertNull(toggle.getImageTintList());
             assertEquals(inactiveIcon, org.robolectric.Shadows.shadowOf(toggle.getDrawable()).getCreatedFromResId());
@@ -91,7 +96,7 @@ public class BrowseToolbarLayoutTest {
             assertEquals(activity.getText(R.string.mobile_podcast_on),
                     androidx.core.view.ViewCompat.getStateDescription(toggle));
             idle(400);
-            assertEquals(message, hintOf(activity).getText().toString());
+            assertEquals(message, hintOf(activity).getText().toString().replace('\n', ' '));
             idle(4_000);
             assertNull(hintOf(activity));
 
@@ -100,7 +105,7 @@ public class BrowseToolbarLayoutTest {
             assertNull(hintOf(activity));
             toggle.performClick();
             idle(400);
-            assertEquals(message, hintOf(activity).getText().toString());
+            assertEquals(message, hintOf(activity).getText().toString().replace('\n', ' '));
             Activity previous = activity;
             controller.recreate();
             idle(400);
