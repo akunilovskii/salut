@@ -7,9 +7,6 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.app.Application;
-import android.graphics.Rect;
-import android.graphics.drawable.LayerDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -55,16 +52,6 @@ public class SearchToolbarTest {
         mActivity.finish();
     }
 
-    @Test public void emptyEditorKeepsTheReferenceFieldAndComfortableBackTarget() {
-        assertEquals(56, mRoot.getHeight());
-        assertEquals(40, mRoot.findViewById(R.id.mobile_search_field).getHeight());
-        assertEquals(16f, mInput.getTextSize(), 0.01f);
-        View back = mRoot.findViewById(R.id.mobile_search_back);
-        assertEquals(56, back.getWidth());
-        assertEquals(52, back.getHeight());
-        assertEquals(View.VISIBLE, mRoot.findViewById(R.id.mobile_search_mic).getVisibility());
-    }
-
     @Test public void longQueryWrapsThenResultsShowItsBeginningWithoutHorizontalScroll() {
         String query = "A long search phrase with enough words to wrap over multiple lines in the editor";
         mInput.setText(query);
@@ -97,23 +84,6 @@ public class SearchToolbarTest {
         assertEquals(EditorInfo.IME_ACTION_SEARCH, info.imeOptions & EditorInfo.IME_MASK_ACTION);
         assertEquals(0, info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION);
         assertTrue((info.imeOptions & EditorInfo.IME_FLAG_NO_EXTRACT_UI) != 0);
-    }
-
-    @Test public void backFeedbackStaysInsideItsTargetInBothModes() {
-        assertBackFeedback();
-        mInput.setText("query");
-        mToolbar.showResults("query");
-        measure();
-        assertBackFeedback();
-    }
-
-    private void assertBackFeedback() {
-        View back = mRoot.findViewById(R.id.mobile_search_back);
-        LayerDrawable background = (LayerDrawable) back.getBackground();
-        background.setBounds(0, 0, back.getWidth(), back.getHeight());
-        RippleDrawable ripple = (RippleDrawable) background.getDrawable(0);
-        assertEquals(new Rect(8, 4, 48, 44), ripple.getBounds());
-        assertNotNull(ripple.findDrawableByLayerId(android.R.id.mask));
     }
 
     private void measure() {

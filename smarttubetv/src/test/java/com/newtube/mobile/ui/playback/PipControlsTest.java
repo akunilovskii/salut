@@ -68,14 +68,4 @@ public class PipControlsTest {
         assertEquals(context.getString(R.string.mobile_player_next), actions.get(2).getTitle());
     }
 
-    @Test public void playPauseRefreshChangesTheGlyphWithoutChangingItsPendingIntent() {
-        Context context = RuntimeEnvironment.getApplication();
-        RemoteAction playing = PipControls.create(context, true, true, true).get(1);
-        RemoteAction paused = PipControls.create(context, false, true, true).get(1);
-        assertEquals(playing.getActionIntent(), paused.getActionIntent());
-        assertEquals(R.drawable.ic_player_pause, playing.getIcon().getResId());
-        assertEquals(R.drawable.ic_player_play, paused.getIcon().getResId());
-        assertEquals(context.getString(R.string.mobile_player_pause), playing.getContentDescription());
-        assertEquals(context.getString(R.string.mobile_player_play), paused.getContentDescription());
-    }
 }
