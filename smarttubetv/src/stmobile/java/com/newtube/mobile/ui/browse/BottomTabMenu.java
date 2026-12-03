@@ -15,11 +15,23 @@ final class BottomTabMenu {
     private BottomTabMenu() { }
 
     static void bind(View item, Runnable hide, Runnable settings) {
-        ViewCompat.setTooltipText(item, null);
-        item.setOnLongClickListener(view -> {
+        View.OnLongClickListener listener = view -> {
             show(view, hide, settings);
             return true;
-        });
+        };
+        item.setTag(R.id.mobile_tab_long_press, listener);
+        clearTooltip(item);
+    }
+
+    static void clearTooltip(View item) {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            if (item.getTooltipText() != null) item.setTooltipText(null);
+        } else {
+            ViewCompat.setTooltipText(item, null);
+        }
+        if (item.getTag(R.id.mobile_tab_long_press) instanceof View.OnLongClickListener listener) {
+            item.setOnLongClickListener(listener);
+        }
     }
 
     static PopupMenu show(View anchor, Runnable hide, Runnable settings) {
