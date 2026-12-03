@@ -825,6 +825,7 @@ public class MobilePlaybackActivity extends MobileActivity
             }
         });
 
+        mVideoArea.setOnPlayerTouch(this::restartSleepTimer);
         // Pinch on the video = YouTube's zoom-to-fill toggle. Enabled in landscape/fullscreen only
         // (applyWatchLayoutForOrientation), like the official app.
         mVideoArea.setPinchListener(this::onPinchZoom);
@@ -958,6 +959,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mPrevButton != null) {
             mPrevButton.setOnClickListener(v -> {
                 if (mPresenter != null) {
+                    restartSleepTimer();
                     mPresenter.onPreviousClicked();
                 }
                 armAutoHide();
@@ -966,6 +968,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mNextButton != null) {
             mNextButton.setOnClickListener(v -> {
                 if (mPresenter != null) {
+                    restartSleepTimer();
                     mPresenter.onNextClicked();
                 }
                 armAutoHide();
@@ -994,6 +997,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mTimeBar.addListener(new TimeBar.OnScrubListener() {
             @Override
             public void onScrubStart(TimeBar timeBar, long position) {
+                restartSleepTimer();
                 mScrubbing = true;
                 // Grabbing the bar definitively ends any double-tap seek burst: make sure the
                 // release seek below resolves with the bounded default, not a leaked directional
@@ -1018,6 +1022,7 @@ public class MobilePlaybackActivity extends MobileActivity
                     updateChapterButton(position);
                 }
                 if (!canceled && mExoPlayerController != null) {
+                    restartSleepTimer();
                     // Plain seek -> the player's mobile default, the bounded 5s/1s tolerance
                     // set at player creation (see that comment for the EXACT-vs-PREVIOUS_SYNC
                     // measurements this replaces).
@@ -2860,8 +2865,10 @@ public class MobilePlaybackActivity extends MobileActivity
                         return;
                     }
                     if (PipControls.ACTION_PREVIOUS.equals(action) && suggestions.hasPrevious()) {
+                        restartSleepTimer();
                         mPresenter.onPreviousClicked();
                     } else if (PipControls.ACTION_NEXT.equals(action) && suggestions.hasNext()) {
+                        restartSleepTimer();
                         mPresenter.onNextClicked();
                     } else {
                         return;
@@ -3148,6 +3155,14 @@ public class MobilePlaybackActivity extends MobileActivity
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        int key = event.getKeyCode();
+        if (event.getAction() == KeyEvent.ACTION_DOWN
+                && (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN
+                    || key == KeyEvent.KEYCODE_VOLUME_MUTE
+                    || (mVideoArea != null && mVideoArea.hasFocus())
+                    || (mTimeBar != null && mTimeBar.hasFocus()))) {
+            restartSleepTimer();
+        }
         if (SwitchAudioButton.onDispatchVolumeKey(this, event)) return true;
         if (!com.newtube.mobile.audio.SwitchAudioOutput.isSelected(this)
                 && CastVolumeKeys.onDispatchKeyEvent(this, event)) {
@@ -3762,12 +3777,19 @@ public class MobilePlaybackActivity extends MobileActivity
         hideControls();
     }
 
+    void restartSleepTimer() {
+        if (mPresenter != null) {
+            mPresenter.restartSleepTimer();
+        }
+    }
+
     private void togglePlayPause() {
         mTapPause.cancel();
         if (mExoPlayerController == null) {
             return;
         }
 
+        restartSleepTimer();
         if (mIsEnded) {
             // Replay from the start.
             mIsEnded = false;

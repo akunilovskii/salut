@@ -106,6 +106,8 @@ public class PinchZoomLayout extends FrameLayout {
     }
 
     @Nullable
+    private Runnable mOnPlayerTouch;
+    @Nullable
     private TapRouter mTapRouter;
     private boolean mRoutingTap;
 
@@ -119,6 +121,19 @@ public class PinchZoomLayout extends FrameLayout {
 
     public void setPinchEnabled(boolean enabled) {
         mPinchEnabled = enabled;
+    }
+
+    public void setOnPlayerTouch(@Nullable Runnable listener) {
+        mOnPlayerTouch = listener;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (mOnPlayerTouch != null && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP)) {
+            mOnPlayerTouch.run();
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     @Override
