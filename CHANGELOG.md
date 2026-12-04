@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Phone Browse:** The pull-to-refresh spinner follows the pull below the visible header, settles with a small gap while refreshing, and retreats when released early.
+
 - **Sleep timer:** Using video or podcast player controls restarts the selected interval, including when resuming from the screen or a headset after the timer pauses playback.
 
 - **Phone comments:** Edit your own comments and replies from their action menu. The editor opens with the original text and keeps your changes available to retry if saving fails. Links and timestamps stay tappable after saving.
