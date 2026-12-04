@@ -378,13 +378,6 @@ public class MobileBrowseActivity extends MobileActivity
     private void setupSwipeRefresh() {
         mContentSwipe.setColorSchemeColors(getColorInt(R.color.mobile_color_on_surface));
         mContentSwipe.setProgressBackgroundColorSchemeColor(com.newtube.mobile.ui.common.ThemeMode.color(this, R.attr.newtubeColorSurface));
-        mContentSwipe.setOnRefreshListener(() -> {
-            if (mPresenter != null) {
-                mPresenter.refresh(false);
-            } else {
-                mContentSwipe.setRefreshing(false);
-            }
-        });
     }
 
     private int getColorInt(int colorRes) {
@@ -1035,6 +1028,13 @@ public class MobileBrowseActivity extends MobileActivity
         View statusScrim = findViewById(R.id.mobile_status_scrim);
         mRefreshIndicator = new BrowseRefreshIndicator(mContentSwipe, mContentGrid,
                 barFrame, mTopBarContainer, statusScrim);
+        mRefreshIndicator.bindRefresh(onFinished -> {
+            if (mPresenter == null || mYouShowing) {
+                onFinished.run();
+            } else {
+                mPresenter.refresh(false, onFinished);
+            }
+        });
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             int statusHeight = insets.getInsets(WindowInsetsCompat.Type.statusBars()
                     | WindowInsetsCompat.Type.displayCutout()).top;
@@ -1327,7 +1327,7 @@ public class MobileBrowseActivity extends MobileActivity
         mSectionFromYou = false;
         rebuildYouRows();
         updateAccountRow();
-        mContentSwipe.setRefreshing(false);
+        mRefreshIndicator.clear();
         mYouPanel.setVisibility(View.VISIBLE);
         onYouPanelToggled();
     }
@@ -1628,6 +1628,9 @@ public class MobileBrowseActivity extends MobileActivity
      * already on its way; {@link #mAwaitingFreshContent} makes its result replace this.
      */
     private void paintCachedSnapshot(int sectionId, boolean switched) {
+        if (switched) {
+            mRefreshIndicator.clear();
+        }
         // The error overlay (e.g. the previous section's sign-in gate) belongs to the section
         // that showed it - a switch repaints, so drop it here. updateSection can't be relied on
         // for this: a fresh-within-TTL section skips the refetch and never emits a group.
@@ -1737,7 +1740,7 @@ public class MobileBrowseActivity extends MobileActivity
         // so the "doesn't contain needed data" toast case can't leave it spinning.
         if (!video.hasVideo()
                 && (video.hasChannel() || video.hasPlaylist() || video.hasNestedItems() || video.hasReloadPageKey())) {
-            mContentSwipe.setRefreshing(true);
+            mRefreshIndicator.showTapFeedback();
         }
 
         // Wave 2: real route. BrowsePresenter.onVideoItemClicked() -> VideoActionPresenter.apply()
@@ -2032,7 +2035,7 @@ public class MobileBrowseActivity extends MobileActivity
     /** The Downloads tab with nothing in it: say what the tab is for instead of a blank grid. */
     private void showEmptyAfterRemoval() {
         setSkeletonVisible(false);
-        mContentSwipe.setRefreshing(false);
+        mRefreshIndicator.clearTapFeedback();
         mContentGrid.setVisibility(View.GONE);
         mErrorContainer.setVisibility(View.VISIBLE);
         mErrorIcon.setVisibility(View.VISIBLE);
@@ -2044,7 +2047,7 @@ public class MobileBrowseActivity extends MobileActivity
 
     private void showDownloadsEmptyState() {
         setSkeletonVisible(false);
-        mContentSwipe.setRefreshing(false);
+        mRefreshIndicator.clearTapFeedback();
         mContentGrid.setVisibility(View.GONE);
         mErrorContainer.setVisibility(View.VISIBLE);
         mErrorIcon.setVisibility(View.VISIBLE);
@@ -2334,7 +2337,7 @@ public class MobileBrowseActivity extends MobileActivity
 
         // Tap-feedback spinner (see onVideoClicked): the destination screen is opening (or the
         // user left) - never keep it spinning under the returning grid.
-        mContentSwipe.setRefreshing(false);
+        mRefreshIndicator.clear();
     }
 
     @Override
@@ -2958,7 +2961,7 @@ public class MobileBrowseActivity extends MobileActivity
             return;
         }
         setSkeletonVisible(true);
-        mContentSwipe.setRefreshing(false);
+        mRefreshIndicator.clearTapFeedback();
         // The old cards leave with the item animator's fade, which showed through the skeleton's
         // gaps: they go under it - once it is on screen (hidden in the same frame, the grid left a
         // blank frame while the skeleton drew its first). The grid is back when the skeleton leaves.
@@ -3027,7 +3030,7 @@ public class MobileBrowseActivity extends MobileActivity
             }
 
             setSkeletonVisible(false);
-            mContentSwipe.setRefreshing(false);
+            mRefreshIndicator.clearTapFeedback();
 
             // A failed refresh over a FeedCache repaint: stale content beats a full-screen
             // error. Keep the grid; pull-to-refresh is the retry. Sign-in gating still takes
@@ -3124,10 +3127,10 @@ public class MobileBrowseActivity extends MobileActivity
                 });
             }
             if (show && mCurrentVideos.isEmpty()) {
-                mContentSwipe.setRefreshing(false); // the skeleton says it
+                mRefreshIndicator.clearTapFeedback();
             }
             if (!show) {
-                mContentSwipe.setRefreshing(false);
+                mRefreshIndicator.clearTapFeedback();
             }
         });
     }
@@ -3172,7 +3175,7 @@ public class MobileBrowseActivity extends MobileActivity
             }
             mLastSessionFallback = null;
             setSkeletonVisible(false);
-            mContentSwipe.setRefreshing(false);
+            mRefreshIndicator.clearTapFeedback();
         });
     }
 }

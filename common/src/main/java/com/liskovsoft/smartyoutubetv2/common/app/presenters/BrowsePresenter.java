@@ -59,6 +59,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.disposables.Disposable;
@@ -859,8 +860,13 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     public void refresh(boolean focusOnContent) {
+        refresh(focusOnContent, null);
+    }
+
+    /** Reports the first result, a synchronous/no-op outcome, or termination of this reload. */
+    public void refresh(boolean focusOnContent, @Nullable Runnable onFinished) {
         mForceSectionUpdate = true; // user-initiated (or staleness-driven): always refetch
-        updateCurrentSection();
+        updateCurrentSection(onFinished);
         if (focusOnContent && getView() != null) {
             getView().focusOnContent();
         }
@@ -916,17 +922,22 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private void updateCurrentSection() {
+        updateCurrentSection(null);
+    }
+
+    private void updateCurrentSection(@Nullable Runnable onFinished) {
         disposeActions();
 
         if (getView() == null || mCurrentSection == null) {
+            finishRefresh(onFinished);
             return;
         }
 
         Log.d(TAG, "Update section %s", mCurrentSection.getTitle());
-        updateSection(mCurrentSection);
+        updateSection(mCurrentSection, onFinished);
     }
 
-    private void updateSection(BrowseSection section) {
+    private void updateSection(BrowseSection section, @Nullable Runnable onFinished) {
         boolean force = mForceSectionUpdate;
         mForceSectionUpdate = false;
 
@@ -937,15 +948,18 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             Log.d(TAG, "Section %s is fresh — skipping refetch", section.getTitle());
             getView().showProgressBar(false);
             getView().onSectionContentCurrent(section.getId());
+            finishRefresh(onFinished);
             return;
         }
 
+        boolean remote = false;
         switch (section.getType()) {
             case BrowseSection.TYPE_GRID:
             case BrowseSection.TYPE_SHORTS_GRID:
                 if (mGridMapping.containsKey(section.getId())) {
                     Observable<MediaGroup> group = mGridMapping.get(section.getId());
-                    updateVideoGrid(section, group, section.isAuthOnly());
+                    remote = true;
+                    loadVideoGrid(section, group, -1, section.isAuthOnly(), onFinished);
                 } else if (mLocalGridMappings.containsKey(section.getId())) {
                     Callable<List<Video>> localVideos = mLocalGridMappings.get(section.getId());
                     updateLocalGrid(section, localVideos);
@@ -953,7 +967,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 break;
             case BrowseSection.TYPE_ROW:
                 Observable<List<MediaGroup>> groups = mRowMapping.get(section.getId());
-                updateVideoRows(section, groups, section.isAuthOnly());
+                remote = true;
+                authCheck(section.isAuthOnly(), () -> updateVideoRows(section, groups, onFinished), onFinished);
                 break;
             case BrowseSection.TYPE_SETTINGS_GRID:
                 Callable<List<SettingsItem>> items = mSettingsGridMapping.get(section.getId());
@@ -961,7 +976,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 break;
             case BrowseSection.TYPE_MULTI_GRID:
                 Observable<MediaGroup> group2 = mGridMapping.get(section.getId());
-                updateVideoGrid(section, group2, 0, section.isAuthOnly());
+                remote = true;
+                loadVideoGrid(section, group2, 0, section.isAuthOnly(), onFinished);
                 break;
             case BrowseSection.TYPE_ERROR:
                 getView().showProgressBar(false);
@@ -969,6 +985,30 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         }
 
         updateRefreshTime();
+        if (!remote) {
+            finishRefresh(onFinished);
+        }
+    }
+
+    private static void finishRefresh(@Nullable Runnable onFinished) {
+        if (onFinished != null) {
+            onFinished.run();
+        }
+    }
+
+    private static <T> Observable<T> trackRefresh(Observable<T> source, @Nullable Runnable onFinished) {
+        if (onFinished == null) {
+            return source;
+        }
+        AtomicBoolean finished = new AtomicBoolean();
+        Runnable finishOnce = () -> {
+            if (finished.compareAndSet(false, true)) {
+                onFinished.run();
+            }
+        };
+        // The first result can paint while Home waits for more paging demand. Disposal, errors,
+        // and empty completion also end the pull, even when no result was delivered.
+        return source.doAfterNext(result -> finishOnce.run()).doFinally(finishOnce::run);
     }
 
     private void updateSettingsGrid(BrowseSection section, Callable<List<SettingsItem>> items) {
@@ -985,23 +1025,19 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         getView().showProgressBar(false);
     }
 
-    private void updateVideoRows(BrowseSection section, Observable<List<MediaGroup>> groups, boolean authCheck) {
-        Log.d(TAG, "loadRowsHeader: Start loading section: " + section.getTitle());
-
-        authCheck(authCheck, () -> updateVideoRows(section, groups));
-    }
-
-    private void updateVideoGrid(BrowseSection section, Observable<MediaGroup> group, boolean authCheck) {
-        updateVideoGrid(section, group, -1, authCheck);
-    }
-
     private void updateVideoGrid(BrowseSection section, Observable<MediaGroup> group, int column, boolean authCheck) {
+        loadVideoGrid(section, group, column, authCheck, null);
+    }
+
+    private void loadVideoGrid(BrowseSection section, Observable<MediaGroup> group, int column,
+                               boolean authRequired, @Nullable Runnable onFinished) {
         Log.d(TAG, "loadMultiGridHeader: Start loading section: " + section.getTitle());
 
-        authCheck(authCheck, () -> updateVideoGrid(section, group, column));
+        authCheck(authRequired, () -> updateVideoGrid(section, group, column, onFinished), onFinished);
     }
 
-    private void updateVideoRows(BrowseSection section, Observable<List<MediaGroup>> groups) {
+    private void updateVideoRows(BrowseSection section, Observable<List<MediaGroup>> groups,
+                                 @Nullable Runnable onFinished) {
         Log.d(TAG, "updateRowsHeader: Start loading section: " + section.getTitle());
 
         disposeActions();
@@ -1009,9 +1045,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         if (getView() == null) {
             Log.e(TAG, "Browse view has been unloaded from the memory. Low RAM?");
             getViewManager().startView(BrowseView.class);
+            finishRefresh(onFinished);
             return;
         }
-        
+
         getView().showProgressBar(true);
 
         VideoGroup firstGroup = VideoGroup.from(section);
@@ -1021,6 +1058,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         if (groups == null) {
             // No group. Maybe just clear.
             getView().showProgressBar(false);
+            finishRefresh(onFinished);
             return;
         }
 
@@ -1035,7 +1073,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             mShelfTails.put(section.getId(), shelfTail);
         }
 
-        walkRows(section, groups, shelfTail, false);
+        walkRows(section, trackRefresh(groups, onFinished), shelfTail, false);
     }
 
     /**
@@ -1346,12 +1384,14 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mActions.add(action);
     }
 
-    private void updateVideoGrid(BrowseSection section, Observable<MediaGroup> group, int column) {
+    private void updateVideoGrid(BrowseSection section, Observable<MediaGroup> group, int column,
+                                 @Nullable Runnable onFinished) {
         disposeActions();
 
         if (getView() == null) {
             Log.e(TAG, "Browse view has been unloaded from the memory. Low RAM?");
             getViewManager().startView(BrowseView.class);
+            finishRefresh(onFinished);
             return;
         }
 
@@ -1367,6 +1407,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         if (group == null) {
             // No group. Maybe just clear.
             getView().showProgressBar(false);
+            finishRefresh(onFinished);
             return;
         }
 
@@ -1382,7 +1423,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             mTailDemanded = false;
         }
 
-        Disposable updateAction = group
+        Disposable updateAction = trackRefresh(group, onFinished)
                 .subscribe(
                         mediaGroup -> {
                             getView().showProgressBar(false);
@@ -1495,7 +1536,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mActions.add(continueAction);
     }
 
-    private void authCheck(boolean check, Runnable callback) {
+    private void authCheck(boolean check, Runnable callback, @Nullable Runnable onFinished) {
         if (!check) {
             callback.run();
             return;
@@ -1505,7 +1546,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         if (getSignInService().isSigned()) {
             callback.run();
-        } else if (getView() != null) {
+            return;
+        }
+
+        if (getView() != null) {
             if (isHistorySection() && !VideoStateService.instance(getContext()).isEmpty()) {
                 getView().showProgressBar(false);
                 VideoGroup videoGroup = VideoGroup.from(getCurrentSection());
@@ -1516,6 +1560,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 getView().showError(new SignInError(getContext()));
             }
         }
+        finishRefresh(onFinished);
     }
 
     /**

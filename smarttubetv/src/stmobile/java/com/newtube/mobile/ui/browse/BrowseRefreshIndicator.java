@@ -4,13 +4,17 @@ import android.view.View;
 
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
-/** Positions the native Browse spinner in the part of the feed below the visible header. */
+import java.util.function.Consumer;
+
+/** Anchors the native Browse spinner and associates each pull with its reload. */
 final class BrowseRefreshIndicator {
     private final SwipeRefreshLayout mSwipe;
     private final View mSpinner;
     private final View mToolbarFrame;
     private final View mToolbar;
     private final View mStatusScrim;
+    private Runnable mPullCompletion;
+    private boolean mTapFeedback;
 
     BrowseRefreshIndicator(SwipeRefreshLayout swipe, View content, View toolbarFrame,
             View toolbar, View statusScrim) {
@@ -33,6 +37,44 @@ final class BrowseRefreshIndicator {
         toolbar.addOnLayoutChangeListener(update);
         statusScrim.addOnLayoutChangeListener(update);
         updateAnchor();
+    }
+
+    void bindRefresh(Consumer<Runnable> reload) {
+        mSwipe.setOnRefreshListener(() -> {
+            Runnable completion = new Runnable() {
+                @Override
+                public void run() {
+                    // Native refresh starts in the settle animation's end callback. Let that
+                    // animation finish dispatching before starting a synchronous result's retreat.
+                    mSwipe.post(() -> {
+                        if (mPullCompletion == this) {
+                            clear();
+                        }
+                    });
+                }
+            };
+            mPullCompletion = completion;
+            reload.accept(completion);
+        });
+    }
+
+    void showTapFeedback() {
+        if (!mSwipe.isRefreshing()) {
+            mTapFeedback = true;
+            mSwipe.setRefreshing(true);
+        }
+    }
+
+    void clearTapFeedback() {
+        if (mTapFeedback) {
+            clear();
+        }
+    }
+
+    void clear() {
+        mPullCompletion = null;
+        mTapFeedback = false;
+        mSwipe.setRefreshing(false);
     }
 
     void updateAnchor() {
