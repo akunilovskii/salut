@@ -6,10 +6,12 @@ import com.liskovsoft.youtubeapi.common.models.gen.TextItem
 import com.liskovsoft.youtubeapi.common.models.gen.getText
 
 internal fun TextItem.toMediaDescription(): MediaDescription? {
-    val text = getText()?.takeUnless { it.isBlank() } ?: return null
+    val attributed = content?.takeUnless { it.isBlank() }
+    val text = attributed ?: getText()?.takeUnless { it.isBlank() } ?: return null
     val spans = mutableListOf<MediaDescription.Run>()
     var offset = 0
-    runs?.forEach { run ->
+    val inlineRuns = if (attributed == null) runs else null
+    inlineRuns?.forEach { run ->
         val end = offset + (run?.text ?: run?.emoji?.getText()).orEmpty().length
         if (end > offset && run != null) {
             val style = flags(run.bold == true, run.italics == true, run.strikethrough == true, false)

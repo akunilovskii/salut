@@ -8263,15 +8263,19 @@ public class MobilePlaybackActivity extends MobileActivity
             Video channel = new Video();
             channel.channelId = channelId;
             MiniPlayerBridge.prepareNavigation(MobilePlaybackActivity.this);
-            MediaServiceManager.chooseChannelPresenter(MobilePlaybackActivity.this, channel);
+            ChannelPresenter.instance(MobilePlaybackActivity.this).openChannel(channel);
         }
 
         @Override public void openUrl(android.net.Uri url) {
             Intent intent = new Intent(Intent.ACTION_VIEW, url);
             if (WatchDescriptionText.hostMatches(url.getHost(), "youtube.com")
                     || WatchDescriptionText.hostMatches(url.getHost(), "youtu.be")) {
-                if (TextUtils.equals(mWatchVideoId,
-                        IntentExtractor.extractVideoId(intent))) {
+                String channelId = IntentExtractor.extractChannelId(intent);
+                if (channelId != null) {
+                    openChannel(channelId);
+                    return;
+                }
+                if (mWatchVideoId != null && TextUtils.equals(mWatchVideoId, IntentExtractor.extractVideoId(intent))) {
                     long start = IntentExtractor.extractVideoTimeMs(intent);
                     if (start >= 0) {
                         seek(start);
