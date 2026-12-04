@@ -116,6 +116,7 @@ internal fun VideoItem.getViewCount() = shortViewCountText?.getText() ?: viewCou
 internal fun VideoItem.getUpcomingEventText() = upcomingEventData?.upcomingEventText?.getText()
     ?.replace("DATE_PLACEHOLDER", DateHelper.toShortDate(upcomingEventData.getStartTimeMs(), true, true, true))
 internal fun VideoItem.getChannelId() =
+    ownerText?.runs?.firstNotNullOfOrNull { it?.navigationEndpoint?.getBrowseId() } ?:
     shortBylineText?.runs?.firstNotNullOfOrNull { it?.navigationEndpoint?.getBrowseId() } ?:
     longBylineText?.runs?.firstNotNullOfOrNull { it?.navigationEndpoint?.getBrowseId() } ?:
     menu?.getBrowseId()

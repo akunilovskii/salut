@@ -422,20 +422,31 @@ internal open class BrowseService2 {
         return getChannelSearchWeb(channelId, query)
     }
 
-    fun getChannelVideoSearch(channelId: String?, query: String): MediaGroup? {
-        if (channelId?.startsWith("UC") != true) return null
-        return getChannelSearchWeb(channelId, query, channelSearchId = channelId)
+    fun getChannelVideoSearch(channelId: String, query: String, signedIn: Boolean): MediaGroup? {
+        val request = BrowseApiHelper.getChannelSearchQuery(AppClient.WEB, channelId, query)
+        val options = MediaGroupOptions.create(MediaGroup.TYPE_CHANNEL_UPLOADS, channelSearchId = channelId)
+
+        fun search(auth: Boolean): ChannelSearchMediaGroup? =
+            RetrofitHelper.get(mBrowseApi.getBrowseResult(request), auth)?.getChannelSearchTab(channelId)?.let {
+                it.getChannelSearchItems()?.let { items ->
+                    ChannelSearchMediaGroup(items, it.getChannelSearchToken(), options, auth)
+                }
+            }
+
+        // WEB may reject the app's TV OAuth identity or return the default tab for it.
+        // Page tokens stay with the authorization mode that produced them.
+        return (if (signedIn) search(true) else null) ?: search(false)
     }
 
-    private fun getChannelSearchWeb(channelId: String?, query: String?, channelSearchId: String? = null): MediaGroup? {
+    private fun getChannelSearchWeb(channelId: String?, query: String?): MediaGroup? {
         if (channelId == null || query == null) {
             return null
         }
 
-        val options = MediaGroupOptions.create(MediaGroup.TYPE_CHANNEL_UPLOADS, channelSearchId = channelSearchId)
+        val options = MediaGroupOptions.create(MediaGroup.TYPE_CHANNEL_UPLOADS)
         val search = mBrowseApi.getBrowseResult(BrowseApiHelper.getChannelSearchQuery(AppClient.WEB, channelId, query))
 
-        return RetrofitHelper.get(search, channelSearchId != null)?.let { BrowseMediaGroup(it, options) }
+        return RetrofitHelper.get(search, false)?.let { BrowseMediaGroup(it, options) }
     }
 
     /**
@@ -534,6 +545,7 @@ internal open class BrowseService2 {
 
     fun continueGroup(group: MediaGroup?): MediaGroup? {
         return when (group) {
+            is ChannelSearchMediaGroup -> continueChannelVideoSearch(group)
             is ShortsMediaGroup -> continueShortsWeb(group.nextPageKey)
             is ShelfSectionMediaGroup -> continueGroupTV(group)
             is BrowseMediaGroupTV, is MergedMediaGroup -> continueGroupTV(group)
@@ -592,18 +604,26 @@ internal open class BrowseService2 {
             return null
         }
 
-        val channelSearchId = (group as? BaseMediaGroup)?.groupOptions?.channelSearchId
-        val options = MediaGroupOptions.create(group.type, channelSearchId = channelSearchId)
+        val options = MediaGroupOptions.create(group.type)
         val continuationResult =
             mBrowseApi.getContinuationResult(BrowseApiHelper.getContinuationQuery(AppClient.WEB, group.nextPageKey))
 
-        return RetrofitHelper.get(continuationResult, channelSearchId != null)?.let {
+        return RetrofitHelper.get(continuationResult, false)?.let {
             val result = mutableListOf<MediaGroup?>()
 
             result.add(ContinuationMediaGroup(it, options).apply { title = group.title })
             it.getSections()?.forEach { if (it != null) result.add(RichSectionMediaGroup(it, options)) }
 
             result
+        }
+    }
+
+    private fun continueChannelVideoSearch(group: ChannelSearchMediaGroup): MediaGroup? {
+        val token = group.nextPageKey ?: return null
+        val query = BrowseApiHelper.getContinuationQuery(AppClient.WEB, token)
+        return RetrofitHelper.get(mBrowseApi.getContinuationResult(query), group.auth)?.let {
+            val items = it.getChannelSearchItems() ?: return null
+            ChannelSearchMediaGroup(items, it.getChannelSearchToken(), group.groupOptions, group.auth)
         }
     }
 

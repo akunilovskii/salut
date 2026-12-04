@@ -10,7 +10,6 @@ import com.liskovsoft.youtubeapi.common.models.impl.mediaitem.WrapperMediaItem
 internal abstract class BaseMediaGroup(internal val groupOptions: MediaGroupOptions): MediaGroup {
     private val options = groupOptions
 
-    fun isChannelVideoSearch() = options.channelSearchId != null
     private val filter: ((ItemWrapper) -> Boolean) = {
         it.isEmpty() ||
         (options.removeShorts && it.isShorts()) ||
