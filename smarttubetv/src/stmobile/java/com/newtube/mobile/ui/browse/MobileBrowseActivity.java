@@ -1964,7 +1964,7 @@ public class MobileBrowseActivity extends MobileActivity
         // for an empty grid): a lower bound of what will be visible, which is what the check needs.
         int lastVisible = mLayoutManager.findLastVisibleItemPosition() - playlistHeaderCount();
         // A filtered page adds no runway to the replacement, even if the retained feed is long.
-        if ((mFeedPull != null && !mFeedPull.hasReplacement())
+        if ((isAwaitingRefreshReplacement() && mCurrentSectionId == MediaGroup.TYPE_HOME)
                 || com.newtube.mobile.ui.common.FeedRunway.isShort(
                         lastVisible, mCurrentVideos.size(), NEAR_END_LOOKAHEAD_ITEMS)) {
             mPresenter.onScrollNearEnd(mCurrentVideos.size());
@@ -2642,7 +2642,8 @@ public class MobileBrowseActivity extends MobileActivity
                     && (group.getAction() == VideoGroup.ACTION_REPLACE
                             || group.getAction() == VideoGroup.ACTION_APPEND)) {
                 if (!pull.acceptReplacement(visibleFeedItems(group.getVideos()))) {
-                    if (group.getVideos() != null && !group.getVideos().isEmpty()) {
+                    if (mCurrentSectionId == MediaGroup.TYPE_HOME
+                            && group.getVideos() != null && !group.getVideos().isEmpty()) {
                         checkFeedRunway();
                     }
                     return;
@@ -3234,6 +3235,11 @@ public class MobileBrowseActivity extends MobileActivity
     @Override
     public void focusOnContent() {
         runOnUiThread(() -> mContentGrid.requestFocus());
+    }
+
+    @Override
+    public boolean isAwaitingRefreshReplacement() {
+        return mFeedPull != null && !mFeedPull.hasReplacement();
     }
 
     @Override
