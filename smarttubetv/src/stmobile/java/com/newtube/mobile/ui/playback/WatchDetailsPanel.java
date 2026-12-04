@@ -38,7 +38,7 @@ final class WatchDetailsPanel {
     private final TextView mLikes;
     private final TextView mViews;
     private final TextView mDate;
-    private final View mCard;
+    private final WatchDescriptionCard mCard;
     private final TextView mBody;
     private final TextView mToggle;
     private final WatchDescriptionText.Actions mActions;
@@ -84,10 +84,10 @@ final class WatchDetailsPanel {
         mBody.setMovementMethod(LinkMovementMethod.getInstance());
         mToggle.setOnClickListener(view -> {
             mExpanded = !mExpanded;
-            renderBody();
+            renderBody(mPreviewWidth);
         });
-        mBody.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (right - left != mPreviewWidth) renderBody();
+        mCard.setOnMeasureContentWidth(width -> {
+            if (width != mPreviewWidth) renderBody(width);
         });
         ViewCompat.setAccessibilityPaneTitle(root, root.getResources().getString(R.string.mobile_watch_description));
     }
@@ -122,7 +122,7 @@ final class WatchDetailsPanel {
         if (mOpen) return;
         mExpanded = false;
         mOpen = true;
-        renderBody();
+        renderBody(mPreviewWidth);
         updateVisibility();
         mScroll.scrollTo(0, 0);
     }
@@ -164,17 +164,17 @@ final class WatchDetailsPanel {
     void refreshText() {
         mBodyText = mDescription == null ? null :
                 WatchDescriptionText.render(mBody.getContext(), mDescription, mVideoId, mActions);
+        int width = mPreviewWidth;
         mPreviewWidth = -1;
-        renderBody();
+        renderBody(width);
     }
 
-    private void renderBody() {
+    private void renderBody(int width) {
         boolean hasText = !TextUtils.isEmpty(mBodyText);
         mCard.setVisibility(hasText ? View.VISIBLE : View.GONE);
-        int width = mBody.getWidth();
-        if (hasText && width != mPreviewWidth) {
+        if (width != mPreviewWidth) {
             mPreviewWidth = width;
-            mPreview = width > 0 ? preview(mBodyText, mBody, width) : mBodyText;
+            mPreview = hasText && width > 0 ? preview(mBodyText, mBody, width) : mBodyText;
         }
         boolean longText = hasText && mPreview != mBodyText;
         mBody.setMaxLines(mExpanded ? Integer.MAX_VALUE : PREVIEW_LINES);
@@ -186,21 +186,33 @@ final class WatchDetailsPanel {
     }
 
     private static CharSequence preview(Spanned text, TextView view, int width) {
-        Layout layout = StaticLayout.Builder.obtain(text, 0, text.length(), view.getPaint(), width)
-                .setIncludePad(view.getIncludeFontPadding())
-                .setTextDirection(view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
-                        ? TextDirectionHeuristics.FIRSTSTRONG_RTL : TextDirectionHeuristics.FIRSTSTRONG_LTR)
+        Layout full = descriptionLayout(text, view, width).build();
+        if (full.getLineCount() <= PREVIEW_LINES) return text;
+
+        Layout clipped = descriptionLayout(text, view, width)
                 .setMaxLines(PREVIEW_LINES)
                 .setEllipsize(TextUtils.TruncateAt.END)
                 .build();
-        int last = layout.getLineCount() - 1;
-        if (last < 0 || layout.getEllipsisCount(last) == 0) return text;
-        int offset = layout.getLineStart(last) + layout.getEllipsisStart(last);
+        int last = clipped.getLineCount() - 1;
+        int offset = clipped.getEllipsisCount(last) > 0
+                ? clipped.getLineStart(last) + clipped.getEllipsisStart(last)
+                : full.getLineStart(PREVIEW_LINES);
         BreakIterator characters = BreakIterator.getCharacterInstance();
         characters.setText(text.toString());
         if (!characters.isBoundary(offset)) offset = characters.preceding(offset);
-        while (offset > 0 && Character.isWhitespace(text.charAt(offset - 1))) offset--;
+        while (offset > 0 && (Character.isWhitespace(text.charAt(offset - 1))
+                || Character.isSpaceChar(text.charAt(offset - 1)))) offset--;
         if (offset > 0 && text.charAt(offset - 1) == '\uFFFC') offset--;
         return new SpannableStringBuilder(text, 0, offset).append('\u2026');
+    }
+
+    private static StaticLayout.Builder descriptionLayout(Spanned text, TextView view, int width) {
+        return StaticLayout.Builder.obtain(text, 0, text.length(), view.getPaint(), width)
+                .setIncludePad(view.getIncludeFontPadding())
+                .setLineSpacing(view.getLineSpacingExtra(), view.getLineSpacingMultiplier())
+                .setBreakStrategy(view.getBreakStrategy())
+                .setHyphenationFrequency(view.getHyphenationFrequency())
+                .setTextDirection(view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                        ? TextDirectionHeuristics.FIRSTSTRONG_RTL : TextDirectionHeuristics.FIRSTSTRONG_LTR);
     }
 }

@@ -288,6 +288,13 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
         return paramsItem
     }
 
+    override fun isLiveArchive(): Boolean {
+        if (isUpcomingItem || videoMetadata?.isLive() == true) return false
+        return super.isLiveArchive() ||
+            MediaItemMetadata.hasArchiveLabel(videoMetadata?.dateText?.getText()) ||
+            MediaItemMetadata.hasArchiveLabel(descriptionPanel?.getPublishDate())
+    }
+
     override fun isLive(): Boolean {
         return isLiveStream
     }

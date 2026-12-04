@@ -76,7 +76,7 @@
                     style="@style/NewTubeWatchDetailsStat" />
             </LinearLayout>
 
-            <LinearLayout
+            <com.newtube.mobile.ui.playback.WatchDescriptionCard
                 android:id="@+id/mobile_watch_details_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -108,7 +108,7 @@
                     android:textColor="@color/mobile_color_on_surface"
                     android:textSize="14sp"
                     android:visibility="gone" />
-            </LinearLayout>
+            </com.newtube.mobile.ui.playback.WatchDescriptionCard>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

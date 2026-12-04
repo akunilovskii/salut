@@ -8173,7 +8173,11 @@ public class MobilePlaybackActivity extends MobileActivity
                 mWatchMetaDetails = meta;
             }
 
-            boolean liveViews = metadata.isLive() && !metadata.isUpcoming()
+            boolean archive = metadata.isLiveArchive();
+            if (archive) {
+                bindWatchBroadcast(new LiveBroadcast(LiveBroadcast.State.ENDED, 0, 0));
+            }
+            boolean liveViews = !archive && metadata.isLive() && !metadata.isUpcoming()
                     && (mWatchVideo == null || !mWatchVideo.isUpcoming);
             if (mWatchLiveHint && !liveViews && mWatchBroadcast.state() == LiveBroadcast.State.LIVE) {
                 refreshWatchBroadcast();
