@@ -497,7 +497,7 @@ public class VideoLoaderController extends BasePlayerController {
         MediaServiceManager.noteChannel(video);
         MediaItemService mediaItemManager = getMediaItemService();
         mFormatInfoAction = mediaItemManager.getFormatInfoObserve(video.videoId)
-                .subscribe(this::processFormatInfo,
+                .subscribe(formatInfo -> processFormatInfo(formatInfo, video.videoId),
                            error -> {
                                mPreMediaRetry.clear(); // ordinary transport-error recovery owns this failure
                                getPlayer().showProgressBar(false);
@@ -514,7 +514,7 @@ public class VideoLoaderController extends BasePlayerController {
                            });
     }
 
-    private void processFormatInfo(MediaItemFormatInfo formatInfo) {
+    private void processFormatInfo(MediaItemFormatInfo formatInfo, String requestedId) {
         PlaybackView player = getPlayer();
 
         if (player == null || getVideo() == null) {
@@ -535,6 +535,9 @@ public class VideoLoaderController extends BasePlayerController {
         boolean hadTitle = !TextUtils.isEmpty(getVideo().getTitleFull());
 
         getVideo().sync(formatInfo);
+        if (requestedId != null && requestedId.equals(getVideo().videoId)) {
+            player.onWatchBroadcast(requestedId, formatInfo.getLiveBroadcast());
+        }
 
         // A deep-link open starts with an id-only Video, so nothing has painted a title yet. If the
         // sync above took one from /player's videoDetails, push it now instead of waiting for /next.

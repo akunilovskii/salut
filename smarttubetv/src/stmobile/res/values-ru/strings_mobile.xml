@@ -412,4 +412,33 @@
     <string name="mobile_watch_collapse_description">Свернуть описание</string>
     <string name="mobile_watch_description_more">Показать ещё</string>
     <string name="mobile_watch_description_collapse_text">Свернуть текст</string>
+    <string name="mobile_watch_stream_live">Прямой эфир</string>
+    <string name="mobile_watch_stream_for">Эфир идёт %1$s</string>
+    <string name="mobile_watch_stream_just_ended">Эфир только что завершился</string>
+    <string name="mobile_watch_stream_ended">Эфир завершился</string>
+    <string name="mobile_watch_stream_ended_ago">Эфир завершился %1$s назад</string>
+    <plurals name="mobile_watch_stream_hours_short">
+        <item quantity="one">%d ч</item>
+        <item quantity="few">%d ч</item>
+        <item quantity="many">%d ч</item>
+        <item quantity="other">%d ч</item>
+    </plurals>
+    <plurals name="mobile_watch_stream_minutes_short">
+        <item quantity="one">%d мин</item>
+        <item quantity="few">%d мин</item>
+        <item quantity="many">%d мин</item>
+        <item quantity="other">%d мин</item>
+    </plurals>
+    <plurals name="mobile_watch_stream_hours">
+        <item quantity="one">%d час</item>
+        <item quantity="few">%d часа</item>
+        <item quantity="many">%d часов</item>
+        <item quantity="other">%d часа</item>
+    </plurals>
+    <plurals name="mobile_watch_stream_minutes">
+        <item quantity="one">%d минуту</item>
+        <item quantity="few">%d минуты</item>
+        <item quantity="many">%d минут</item>
+        <item quantity="other">%d минуты</item>
+    </plurals>
 </resources>

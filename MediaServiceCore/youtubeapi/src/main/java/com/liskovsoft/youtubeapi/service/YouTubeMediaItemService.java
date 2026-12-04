@@ -11,6 +11,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.FeedbackReasons;
 import com.liskovsoft.mediaserviceinterfaces.data.FeedbackResult;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemStoryboard;
 import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
@@ -488,6 +489,16 @@ public class YouTubeMediaItemService implements MediaItemService {
     public MediaItemStoryboard getStoryboard(String videoId) {
         MediaItemFormatInfo format = getFormatInfo(videoId);
         return format != null ? format.createStoryboard() : null;
+    }
+
+    @Override
+    public Observable<LiveBroadcast> getLiveBroadcastObserve(String videoId) {
+        return RxHelper.fromCallable(() -> {
+            checkSigned();
+            VideoInfo info = getVideoInfoService().getVideoInfo(videoId, null, null,
+                    VideoInfoService.WalkRole.SPECULATIVE);
+            return info != null ? info.getLiveBroadcast() : LiveBroadcast.UNKNOWN;
+        });
     }
 
     @Override
