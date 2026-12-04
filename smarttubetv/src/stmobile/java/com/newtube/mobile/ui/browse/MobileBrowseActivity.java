@@ -146,6 +146,7 @@ public class MobileBrowseActivity extends MobileActivity
 
     private RecyclerView mContentGrid;
     private SwipeRefreshLayout mContentSwipe;
+    private BrowseRefreshIndicator mRefreshIndicator;
     private View mFeedSkeleton;
     /** NEWTUBE(motion): last session's cards for the current section, shown only if its load fails. */
     @androidx.annotation.Nullable
@@ -1018,6 +1019,7 @@ public class MobileBrowseActivity extends MobileActivity
         mTopBarOffsetPx = offsetPx;
         mTopBarContainer.setTranslationY(-offsetPx);
         mStatusBackground.setTranslationY(-offsetPx);
+        mRefreshIndicator.updateAnchor();
         mTopBarContainer.setImportantForAccessibility(offsetPx >= mTopBarHeightPx
                 ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
@@ -1031,6 +1033,8 @@ public class MobileBrowseActivity extends MobileActivity
         View root = findViewById(R.id.mobile_browse_root);
         View barFrame = findViewById(R.id.mobile_top_bar_frame);
         View statusScrim = findViewById(R.id.mobile_status_scrim);
+        mRefreshIndicator = new BrowseRefreshIndicator(mContentSwipe, mContentGrid,
+                barFrame, mTopBarContainer, statusScrim);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             int statusHeight = insets.getInsets(WindowInsetsCompat.Type.statusBars()
                     | WindowInsetsCompat.Type.displayCutout()).top;

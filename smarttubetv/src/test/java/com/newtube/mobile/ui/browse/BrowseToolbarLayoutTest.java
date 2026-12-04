@@ -8,10 +8,15 @@ import static org.junit.Assert.assertNull;
 import android.app.Activity;
 import android.app.Application;
 import android.os.Looper;
+import android.view.View;
+import android.view.animation.Transformation;
 import android.widget.TextView;
+
+import androidx.core.view.ViewCompat;
 
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.player.PodcastMode;
+import com.newtube.mobile.ui.common.HapticSwipeRefreshLayout;
 import com.newtube.mobile.ui.common.PodcastToggle;
 
 import org.junit.Test;
@@ -29,6 +34,64 @@ public class BrowseToolbarLayoutTest {
     @Config(qualifiers = "en-rUS-w411dp-h900dp-notnight-mdpi")
     public void lightPodcastToggleShowsEnglishHintOnlyWhenActivated() {
         assertPodcastHint("Podcast mode. Videos play as audio only", R.drawable.ic_mobile_podcast_outlined);
+    }
+
+    @Test
+    public void refreshIndicatorFollowsPullAndSettlesBelowVisibleHeader() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = controller.get();
+            activity.setTheme(R.style.Theme_NewTube);
+            activity.setContentView(R.layout.activity_mobile_browse);
+            HapticSwipeRefreshLayout swipe = activity.findViewById(R.id.mobile_content_swipe);
+            View grid = activity.findViewById(R.id.mobile_content_grid);
+            View frame = activity.findViewById(R.id.mobile_top_bar_frame);
+            View bar = activity.findViewById(R.id.mobile_top_bar);
+            View scrim = activity.findViewById(R.id.mobile_status_scrim);
+            View spinner = swipe.getChildAt(swipe.getChildAt(0) == grid ? 1 : 0);
+            ((android.view.ViewGroup.MarginLayoutParams) frame.getLayoutParams()).topMargin = 24;
+            scrim.getLayoutParams().height = 24;
+            BrowseRefreshIndicator indicator = new BrowseRefreshIndicator(swipe, grid, frame, bar, scrim);
+
+            View root = activity.findViewById(R.id.mobile_browse_root);
+            root.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, 411, 900);
+            int expanded = frame.getBottom();
+            assertTrue(expanded > scrim.getBottom());
+
+            swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
+            swipe.onNestedScroll(grid, 0, 0, 0, -16);
+            float firstTop = spinner.getY();
+            swipe.onNestedScroll(grid, 0, 0, 0, -16);
+            assertTrue(spinner.getY() > firstTop);
+            assertTrue(spinner.getY() + spinner.getHeight() * (1 - spinner.getScaleY()) / 2 >= expanded);
+            swipe.onStopNestedScroll(grid);
+            assertFalse(swipe.isRefreshing());
+            finishSpinnerAnimation(spinner);
+            assertEquals(0f, spinner.getScaleY(), 0f);
+
+            bar.setTranslationY(-expanded);
+            indicator.updateAnchor();
+            swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
+            swipe.onNestedScroll(grid, 0, 0, 0, -90);
+            float pulledTop = spinner.getY();
+            swipe.onStopNestedScroll(grid);
+            assertTrue(swipe.isRefreshing());
+            finishSpinnerAnimation(spinner);
+            assertTrue(spinner.getY() < pulledTop);
+            assertEquals(scrim.getBottom() + 12f, spinner.getY(), 0f);
+
+            bar.setTranslationY(0);
+            indicator.updateAnchor();
+            assertTrue(swipe.isRefreshing());
+            assertEquals(expanded + 12f, spinner.getY(), 0f);
+        }
+    }
+
+    private static void finishSpinnerAnimation(View spinner) {
+        var animation = spinner.getAnimation();
+        animation.setStartTime(0);
+        animation.getTransformation(animation.getDuration(), new Transformation());
     }
 
     private void assertPodcastHint(String message, int inactiveIcon) {
