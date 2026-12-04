@@ -49,6 +49,7 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.util.ReflectionHelpers;
+import org.robolectric.shadows.ShadowChoreographer;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28, manifest = Config.NONE, application = Application.class, qualifiers = "mdpi")
@@ -181,6 +182,8 @@ public class WatchHeaderTest {
         activity.setTheme(R.style.Theme_NewTube_Player);
         // Exercise the watch activity without attaching its background media service in Robolectric.
         shadowOf(activity.getApplication()).declareComponentUnbindable(new ComponentName(activity, MobilePlaybackService.class));
+        // Let .visible() drain queued work without chasing the player's continuous vsync loop.
+        ShadowChoreographer.setPaused(true);
         controller.create(new Bundle()).start().resume().visible();
         try {
             String videoId = "zj4rg9i_ZVo";
@@ -225,6 +228,7 @@ public class WatchHeaderTest {
             assertTrue(subtitle.getText().toString().contains("Stream ended 45 minutes ago"));
         } finally {
             controller.pause().stop().destroy();
+            ShadowChoreographer.setPaused(false);
         }
     }
 
