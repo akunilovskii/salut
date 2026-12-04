@@ -9,10 +9,16 @@ import android.app.Activity;
 import android.app.Application;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.Transformation;
 import android.widget.TextView;
 
 import androidx.core.view.ViewCompat;
+import androidx.recyclerview.widget.AsyncDifferConfig;
+import androidx.recyclerview.widget.DiffUtil;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.ListAdapter;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
@@ -38,6 +44,7 @@ import org.robolectric.util.ReflectionHelpers;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Proxy;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +69,8 @@ public class BrowseToolbarLayoutTest {
             activity.setTheme(R.style.Theme_NewTube);
             activity.setContentView(R.layout.activity_mobile_browse);
             HapticSwipeRefreshLayout swipe = activity.findViewById(R.id.mobile_content_swipe);
-            View grid = activity.findViewById(R.id.mobile_content_grid);
+            RecyclerView grid = activity.findViewById(R.id.mobile_content_grid);
+            activity.attachFeed(grid);
             View frame = activity.findViewById(R.id.mobile_top_bar_frame);
             View bar = activity.findViewById(R.id.mobile_top_bar);
             View scrim = activity.findViewById(R.id.mobile_status_scrim);
@@ -72,9 +80,7 @@ public class BrowseToolbarLayoutTest {
             BrowseRefreshIndicator indicator = new BrowseRefreshIndicator(swipe, grid, frame, bar, scrim);
 
             View root = activity.findViewById(R.id.mobile_browse_root);
-            root.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY));
-            root.layout(0, 0, 411, 900);
+            layoutFeed(root);
             int expanded = frame.getBottom();
             assertTrue(expanded > scrim.getBottom());
             assertFalse(swipe.isRefreshing());
@@ -83,14 +89,22 @@ public class BrowseToolbarLayoutTest {
             BrowsePresenter presenter = ReflectionHelpers.callConstructor(BrowsePresenter.class,
                     ReflectionHelpers.ClassParameter.from(android.content.Context.class, activity));
             presenter.setView(activity);
-            indicator.bindRefresh(done -> presenter.refresh(false, done));
+            indicator.bindRefresh(done -> {
+                activity.mPull = new MobileBrowseActivity.FeedPull(done);
+                MobileBrowseActivity.FeedPull pull = activity.mPull;
+                presenter.refresh(false, () -> pull.onLoadFinished(pull::finish));
+            });
 
             swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
             swipe.onNestedScroll(grid, 0, 0, 0, -16);
-            float firstTop = spinner.getY();
+            float firstTop = visibleSpinnerTop(spinner);
             swipe.onNestedScroll(grid, 0, 0, 0, -16);
-            assertTrue(spinner.getY() > firstTop);
-            assertTrue(spinner.getY() + spinner.getHeight() * (1 - spinner.getScaleY()) / 2 >= expanded);
+            float secondTop = visibleSpinnerTop(spinner);
+            assertTrue(secondTop > firstTop + 4);
+            assertTrue(firstTop >= expanded);
+            swipe.onNestedPreScroll(grid, 0, 12, new int[2]);
+            assertTrue(visibleSpinnerTop(spinner) < secondTop);
+            assertTrue(visibleSpinnerTop(spinner) >= expanded);
             swipe.onStopNestedScroll(grid);
             assertFalse(swipe.isRefreshing());
             finishSpinnerAnimation(spinner);
@@ -133,7 +147,11 @@ public class BrowseToolbarLayoutTest {
             ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
             assertTrue(request.hasObservers());
             indicator.clearTapFeedback(); // an unrelated progress callback while the feed is loading
+            idle(250);
             assertTrue(swipe.isRefreshing());
+            assertEquals(View.VISIBLE, spinner.getVisibility());
+            assertFalse(activity.mPull.hasReplacement()); // the clear-before-load is not a result
+            assertEquals("old-card", activity.mAdapter.getCurrentList().get(0).videoId);
 
             MediaItem card = (MediaItem) Proxy.newProxyInstance(MediaItem.class.getClassLoader(),
                     new Class<?>[] {MediaItem.class}, (proxy, method, args) -> switch (method.getName()) {
@@ -154,6 +172,14 @@ public class BrowseToolbarLayoutTest {
             assertEquals(1, activity.mLoadedCards);
             assertTrue(request.hasObservers()); // Home can stay subscribed after its first page.
             idle(1);
+            assertTrue(swipe.isRefreshing()); // the network delivered, but the list has not drawn
+            assertEquals("old-card", activity.mAdapter.getCurrentList().get(0).videoId);
+            activity.mDiffWork.removeFirst().run(); // commit the replacement
+            assertEquals("home-card", activity.mAdapter.getCurrentList().get(0).videoId);
+            assertTrue(swipe.isRefreshing());
+            layoutFeed(root);
+            grid.getViewTreeObserver().dispatchOnPreDraw();
+            idle(1);
             assertFalse(swipe.isRefreshing());
             assertEquals(View.GONE, spinner.getVisibility());
             request.onComplete();
@@ -166,22 +192,65 @@ public class BrowseToolbarLayoutTest {
             finishSpinnerAnimation(spinner);
             ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
             assertEquals(2, activity.mLoadedCards);
-            assertTrue(swipe.isRefreshing()); // Reset must wait for the native callback to return.
+            assertTrue(swipe.isRefreshing());
+            idle(1);
+            assertTrue(swipe.isRefreshing());
+            activity.mDiffWork.removeFirst().run();
+            layoutFeed(root);
+            grid.getViewTreeObserver().dispatchOnPreDraw();
             idle(1);
             assertFalse(swipe.isRefreshing());
             assertEquals(View.GONE, spinner.getVisibility());
         }
     }
 
+    private static void layoutFeed(View root) {
+        root.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 411, 900);
+    }
+
     public static class RefreshActivity extends Activity implements BrowseView {
+        final ArrayDeque<Runnable> mDiffWork = new ArrayDeque<>();
         int mLoadedCards;
+        MobileBrowseActivity.FeedPull mPull;
+        ListAdapter<Video, RecyclerView.ViewHolder> mAdapter;
+        RecyclerView mGrid;
+
+        void attachFeed(RecyclerView grid) {
+            mGrid = grid;
+            mGrid.setLayoutManager(new LinearLayoutManager(this));
+            var diff = new DiffUtil.ItemCallback<Video>() {
+                @Override public boolean areItemsTheSame(Video a, Video b) { return a.videoId.equals(b.videoId); }
+                @Override public boolean areContentsTheSame(Video a, Video b) { return a == b; }
+            };
+            mAdapter = new ListAdapter<>(new AsyncDifferConfig.Builder<>(diff)
+                    .setBackgroundThreadExecutor(mDiffWork::add).setMainThreadExecutor(Runnable::run).build()) {
+                @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+                    return new RecyclerView.ViewHolder(new TextView(parent.getContext())) {};
+                }
+                @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+                    ((TextView) holder.itemView).setText(getItem(position).title);
+                }
+            };
+            mGrid.setAdapter(mAdapter);
+            Video old = new Video();
+            old.videoId = "old-card";
+            old.title = "Displayed card";
+            mAdapter.submitList(List.of(old));
+        }
 
         @Override public void addSection(int index, BrowseSection section) {}
         @Override public void removeSection(BrowseSection section) {}
         @Override public void removeAllSections() {}
         @Override public void selectSection(int index, boolean focusOnContent) {}
         @Override public void updateSection(VideoGroup group) {
-            mLoadedCards += group.getVideos().size();
+            MobileBrowseActivity.FeedPull pull = mPull;
+            if (pull.acceptReplacement(group.getVideos())) {
+                mLoadedCards += group.getVideos().size();
+                mAdapter.submitList(List.copyOf(group.getVideos()),
+                        () -> MobileBrowseActivity.afterGridLayout(mGrid, pull::finish));
+            }
         }
         @Override public void updateSection(SettingsGroup group) {}
         @Override public void clearSection(BrowseSection section) {}
@@ -193,6 +262,10 @@ public class BrowseToolbarLayoutTest {
         @Override public void focusOnContent() {}
         @Override public boolean isEmpty() { return false; }
         @Override public void updateBadge() {}
+    }
+
+    private static float visibleSpinnerTop(View spinner) {
+        return spinner.getY() + spinner.getHeight() * (1 - spinner.getScaleY()) / 2;
     }
 
     private static void finishSpinnerAnimation(View spinner) {
