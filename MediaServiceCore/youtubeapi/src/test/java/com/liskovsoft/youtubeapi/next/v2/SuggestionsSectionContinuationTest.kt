@@ -100,6 +100,24 @@ class SuggestionsSectionContinuationTest {
         assertEquals(83, description.runs[2].seconds())
     }
 
+    @Test
+    fun archiveLabelSurvivesTheBareRelativeDate() {
+        val next = Gson().fromJson("""
+            {"contents":{"singleColumnWatchNextResults":{"results":{"results":{"contents":[
+              {"itemSectionRenderer":{"contents":[{"videoMetadataRenderer":{
+                "videoId":"zj4rg9i_ZVo",
+                "publishedTimeText":{"runs":[{"text":"Streamed live 3 hours ago"}]},
+                "dateText":{"accessibility":{"accessibilityData":{"label":"3 hours ago"}}}
+              }}]}}
+            ]}}}}}
+        """.trimIndent(), WatchNextResult::class.java)
+        val metadata = MediaItemMetadataImpl(next)
+        assertEquals("3 hours ago", metadata.relativePublishedDate)
+        assertTrue(metadata.isLiveArchive)
+        assertTrue(!com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata.hasArchiveLabel("3 hours ago"))
+        assertTrue(!com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata.hasArchiveLabel("Premieres in 3 hours"))
+    }
+
     private fun pivotToken(): String {
         val json = JsonParser.parseString(read(pivotFixture)).asJsonObject
         return json.getAsJsonObject("contents").getAsJsonObject("singleColumnWatchNextResults")

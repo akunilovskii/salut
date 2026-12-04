@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Looper;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.net.Uri;
 import android.text.Spanned;
@@ -29,7 +30,10 @@ import androidx.activity.ComponentActivity;
 import androidx.core.widget.NestedScrollView;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaDescription;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
+import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItemMetadata;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 
 import java.util.List;
@@ -44,6 +48,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28, manifest = Config.NONE, application = Application.class, qualifiers = "mdpi")
@@ -167,6 +172,79 @@ public class WatchHeaderTest {
         layout(host);
         assertEquals("Short description", body.getText().toString());
         assertEquals(View.GONE, toggle.getVisibility());
+    }
+
+    @Config(sdk = 33)
+    @Test public void playbackActivityShowsArchiveAndDisclosureAfterSameWidthRebinds() {
+        var controller = Robolectric.buildActivity(MobilePlaybackActivity.class);
+        MobilePlaybackActivity activity = controller.get();
+        activity.setTheme(R.style.Theme_NewTube_Player);
+        // Exercise the watch activity without attaching its background media service in Robolectric.
+        shadowOf(activity.getApplication()).declareComponentUnbindable(new ComponentName(activity, MobilePlaybackService.class));
+        controller.create(new Bundle()).start().resume().visible();
+        try {
+            String videoId = "zj4rg9i_ZVo";
+            Video video = Video.from(videoId);
+            video.title = "IXBT";
+            video.description = "*DonationAlerts:* https://donationalerts.com/r/creator\n"
+                    + "Boosty: https://boosty.to/ixbt\nOther links\nAnother paragraph\nFull description";
+            activity.setVideo(video);
+            activity.onWatchBroadcast(videoId, LiveBroadcast.UNKNOWN);
+            activity.onWatchMetadata(archiveMetadata(videoId, video.description));
+            ReflectionHelpers.callInstanceMethod(activity, "releaseWatchMetadata");
+
+            View root = activity.findViewById(R.id.mobile_watch_root);
+            TextView subtitle = activity.findViewById(R.id.mobile_watch_meta);
+            assertTrue(subtitle.getText().toString().contains("Stream ended"));
+            assertFalse(subtitle.getText().toString().contains("3 hours ago"));
+            assertTrue(activity.findViewById(R.id.mobile_watch_header).performClick());
+            layoutPlaybackRoot(root);
+            TextView body = activity.findViewById(R.id.mobile_watch_details_text);
+            TextView toggle = activity.findViewById(R.id.mobile_watch_details_toggle);
+            TextView date = activity.findViewById(R.id.mobile_watch_details_date);
+            assertEquals("Stream ended", date.getText().toString());
+            assertTrue(body.getText().toString().contains("Boosty"));
+            assertFalse(body.getText().toString().contains("Full description"));
+            assertEquals(View.VISIBLE, toggle.getVisibility());
+            assertTrue(toggle.getHeight() >= 48);
+
+            activity.onWatchMetadata(archiveMetadata(videoId, video.description + "\nLate metadata update"));
+            activity.setVideo(video);
+            layoutPlaybackRoot(root);
+            assertEquals(View.VISIBLE, toggle.getVisibility());
+            assertTrue(toggle.getHeight() >= 48);
+            toggle.performClick();
+            layoutPlaybackRoot(root);
+            assertTrue(body.getText().toString().contains("Late metadata update"));
+            assertEquals("Collapse text", toggle.getText().toString());
+            assertEquals("Stream ended", date.getText().toString());
+            activity.onWatchBroadcast(videoId, new LiveBroadcast(LiveBroadcast.State.ENDED, 0,
+                    System.currentTimeMillis() - 45 * 60_000));
+            activity.onWatchMetadata(archiveMetadata(videoId, video.description));
+            assertEquals("Stream ended 45 minutes ago", date.getText().toString());
+            assertTrue(subtitle.getText().toString().contains("Stream ended 45 minutes ago"));
+        } finally {
+            controller.pause().stop().destroy();
+        }
+    }
+
+    private static void layoutPlaybackRoot(View root) {
+        root.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(460, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 320, 460);
+    }
+
+    private static MediaItemMetadata archiveMetadata(String videoId, String text) {
+        YouTubeMediaItemMetadata metadata = new YouTubeMediaItemMetadata() {
+            @Override public String getPublishedDate() { return "Streamed live 3 hours ago"; }
+            @Override public String getRelativePublishedDate() { return "3 hours ago"; }
+            @Override public MediaDescription getStructuredDescription() {
+                return new MediaDescription(text, List.of());
+            }
+        };
+        metadata.setVideoId(videoId);
+        metadata.setTitle("IXBT");
+        return metadata;
     }
 
     @Test public void donationAlertsRendersAndLinksInBothDescriptionStates() {
