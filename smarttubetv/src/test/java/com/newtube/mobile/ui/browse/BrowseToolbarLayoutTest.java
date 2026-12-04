@@ -114,9 +114,7 @@ public class BrowseToolbarLayoutTest {
             ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
             idle(1);
             assertFalse(swipe.isRefreshing());
-            finishSpinnerAnimation(spinner);
-            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
-            assertEquals(View.GONE, spinner.getVisibility());
+            assertSpinnerRetreated(spinner);
 
             int sectionId = MediaGroup.TYPE_SUBSCRIPTIONS;
             ReflectionHelpers.setField(presenter, "mCurrentSection",
@@ -146,9 +144,7 @@ public class BrowseToolbarLayoutTest {
             assertEquals(1, activity.mLoadedSections);
             idle(1);
             assertFalse(swipe.isRefreshing());
-            finishSpinnerAnimation(spinner);
-            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
-            assertEquals(View.GONE, spinner.getVisibility());
+            assertSpinnerRetreated(spinner);
             request.onComplete();
         }
     }
@@ -172,6 +168,15 @@ public class BrowseToolbarLayoutTest {
         @Override public boolean isEmpty() { return false; }
         @Override public void updateBadge() {}
         @Override public void onSectionRefreshed(int sectionId, List<Video> videos) { mLoadedSections++; }
+    }
+
+    private static void assertSpinnerRetreated(View spinner) {
+        // An attached window may already have delivered the retreat during the looper advance.
+        if (spinner.getAnimation() != null) {
+            finishSpinnerAnimation(spinner);
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+        }
+        assertEquals(View.GONE, spinner.getVisibility());
     }
 
     private static void finishSpinnerAnimation(View spinner) {
