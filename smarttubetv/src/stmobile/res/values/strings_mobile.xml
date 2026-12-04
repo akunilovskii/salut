@@ -531,7 +531,7 @@
     <string name="mobile_link_guide_ready">Opens in Salut</string>
     <string name="mobile_link_guide_missing">Not assigned to Salut</string>
     <string name="mobile_watch_more">more</string>
-    <string name="mobile_watch_less">less</string>
+    <string name="mobile_watch_collapse_description">Collapse description</string>
     <string name="mobile_playlist_repeat_off">Repeat off</string>
     <string name="mobile_playlist_repeat_all">Repeat playlist</string>
     <string name="mobile_playlist_repeat_one">Repeat current video</string>
@@ -541,4 +541,28 @@
     <string name="mobile_playlist_public">Public playlist</string>
     <string name="mobile_playlist_unlisted">Unlisted playlist</string>
     <string name="mobile_playlist_position">%1$d of %2$d</string>
+    <string name="mobile_watch_description_more">Show more</string>
+    <string name="mobile_watch_description_collapse_text">Collapse text</string>
+    <string name="mobile_watch_stream_live">Streaming live</string>
+    <string name="mobile_watch_stream_for">Streaming for %1$s</string>
+    <string name="mobile_watch_stream_just_ended">Stream just ended</string>
+    <string name="mobile_watch_stream_ended">Stream ended</string>
+    <string name="mobile_watch_stream_ended_ago">Stream ended %1$s ago</string>
+    <string name="mobile_watch_stream_duration">%1$s %2$s</string>
+    <plurals name="mobile_watch_stream_hours_short">
+        <item quantity="one">%d h</item>
+        <item quantity="other">%d h</item>
+    </plurals>
+    <plurals name="mobile_watch_stream_minutes_short">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <plurals name="mobile_watch_stream_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="mobile_watch_stream_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
 </resources>

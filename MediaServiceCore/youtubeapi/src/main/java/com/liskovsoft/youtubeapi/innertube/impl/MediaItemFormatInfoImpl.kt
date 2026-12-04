@@ -1,5 +1,7 @@
 package com.liskovsoft.youtubeapi.innertube.impl
 
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast
+
 import com.liskovsoft.googlecommon.common.helpers.ServiceHelper
 import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
@@ -247,6 +249,12 @@ internal data class MediaItemFormatInfoImpl(private val playerResult: PlayerResu
         BotCheckDetector.isExplicitBotCheck(_playabilityStatus, _playabilityReason)
 
     override fun getStartTimestamp() = _startTimestamp
+
+    override fun getLiveBroadcast(): LiveBroadcast {
+        val details = playerResult.microformat?.playerMicroformatRenderer?.liveBroadcastDetails
+        return LiveBroadcast.fromPlayer(details?.startTimestamp, details?.endTimestamp, details?.isLiveNow,
+            videoDetails?.isLive, _isLiveContent, videoDetails?.isPostLiveDvr == true, videoDetails?.isUpcoming == true, _playabilityStatus)
+    }
 
     override fun getUploadDate() = _uploadDate
 

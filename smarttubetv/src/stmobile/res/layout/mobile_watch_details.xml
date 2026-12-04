@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mobile_watch_details"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/newtubeColorBackground"
+    android:clickable="true"
+    android:visibility="gone">
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/mobile_watch_details_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/mobile_watch_content_padding"
+            android:paddingTop="8dp"
+            android:paddingBottom="24dp">
+
+            <TextView
+                android:id="@+id/mobile_watch_details_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="48dp"
+                android:accessibilityHeading="true"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="@color/mobile_color_on_surface"
+                android:textSize="20sp" />
+
+            <LinearLayout
+                android:id="@+id/mobile_watch_details_channel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical">
+
+                <ImageView
+                    android:id="@+id/mobile_watch_details_avatar"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_watch_channel_placeholder" />
+
+                <TextView
+                    android:id="@+id/mobile_watch_details_author"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="@color/mobile_color_on_surface"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/mobile_watch_details_stats"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:baselineAligned="false">
+
+                <TextView
+                    android:id="@+id/mobile_watch_details_likes"
+                    style="@style/NewTubeWatchDetailsStat" />
+                <TextView
+                    android:id="@+id/mobile_watch_details_views"
+                    style="@style/NewTubeWatchDetailsStat" />
+                <TextView
+                    android:id="@+id/mobile_watch_details_date"
+                    style="@style/NewTubeWatchDetailsStat" />
+            </LinearLayout>
+
+            <com.newtube.mobile.ui.playback.WatchDescriptionCard
+                android:id="@+id/mobile_watch_details_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_watch_description"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:id="@+id/mobile_watch_details_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:breakStrategy="simple"
+                    android:hyphenationFrequency="none"
+                    android:textColor="@color/mobile_color_on_surface"
+                    android:textColorLink="@color/mobile_color_link"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/mobile_watch_details_toggle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:minHeight="52dp"
+                    android:background="@drawable/bg_watch_description_disclosure"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:paddingHorizontal="12dp"
+                    android:textColor="@color/mobile_color_on_surface"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+            </com.newtube.mobile.ui.playback.WatchDescriptionCard>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <ImageButton
+        android:id="@+id/mobile_watch_details_close"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="@dimen/mobile_watch_content_padding"
+        android:background="@drawable/bg_toolbar_touch"
+        android:contentDescription="@string/mobile_watch_collapse_description"
+        android:src="@drawable/ic_sheet_close" />
+</FrameLayout>

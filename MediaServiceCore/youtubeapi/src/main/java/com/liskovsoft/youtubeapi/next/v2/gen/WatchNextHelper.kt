@@ -56,7 +56,10 @@ internal fun WatchNextResult.getChapters() = getPlayerOverlays()?.decoratedPlaye
     ?: frameworkUpdates?.entityBatchUpdate?.mutations
         ?.firstNotNullOfOrNull { it?.payload?.macroMarkersListEntity?.markersList?.takeIf { it.markerType == MARKER_TYPE_CHAPTERS }?.markers }
 internal fun WatchNextResult.getCommentPanel() = engagementPanels?.firstOrNull { it?.isCommentsSection() == true }
-internal fun WatchNextResult.getDescriptionPanel() = engagementPanels?.firstOrNull { it?.isDescriptionSection() == true }
+internal fun WatchNextResult.getDescriptionPanel() =
+    engagementPanels?.firstOrNull { it?.isDescriptionSection() == true && it.getDescriptionBodyText() != null }
+        ?: engagementPanels?.firstOrNull { it?.getDescriptionBodyText() != null }
+        ?: engagementPanels?.firstOrNull { it?.isDescriptionSection() == true }
 internal fun WatchNextResult.getCollaboratorPanel() = engagementPanels?.firstOrNull { it?.isCollaboratorSection() == true }
 internal fun WatchNextResult.isEmpty(): Boolean = getSuggestedSections()?.isEmpty() ?: true
 private fun WatchNextResult.getAutoplaySet() = getWatchNextResults()?.autoplay?.autoplay?.sets?.getOrNull(0)
@@ -201,14 +204,16 @@ internal fun EngagementPanel.getViews(): String? = getDescriptionHeader()?.views
 internal fun EngagementPanel.getPublishDate(): String? = getDescriptionHeader()?.publishDate?.getText()
 internal fun EngagementPanel.getBrowseId(): String? = getDescriptionHeader()?.channelNavigationEndpoint?.getBrowseId()
 internal fun EngagementPanel.getLikeCount(): String? = getDescriptionHeader()?.factoid?.firstOrNull()?.getValue()
-internal fun EngagementPanel.getDescriptionText(): String? = getDescriptionBody()?.descriptionBodyText?.getText()
+internal fun EngagementPanel.getDescriptionBodyText(): TextItem? = getDescriptionBody()?.run {
+    attributedDescriptionBodyText ?: attributedDescription ?: descriptionBodyText ?: description
+}
 internal fun EngagementPanel.getThumbnails(): ThumbnailItem? = getHeader()?.image
 internal fun EngagementPanel.getSubscribersCount(): String? = getHeader()?.subtitle?.getText()?.split(YouTubeHelper.TEXT_DELIM_ALT)?.last()
 internal fun EngagementPanel.getMenuItems() = engagementPanelSectionListRenderer?.content?.listViewModel?.listItems
 private fun EngagementPanel.getDescriptionHeader(): VideoDescriptionHeaderRenderer? =
     getDescriptionItems()?.firstNotNullOfOrNull { it?.videoDescriptionHeaderRenderer }
 private fun EngagementPanel.getDescriptionBody(): ExpandableVideoDescriptionBodyRenderer? =
-    getDescriptionItems()?.firstNotNullOfOrNull { it?.expandableVideoDescriptionBodyRenderer }
+    getDescriptionItems()?.firstNotNullOfOrNull { it?.expandableVideoDescriptionBodyRenderer ?: it?.videoDescriptionBodyRenderer }
 private fun EngagementPanel.getSections() = engagementPanelSectionListRenderer?.content?.sectionListRenderer?.contents
 private fun EngagementPanel.getSubMenuItems() =
     engagementPanelSectionListRenderer?.header?.engagementPanelTitleHeaderRenderer?.menu?.sortFilterSubMenuRenderer?.subMenuItems

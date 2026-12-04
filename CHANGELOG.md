@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Phone video descriptions:** Open a scrollable details panel beneath the video to see the channel, available stats, and description while playback continues. Long descriptions start with a four-line preview, with YouTube emphasis, links, and timestamps preserved in both views. Close the panel to return to the same spot on the watch page. Live and completed streams show their timed status in the watch subtitle and details when YouTube supplies the broadcast timestamps.
+
+- **Watch later on phones:** Dragged rows use a solid background that matches the list in light and dark themes, including while the row settles into place.
+
 - **Phone Browse:** The pull-to-refresh spinner follows the drag below the visible header and retreats when released early. During a refresh, the current cards stay visible until the new feed is ready to draw.
 
 - **Sleep timer:** Using video or podcast player controls restarts the selected interval, including when resuming from the screen or a headset after the timer pauses playback.
