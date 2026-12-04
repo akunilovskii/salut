@@ -51,7 +51,9 @@ public class WatchHeaderTest {
         measure(411);
         int[] clicks = {0};
         mHeader.setOnClickListener(view -> clicks[0]++);
-        tap(mTitle.getLeft() + 10, mTitle.getTop() + mTitle.getHeight() / 2f);
+        View titleRow = mHeader.findViewById(R.id.mobile_watch_title_row);
+        tap(titleRow.getLeft() + mTitle.getLeft() + 10,
+                titleRow.getTop() + mTitle.getTop() + mTitle.getHeight() / 2f);
         View row = mHeader.findViewById(R.id.mobile_watch_meta_row);
         tap(row.getLeft() + 10, row.getTop() + row.getHeight() / 2f);
         View expand = mHeader.findViewById(R.id.mobile_watch_expand);
@@ -62,7 +64,35 @@ public class WatchHeaderTest {
         assertFalse(mTitle.isClickable());
         assertFalse(row.isClickable());
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, expand.getImportantForAccessibility());
+        assertEquals(View.GONE, mHeader.findViewById(R.id.mobile_watch_collapse).getVisibility());
         assertTrue(mHeader.getHeight() >= 48);
+    }
+
+    @Test public void expandedCloseIsAnIndependentTargetBesideTheFirstTitleLine() {
+        mTitle.setSingleLine(false);
+        mTitle.setMaxLines(Integer.MAX_VALUE);
+        mTitle.setText("A long video title that wraps onto several lines on a narrow phone display");
+        View titleRow = mHeader.findViewById(R.id.mobile_watch_title_row);
+        View close = mHeader.findViewById(R.id.mobile_watch_collapse);
+        mHeader.findViewById(R.id.mobile_watch_expand).setVisibility(View.GONE);
+        close.setVisibility(View.VISIBLE);
+        int[] clicks = {0, 0};
+        mHeader.setOnClickListener(view -> clicks[0]++);
+        close.setOnClickListener(view -> clicks[1]++);
+
+        measure(240);
+
+        assertTrue(mTitle.getLineCount() > 1);
+        assertEquals(48, close.getWidth());
+        assertEquals(48, close.getHeight());
+        assertEquals("Collapse description", close.getContentDescription());
+        float firstLineCenter = mTitle.getTop() + mTitle.getTotalPaddingTop()
+                + (mTitle.getLayout().getLineTop(0) + mTitle.getLayout().getLineBottom(0)) / 2f;
+        assertEquals(firstLineCenter, close.getTop() + close.getHeight() / 2f, 4f);
+        tap(titleRow.getLeft() + close.getLeft() + close.getWidth() - 1,
+                titleRow.getTop() + close.getTop() + 1);
+        assertEquals(0, clicks[0]);
+        assertEquals(1, clicks[1]);
     }
 
     private void inflateHeader(float fontScale) {

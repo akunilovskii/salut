@@ -264,7 +264,8 @@ public class MobilePlaybackActivity extends MobileActivity
     private TextView mWatchTitle;
     private TextView mWatchMeta;
     private View mWatchHeader;
-    private TextView mWatchExpand;
+    private View mWatchExpand;
+    private View mWatchCollapse;
     private TextView mWatchDescription;
     private View mWatchActionsRow;
     private View mWatchChannelControls;
@@ -753,6 +754,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchMeta = findViewById(R.id.mobile_watch_meta);
         mWatchHeader = findViewById(R.id.mobile_watch_header);
         mWatchExpand = findViewById(R.id.mobile_watch_expand);
+        mWatchCollapse = findViewById(R.id.mobile_watch_collapse);
         mWatchDescription = findViewById(R.id.mobile_watch_description);
         mWatchActionsRow = findViewById(R.id.mobile_watch_actions_row);
         mWatchChannelControls = findViewById(R.id.mobile_watch_channel_controls);
@@ -1083,6 +1085,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         // The title and metadata form one description action, including their outer padding.
         mWatchHeader.setOnClickListener(v -> toggleDescription());
+        mWatchCollapse.setOnClickListener(v -> toggleDescription());
         ViewCompat.replaceAccessibilityAction(mWatchHeader,
                 AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
                 getString(R.string.mobile_watch_description), (view, arguments) -> view.performClick());
@@ -7998,7 +8001,6 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private void resetWatchHeader() {
         mDescriptionExpanded = false;
-        mWatchDescription.setVisibility(View.GONE);
         mWatchDescription.setText(null);
         mWatchMeta.setText(null);
         mWatchAuthor = null;
@@ -8008,9 +8010,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchDislikes = null;
         mWatchNotificationStates = null;
         mWatchSubscription.reset();
-        mWatchMeta.setSingleLine(true);
-        mWatchTitle.setSingleLine(true);
-        mWatchExpand.setText(R.string.mobile_watch_more);
+        renderDescriptionExpansion();
         // Hold the Comments entry during loading to keep recommendations from shifting.
         mChannelAvatar.bind(mWatchVideo != null ? mWatchVideo.channelId : null, null);
 
@@ -8210,13 +8210,16 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         mDescriptionExpanded = !mDescriptionExpanded;
-        // Smooth expand/collapse: animate the content column's layout change and spin the
-        // chevron, instead of the block just popping in.
+        // Animate the content column as the inline description expands and collapses.
         ViewGroup content = (ViewGroup) mWatchDescription.getParent();
         if (content != null) {
             androidx.transition.TransitionManager.beginDelayedTransition(content,
                     new androidx.transition.AutoTransition().setDuration(180));
         }
+        renderDescriptionExpansion();
+    }
+
+    private void renderDescriptionExpansion() {
         mWatchDescription.setVisibility(mDescriptionExpanded ? View.VISIBLE : View.GONE);
         // Expanded: let the views/date line wrap so long localized dates (e.g. "29 de des. 2019"
         // behind a wordy label) are fully readable instead of ellipsized.
@@ -8224,7 +8227,8 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchMeta.setMaxLines(mDescriptionExpanded ? Integer.MAX_VALUE : 1);
         mWatchTitle.setSingleLine(!mDescriptionExpanded);
         mWatchTitle.setMaxLines(mDescriptionExpanded ? Integer.MAX_VALUE : 1);
-        mWatchExpand.setText(mDescriptionExpanded ? R.string.mobile_watch_less : R.string.mobile_watch_more);
+        mWatchExpand.setVisibility(mDescriptionExpanded ? View.GONE : View.VISIBLE);
+        mWatchCollapse.setVisibility(mDescriptionExpanded ? View.VISIBLE : View.GONE);
     }
 
     /** Route Like / Dislike / Subscribe through the presenter's onButtonClicked vocabulary. */

@@ -11,6 +11,9 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.view.ContextThemeWrapper;
 
 import androidx.appcompat.app.AppCompatDelegate;
@@ -43,6 +46,7 @@ public class MobileThemeTest {
         assertEquals(0xFFFFFFFF, color(context, R.color.mobile_color_on_surface));
         assertEquals(0xFF1E1E1E, color(context, R.color.mobile_color_surface));
         assertTrue(lightControls(context));
+        assertDragSurfaceMatchesList(context);
     }
 
     @Test
@@ -52,6 +56,14 @@ public class MobileThemeTest {
         assertEquals(0xFFFFFFFF, color(context, R.color.mobile_color_background));
         assertEquals(0xFF0F0F0F, color(context, R.color.mobile_color_on_surface));
         assertFalse(lightControls(context));
+        assertDragSurfaceMatchesList(context);
+    }
+
+    private static void assertDragSurfaceMatchesList(Context context) {
+        LayerDrawable background = (LayerDrawable) context.getDrawable(R.drawable.bg_watch_later_drag);
+        assertEquals(ThemeMode.color(context, R.attr.newtubeColorBackground),
+                ((ColorDrawable) background.getDrawable(0)).getColor());
+        assertTrue(background.getDrawable(1) instanceof RippleDrawable);
     }
 
     @Test
@@ -123,6 +135,7 @@ public class MobileThemeTest {
         Context black = themed(R.style.Theme_NewTube);
         black.getTheme().applyStyle(R.style.ThemeOverlay_NewTube_PureBlack, true);
         assertEquals(0xFF000000, ThemeMode.color(black, R.attr.newtubeColorBackground));
+        assertDragSurfaceMatchesList(black);
         assertEquals(0xFF000000, ThemeMode.color(black, R.attr.newtubeColorNavigationBar));
         assertEquals(0xFF000000, ThemeMode.color(black, R.attr.newtubeColorField));
         assertEquals(0xFF121212, ThemeMode.color(black, R.attr.newtubeColorSurface));
