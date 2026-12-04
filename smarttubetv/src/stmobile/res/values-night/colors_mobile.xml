@@ -39,4 +39,7 @@
     <color name="dialog_text_color">#a1a1a6</color>
     <color name="dialog_hint_color">#33FFFFFF</color>
     <color name="dialog_proxy_hint_color">#80FFFFFF</color>
+    <!-- Logo burgundy (#76243D) blended with the reading surface. -->
+    <color name="mobile_watch_description_gradient_start">#3A2029</color>
+    <color name="mobile_watch_description_gradient_end">#261A1F</color>
 </resources>

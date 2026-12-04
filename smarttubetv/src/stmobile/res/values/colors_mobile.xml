@@ -83,4 +83,7 @@
     <color name="mobile_player_on_video">#FFFFFF</color>
     <color name="mobile_player_pill">#26FFFFFF</color>
     <color name="mobile_player_cast_active">#4FC3F7</color>
+    <!-- Logo burgundy (#76243D) blended with the reading surface. -->
+    <color name="mobile_watch_description_gradient_start">#FAEDF1</color>
+    <color name="mobile_watch_description_gradient_end">#F4E2E8</color>
 </resources>

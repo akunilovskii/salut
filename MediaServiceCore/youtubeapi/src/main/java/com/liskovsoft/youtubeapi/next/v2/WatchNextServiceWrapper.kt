@@ -23,15 +23,14 @@ internal object WatchNextServiceWrapper: WatchNextService() {
         getCachedGroup(playlistId)?.let { cached ->
             val currentIdx = cached.mediaItems?.indexOfFirst { it.videoId == videoId }.takeIf { it != -1 } ?: playlistIndex
             val currentItem = cached.mediaItems?.getOrNull(currentIdx)
-            YouTubeMediaItemMetadata().apply {
-                this.videoId = currentItem?.videoId
-                title = currentItem?.title
-                secondTitle = currentItem?.secondTitle
-                suggestions = mutableListOf()
-                suggestions.add(cached)
-                metadata?.suggestions?.let { suggestions.addAll(it) }
-                nextVideo = cached.mediaItems?.getOrNull(currentIdx + 1)
-                playlistInfo = object : PlaylistInfo {
+            val base = metadata ?: YouTubeMediaItemMetadata()
+            object : MediaItemMetadata by base {
+                override fun getVideoId() = base.videoId ?: videoId ?: currentItem?.videoId
+                override fun getTitle() = base.title ?: currentItem?.title
+                override fun getSecondTitle() = base.secondTitle ?: currentItem?.secondTitle
+                override fun getSuggestions() = listOf(cached) + base.suggestions.orEmpty()
+                override fun getNextVideo() = cached.mediaItems?.getOrNull(currentIdx + 1)
+                override fun getPlaylistInfo() = object : PlaylistInfo {
                     override fun getTitle() = cached.title
                     override fun getPlaylistId() = playlistId
                     override fun isSelected() = false

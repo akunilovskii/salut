@@ -355,4 +355,6 @@
     <string name="sabr_vod_option">即使链接可用也优先 SABR（实验性；下一个 VOD）</string>
     <string name="sabr_vod_stopped">实验性 SABR 播放已停止。点播放重试，或在设置中禁用 SABR。</string>
     <string name="mobile_watch_collapse_description">收起简介</string>
+    <string name="mobile_watch_description_more">展开更多</string>
+    <string name="mobile_watch_description_collapse_text">收起文字</string>
 </resources>

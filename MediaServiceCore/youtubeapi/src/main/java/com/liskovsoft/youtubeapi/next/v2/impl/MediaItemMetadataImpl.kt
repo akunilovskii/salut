@@ -96,8 +96,14 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
             }
         }
     }
+    private val descriptionDocument by lazy {
+        descriptionPanel?.getDescriptionBodyText()?.toMediaDescription()
+            ?: videoMetadata?.attributedDescription?.toMediaDescription()
+            ?: videoMetadata?.description?.toMediaDescription()
+    }
+
     private val videoDescription by lazy {
-        descriptionPanel?.getDescriptionText() ?:
+        descriptionDocument?.text ?:
         videoMetadata?.description?.getText() ?:
         // Scroll to the end till we find description tile
         suggestionList?.lastOrNull()?.shelf?.getItemWrappers()?.firstOrNull()?.getDescriptionText()
@@ -160,7 +166,8 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
     private val albumName by lazy { videoMetadata?.getAlbumName() }
 
     private val viewCountText by lazy {
-        videoMetadata?.getViewCountText() ?: videoMetadata?.getLongViewCountText()
+        if (isLiveStream) videoMetadata?.getLongViewCountText() ?: videoMetadata?.getViewCountText()
+        else videoMetadata?.getViewCountText() ?: videoMetadata?.getLongViewCountText() ?: descriptionPanel?.getViews()
     }
 
     private val publishedTime by lazy {  // absolute date (e.g 1 september 2019)
@@ -232,6 +239,8 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
     override fun getSecondTitle(): CharSequence? {
         return videoSecondTitle
     }
+
+    override fun getStructuredDescription(): MediaDescription? = descriptionDocument
 
     override fun getDescription(): String? {
         return videoDescription
