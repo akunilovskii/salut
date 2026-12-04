@@ -21,6 +21,7 @@ import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -28,9 +29,11 @@ import androidx.activity.ComponentActivity;
 import androidx.core.widget.NestedScrollView;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaDescription;
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.After;
 import org.junit.Before;
@@ -180,7 +183,7 @@ public class WatchHeaderTest {
             @Override public void openUrl(Uri url) { destination[0] = url; }
         });
         String url = "https://www.donationalerts.com/r/creator";
-        String text = "🎬\n*DonationAlerts*: " + url
+        String text = "🎬\n*DonationAlerts:* " + url
                 + "\nMore information\nAnother line\nAn extra line\n2 * 3 and **literal** and \\*escaped*";
         int start = text.indexOf(url);
         TextView body = details.findViewById(R.id.mobile_watch_details_text);
@@ -190,7 +193,7 @@ public class WatchHeaderTest {
             List<MediaDescription.Run> runs = structured ? List.of(
                     new MediaDescription.Run(start, start + url.length(), MediaDescription.ITALIC, url, null, null, -1))
                     : List.of();
-            panel.bind("abcdefghijk", "Video", null, null, null, null, null, null, new MediaDescription(text, runs));
+            panel.bind("zj4rg9i_ZVo", "Video", null, null, null, null, null, null, new MediaDescription(text, runs));
             mHeader.performClick();
             layout(host);
             layout(host);
@@ -209,13 +212,13 @@ public class WatchHeaderTest {
     private static void assertDonationAlerts(TextView body, boolean structured, String url, Uri[] destination) {
         Spanned text = (Spanned) body.getText();
         assertTrue(text.toString().contains("DonationAlerts: " + url));
-        assertFalse(text.toString().contains("*DonationAlerts*"));
+        assertFalse(text.toString().contains("*DonationAlerts:*"));
         int label = text.toString().indexOf("DonationAlerts");
         StyleSpan[] emphasis = text.getSpans(label, label + "DonationAlerts".length(), StyleSpan.class);
         assertEquals(1, emphasis.length);
         assertEquals(android.graphics.Typeface.BOLD, emphasis[0].getStyle());
         assertEquals(label, text.getSpanStart(emphasis[0]));
-        assertEquals(label + "DonationAlerts".length(), text.getSpanEnd(emphasis[0]));
+        assertEquals(label + "DonationAlerts:".length(), text.getSpanEnd(emphasis[0]));
 
         int linkStart = text.toString().indexOf(url);
         if (structured) {
@@ -254,8 +257,42 @@ public class WatchHeaderTest {
         assertFalse(WatchDescriptionText.isYouTubeAppLink(Uri.parse("https://youtu.be/abcdefghijk/extra")));
     }
 
+    @Test public void liveStatusUsesWallClockAndOnlyAnActualEndTime() {
+        long now = 1_765_000_000_000L;
+        LiveBroadcast live = new LiveBroadcast(LiveBroadcast.State.LIVE, now - 105 * 60_000, 0);
+        assertEquals("Streaming for 1 h 45 min", WatchLiveStatus.format(mTheme.getResources(), live, now));
+        assertEquals("Streaming for 1 h 46 min", WatchLiveStatus.format(mTheme.getResources(), live, now + 60_000));
+        LiveBroadcast unknownEnd = WatchLiveStatus.merge(live, new LiveBroadcast(LiveBroadcast.State.ENDED, 0, 0));
+        assertEquals("Stream ended", WatchLiveStatus.format(mTheme.getResources(), unknownEnd, now));
+
+        LiveBroadcast ended = WatchLiveStatus.merge(unknownEnd,
+                new LiveBroadcast(LiveBroadcast.State.ENDED, live.startTimeMs(), now - 45 * 60_000));
+        assertEquals("Stream ended 45 minutes ago", WatchLiveStatus.format(mTheme.getResources(), ended, now));
+        assertEquals(ended, WatchLiveStatus.merge(ended, live));
+        assertEquals("Stream just ended", WatchLiveStatus.format(mTheme.getResources(),
+                new LiveBroadcast(LiveBroadcast.State.ENDED, live.startTimeMs(), now - 10_000), now));
+        org.junit.Assert.assertNull(WatchLiveStatus.format(mTheme.getResources(),
+                new LiveBroadcast(LiveBroadcast.State.UPCOMING, now + 60_000, 0), now));
+        org.junit.Assert.assertNull(WatchLiveStatus.format(mTheme.getResources(), LiveBroadcast.UNKNOWN, now));
+
+        Configuration russian = new Configuration(mTheme.getResources().getConfiguration());
+        russian.setLocale(Locale.forLanguageTag("ru"));
+        android.content.res.Resources translated = mActivity.createConfigurationContext(russian).getResources();
+        assertEquals("Эфир идёт 1 ч 45 мин", WatchLiveStatus.format(translated, live, now));
+        assertEquals("Эфир завершился 45 минут назад", WatchLiveStatus.format(translated, ended, now));
+        assertEquals("Эфир завершился 22 минуты назад", WatchLiveStatus.format(translated,
+                new LiveBroadcast(LiveBroadcast.State.ENDED, live.startTimeMs(), now - 22 * 60_000), now));
+    }
+
+    private static void forceLayout(View view) {
+        view.forceLayout();
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) forceLayout(group.getChildAt(i));
+        }
+    }
+
     private static void layout(View host) {
-        host.forceLayout();
+        forceLayout(host);
         host.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(460, View.MeasureSpec.EXACTLY));
         host.layout(0, 0, 320, 460);

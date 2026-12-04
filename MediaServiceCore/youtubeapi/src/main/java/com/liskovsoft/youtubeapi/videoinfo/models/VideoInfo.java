@@ -1,5 +1,7 @@
 package com.liskovsoft.youtubeapi.videoinfo.models;
 
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
+
 import androidx.annotation.Nullable;
 
 import com.liskovsoft.googlecommon.common.helpers.YouTubeHelper;
@@ -101,6 +103,10 @@ public class VideoInfo {
 
     @JsonPath("$.microformat.playerMicroformatRenderer.liveBroadcastDetails.startTimestamp")
     private String mStartTimestamp;
+    @JsonPath("$.microformat.playerMicroformatRenderer.liveBroadcastDetails.endTimestamp")
+    private String mEndTimestamp;
+    @JsonPath("$.microformat.playerMicroformatRenderer.liveBroadcastDetails.isLiveNow")
+    private Boolean mIsLiveNow;
 
     @JsonPath("$.microformat.playerMicroformatRenderer.uploadDate")
     private String mUploadDate;
@@ -457,6 +463,13 @@ public class VideoInfo {
 
     public String getTrailerVideoId() {
         return mTrailerVideoId;
+    }
+
+    public LiveBroadcast getLiveBroadcast() {
+        VideoDetails details = getVideoDetails();
+        return LiveBroadcast.fromPlayer(mStartTimestamp, mEndTimestamp, mIsLiveNow,
+                details != null && details.isLive(), details != null && details.isLiveContent(),
+                details != null && details.isPostLiveDvr(), mPlayabilityStatus);
     }
 
     public String getStartTimestamp() {

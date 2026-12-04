@@ -7,6 +7,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.FeedbackReasons;
 import com.liskovsoft.mediaserviceinterfaces.data.FeedbackResult;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemStoryboard;
 import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment;
@@ -72,6 +73,10 @@ public interface MediaItemService {
     }
     default MediaItemFormatInfo getSpeculativeFormatInfo(String videoId) {
         return getFormatInfo(videoId);
+    }
+    /** Refresh the broadcast lifecycle independently of playback format acquisition. */
+    default Observable<LiveBroadcast> getLiveBroadcastObserve(String videoId) {
+        return Observable.empty();
     }
     Observable<MediaItemStoryboard> getStoryboardObserve(MediaItem item);
     Observable<MediaItemStoryboard> getStoryboardObserve(String videoId);

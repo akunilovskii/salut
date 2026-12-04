@@ -92,6 +92,7 @@ import androidx.media3.exoplayer.SeekParameters;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.ui.TimeBar;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.mediaserviceinterfaces.data.ChatItem;
 import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
@@ -270,6 +271,14 @@ public class MobilePlaybackActivity extends MobileActivity
     private WatchDetailsPanel mWatchDetails;
     private MediaDescription mWatchDescription;
     private String mWatchViews;
+    private boolean mWatchViewsLive;
+    private boolean mWatchLiveHint;
+    private LiveBroadcast mWatchBroadcast = LiveBroadcast.UNKNOWN;
+    private String mWatchLiveText;
+    private long mNextWatchBroadcastRefresh;
+    private long mWatchEndRefreshUntil;
+    private Disposable mWatchBroadcastAction;
+    private final Runnable mWatchLiveTick = this::tickWatchLiveStatus;
     private String mWatchDate;
     private String mWatchChannelId;
     private String mWatchAvatarUrl;
@@ -1519,6 +1528,7 @@ public class MobilePlaybackActivity extends MobileActivity
     protected void onStart() {
         super.onStart();
         mIsStopped = false;
+        tickWatchLiveStatus();
         applyKeepScreenOn(isActivelyPlaying());
         startProgressUpdates();
         if (mControlsVisible) {
@@ -1707,6 +1717,7 @@ public class MobilePlaybackActivity extends MobileActivity
         SwitchAudioButton.clearVolumeController(this);
 
         mIsStopped = true;
+        stopWatchLiveStatus();
         MobileSheets.setPlayerShown(false, false); // onResume's bars pass sets it again
         applyKeepScreenOn(false); // a hidden window must not hold the screen; onStart re-applies
         stopProgressUpdates();
@@ -1799,6 +1810,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mWatchSubscription != null) mWatchSubscription.cancel();
         if (mChannelAvatar != null) mChannelAvatar.cancel();
         if (mWatchDetails != null) mWatchDetails.release();
+        stopWatchLiveStatus();
         DownloadRegistry.instance(this).removeListener(mDownloadsListener);
         MobileSheets.setPlayerShown(false, false);
         cancelAutoHide();
@@ -4837,6 +4849,9 @@ public class MobilePlaybackActivity extends MobileActivity
 
         @Override
         public void onPlaybackStateChanged(int playbackState) {
+            if (playbackState == Player.STATE_ENDED && mWatchBroadcast.state() == LiveBroadcast.State.LIVE) {
+                refreshWatchBroadcast();
+            }
             handleUiStateChange(mPlayer != null && mPlayer.getPlayWhenReady(), playbackState);
         }
 
@@ -7993,6 +8008,10 @@ public class MobilePlaybackActivity extends MobileActivity
             mWatchDescription = new MediaDescription(item.description, java.util.Collections.emptyList());
         }
         if (mWatchChannelId == null) mWatchChannelId = item.channelId;
+        if (mWatchBroadcast.state() == LiveBroadcast.State.UNKNOWN && item.isLive && !item.isUpcoming) {
+            mWatchLiveHint = true;
+            tickWatchLiveStatus();
+        }
         updateOpenWatchDetails();
     }
 
@@ -8001,8 +8020,11 @@ public class MobilePlaybackActivity extends MobileActivity
                 : getString(R.string.mobile_watch_likes_count, mWatchLikes);
         String dislikes = TextUtils.isEmpty(mWatchDislikes) ? null
                 : getString(R.string.mobile_watch_dislikes_count, mWatchDislikes);
-        String line = WatchMetadataLine.format(!TextUtils.isEmpty(mWatchHandle) ? mWatchHandle : mWatchAuthor,
-                WatchMetadataLine.withoutAuthor(mWatchMetaDetails, mWatchAuthor), likes, dislikes);
+        String author = !TextUtils.isEmpty(mWatchHandle) ? mWatchHandle : mWatchAuthor;
+        String line = mWatchLiveText == null
+                ? WatchMetadataLine.format(author, WatchMetadataLine.withoutAuthor(mWatchMetaDetails, mWatchAuthor), likes, dislikes)
+                : WatchMetadataLine.format(author, mWatchLiveText, null,
+                        WatchMetadataLine.format(null, mWatchViews, likes, dislikes));
         if (fade) setWatchTextFaded(mWatchMeta, line);
         else mWatchMeta.setText(line);
         mWatchAvatar.setContentDescription(!TextUtils.isEmpty(mWatchAuthor)
@@ -8012,7 +8034,14 @@ public class MobilePlaybackActivity extends MobileActivity
     private void resetWatchHeader() {
         if (mWatchDetails != null) mWatchDetails.close();
         mWatchDescription = null;
+        stopWatchLiveStatus();
+        mWatchBroadcast = LiveBroadcast.UNKNOWN;
+        mWatchLiveHint = false;
+        mWatchLiveText = null;
         mWatchViews = null;
+        mWatchViewsLive = false;
+        mWatchEndRefreshUntil = 0;
+        mNextWatchBroadcastRefresh = android.os.SystemClock.elapsedRealtime() + 30_000;
         mWatchDate = null;
         mWatchChannelId = null;
         mWatchAvatarUrl = null;
@@ -8132,7 +8161,16 @@ public class MobilePlaybackActivity extends MobileActivity
                 mWatchMetaDetails = meta;
             }
 
-            if (!TextUtils.isEmpty(views)) mWatchViews = views;
+            boolean liveViews = metadata.isLive() && !metadata.isUpcoming()
+                    && (mWatchVideo == null || !mWatchVideo.isUpcoming);
+            if (mWatchLiveHint && !liveViews && mWatchBroadcast.state() == LiveBroadcast.State.LIVE) {
+                refreshWatchBroadcast();
+            }
+            mWatchLiveHint = liveViews;
+            if (!TextUtils.isEmpty(views) && (!liveViews || mWatchBroadcast.state() != LiveBroadcast.State.ENDED)) {
+                mWatchViews = views;
+                mWatchViewsLive = liveViews;
+            }
             String absoluteDate = metadata.getPublishedDate();
             String detailsDate = !TextUtils.isEmpty(absoluteDate)
                     ? absoluteDate.replaceFirst("(?i)^(published|premiered|streamed live) on ", "")
@@ -8172,6 +8210,7 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             renderWatchMeta(true);
             updateOpenWatchDetails();
+            tickWatchLiveStatus();
 
             // Initial like/dislike/subscribe button states (also pushed by PlayerUIController.onMetadata).
             setButtonState(R.id.action_thumbs_up,
@@ -8230,6 +8269,67 @@ public class MobilePlaybackActivity extends MobileActivity
         return PlayerTweaksData.instance(this).isReturnYouTubeDislikeEnabled();
     }
 
+    @Override
+    public void onWatchBroadcast(String videoId, LiveBroadcast broadcast) {
+        runOnUiThread(() -> {
+            if (TextUtils.equals(videoId, mWatchVideoId) && !isDestroyed()) bindWatchBroadcast(broadcast);
+        });
+    }
+
+    private void bindWatchBroadcast(LiveBroadcast incoming) {
+        LiveBroadcast previous = mWatchBroadcast;
+        mWatchBroadcast = WatchLiveStatus.merge(previous, incoming);
+        if (previous.state() != LiveBroadcast.State.ENDED && mWatchBroadcast.state() == LiveBroadcast.State.ENDED) {
+            if (mWatchViewsLive) {
+                mWatchViews = null;
+                mWatchViewsLive = false;
+            }
+            if (previous.state() == LiveBroadcast.State.LIVE && mWatchBroadcast.endTimeMs() == 0) {
+                mWatchEndRefreshUntil = android.os.SystemClock.elapsedRealtime() + 120_000;
+            }
+        }
+        tickWatchLiveStatus();
+    }
+
+    private void tickWatchLiveStatus() {
+        Utils.removeCallbacks(mWatchLiveTick);
+        if (mIsStopped || mWatchVideoId == null || mWatchMeta == null || isFinishing()) return;
+        String status = WatchLiveStatus.format(getResources(), mWatchBroadcast, System.currentTimeMillis());
+        if (!TextUtils.equals(mWatchLiveText, status)) {
+            mWatchLiveText = status;
+            renderWatchMeta(false);
+            updateOpenWatchDetails();
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        boolean refresh = mWatchBroadcast.state() == LiveBroadcast.State.LIVE
+                || (mWatchBroadcast.state() == LiveBroadcast.State.UNKNOWN && mWatchLiveHint)
+                || (mWatchBroadcast.endTimeMs() == 0 && now < mWatchEndRefreshUntil);
+        if (refresh && now >= mNextWatchBroadcastRefresh) refreshWatchBroadcast();
+        if (refresh || (status != null && mWatchBroadcast.endTimeMs() > 0)) {
+            Utils.postDelayed(mWatchLiveTick, 10_000);
+        }
+    }
+
+    private void refreshWatchBroadcast() {
+        if (mIsStopped || mWatchVideoId == null
+                || (mWatchBroadcastAction != null && !mWatchBroadcastAction.isDisposed())) return;
+        String videoId = mWatchVideoId;
+        long interval = mWatchBroadcast.state() == LiveBroadcast.State.ENDED ? 30_000 : 90_000;
+        mNextWatchBroadcastRefresh = android.os.SystemClock.elapsedRealtime() + interval;
+        mWatchBroadcastAction = YouTubeServiceManager.instance().getMediaItemService()
+                .getLiveBroadcastObserve(videoId)
+                .observeOn(io.reactivex.rxjava3.android.schedulers.AndroidSchedulers.mainThread())
+                .subscribe(broadcast -> {
+                    if (!mIsStopped && TextUtils.equals(videoId, mWatchVideoId)) bindWatchBroadcast(broadcast);
+                }, error -> android.util.Log.d("WatchDetails", "Broadcast status refresh unavailable", error));
+    }
+
+    private void stopWatchLiveStatus() {
+        Utils.removeCallbacks(mWatchLiveTick);
+        RxHelper.disposeActions(mWatchBroadcastAction);
+        mWatchBroadcastAction = null;
+    }
+
     private boolean prepareWatchDetails() {
         if (TextUtils.isEmpty(mWatchTitle.getText()) && mWatchDescription == null) return false;
         bindWatchDetails();
@@ -8244,7 +8344,8 @@ public class MobilePlaybackActivity extends MobileActivity
         String likes = TextUtils.isEmpty(mWatchLikes) ? null
                 : getString(R.string.mobile_watch_likes_count, mWatchLikes);
         mWatchDetails.bind(mWatchVideoId, mWatchTitle.getText(), mWatchAuthor, mWatchChannelId,
-                mWatchAvatarUrl, likes, mWatchViews, mWatchDate, mWatchDescription);
+                mWatchAvatarUrl, likes, mWatchViews, mWatchLiveText != null ? mWatchLiveText : mWatchDate,
+                mWatchDescription);
     }
 
     private final WatchDescriptionText.Actions mDescriptionActions = new WatchDescriptionText.Actions() {
