@@ -346,7 +346,8 @@ internal data class VideoItem(
     val richThumbnail: RichThumbnailItem?,
     val thumbnailOverlays: List<ThumbnailOverlayItem?>?,
     val navigationEndpoint: NavigationEndpointItem?,
-    val lengthText: TextItem?
+    val lengthText: TextItem?,
+    val ownerText: TextItem? = null
 ) {
     data class BadgeItem(
         val liveBadge: LiveBadge?,

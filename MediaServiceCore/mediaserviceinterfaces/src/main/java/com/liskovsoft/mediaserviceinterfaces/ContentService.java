@@ -82,6 +82,7 @@ public interface ContentService {
     Observable<List<MediaGroup>> getChannelSortingOptionsObserve(String channelId);
     Observable<List<MediaGroup>> getChannelSortingOptionsObserve(MediaItem item);
     Observable<MediaGroup> getChannelSearchObserve(String channelId, String query);
+    Observable<MediaGroup> getChannelVideoSearchObserve(String channelId, String query);
     Observable<List<MediaGroup>> getPlaylistRowsObserve();
     Observable<MediaGroup> getPlaylistsObserve();
     Observable<MediaGroup> getSubscribedChannelsObserve();

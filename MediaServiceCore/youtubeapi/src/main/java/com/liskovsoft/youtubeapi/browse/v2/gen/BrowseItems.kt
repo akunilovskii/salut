@@ -13,7 +13,8 @@ internal data class SectionWrapper(
     val playlistVideoRenderer: VideoItem?, // ChannelPlaylist
     val gridPlaylistRenderer: PlaylistItem?, // ChannelPlaylist continuation
     val gridRenderer: GridRenderer?,
-    val musicResponsiveHeaderRenderer: RadioItem?
+    val musicResponsiveHeaderRenderer: RadioItem?,
+    val videoRenderer: VideoItem? = null
 )
 
 internal data class TabRenderer(
@@ -21,7 +22,8 @@ internal data class TabRenderer(
     val content: Content?,
     val endpoint: NavigationEndpointItem?,
     val thumbnail: ThumbnailItem?,
-    val presentationStyle: PresentationStyle?
+    val presentationStyle: PresentationStyle?,
+    val selected: Boolean? = null
 ) {
     data class Content(
         val sectionListRenderer: SectionListRenderer?,
