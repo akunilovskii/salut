@@ -59,7 +59,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.disposables.Disposable;
@@ -863,7 +862,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         refresh(focusOnContent, null);
     }
 
-    /** Reports the first result, a synchronous/no-op outcome, or termination of this reload. */
+    /** Reports a synchronous/no-op outcome or termination of this reload. */
     public void refresh(boolean focusOnContent, @Nullable Runnable onFinished) {
         mForceSectionUpdate = true; // user-initiated (or staleness-driven): always refetch
         updateCurrentSection(onFinished);
@@ -997,18 +996,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private static <T> Observable<T> trackRefresh(Observable<T> source, @Nullable Runnable onFinished) {
-        if (onFinished == null) {
-            return source;
-        }
-        AtomicBoolean finished = new AtomicBoolean();
-        Runnable finishOnce = () -> {
-            if (finished.compareAndSet(false, true)) {
-                onFinished.run();
-            }
-        };
-        // The first result can paint while Home waits for more paging demand. Disposal, errors,
-        // and empty completion also end the pull, even when no result was delivered.
-        return source.doAfterNext(result -> finishOnce.run()).doFinally(finishOnce::run);
+        // The view owns successful completion after it draws a usable page. An emission
+        // can be filtered out, and a paged reload may still deliver a replacement afterward.
+        return onFinished == null ? source : source.doFinally(onFinished::run);
     }
 
     private void updateSettingsGrid(BrowseSection section, Callable<List<SettingsItem>> items) {
