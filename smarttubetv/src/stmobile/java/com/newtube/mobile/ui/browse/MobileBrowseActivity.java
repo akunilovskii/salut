@@ -146,6 +146,8 @@ public class MobileBrowseActivity extends MobileActivity
 
     private RecyclerView mContentGrid;
     private SwipeRefreshLayout mContentSwipe;
+    private BrowseRefreshIndicator mRefreshIndicator;
+    private FeedPull mFeedPull;
     private View mFeedSkeleton;
     /** NEWTUBE(motion): last session's cards for the current section, shown only if its load fails. */
     @androidx.annotation.Nullable
@@ -377,13 +379,6 @@ public class MobileBrowseActivity extends MobileActivity
     private void setupSwipeRefresh() {
         mContentSwipe.setColorSchemeColors(getColorInt(R.color.mobile_color_on_surface));
         mContentSwipe.setProgressBackgroundColorSchemeColor(com.newtube.mobile.ui.common.ThemeMode.color(this, R.attr.newtubeColorSurface));
-        mContentSwipe.setOnRefreshListener(() -> {
-            if (mPresenter != null) {
-                mPresenter.refresh(false);
-            } else {
-                mContentSwipe.setRefreshing(false);
-            }
-        });
     }
 
     private int getColorInt(int colorRes) {
@@ -1018,6 +1013,7 @@ public class MobileBrowseActivity extends MobileActivity
         mTopBarOffsetPx = offsetPx;
         mTopBarContainer.setTranslationY(-offsetPx);
         mStatusBackground.setTranslationY(-offsetPx);
+        mRefreshIndicator.updateAnchor();
         mTopBarContainer.setImportantForAccessibility(offsetPx >= mTopBarHeightPx
                 ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
@@ -1031,6 +1027,9 @@ public class MobileBrowseActivity extends MobileActivity
         View root = findViewById(R.id.mobile_browse_root);
         View barFrame = findViewById(R.id.mobile_top_bar_frame);
         View statusScrim = findViewById(R.id.mobile_status_scrim);
+        mRefreshIndicator = new BrowseRefreshIndicator(mContentSwipe, mContentGrid,
+                barFrame, mTopBarContainer, statusScrim);
+        mRefreshIndicator.bindRefresh(this::refreshFromPull);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             int statusHeight = insets.getInsets(WindowInsetsCompat.Type.statusBars()
                     | WindowInsetsCompat.Type.displayCutout()).top;
@@ -1061,6 +1060,74 @@ public class MobileBrowseActivity extends MobileActivity
             return insets;
         });
         ViewCompat.requestApplyInsets(root);
+    }
+
+    private void refreshFromPull(Runnable onFinished) {
+        if (mPresenter == null || mYouShowing) {
+            onFinished.run();
+            return;
+        }
+        if (!isShowingCards()) {
+            // An empty feed uses the first-load skeleton, including a retry from an empty screen.
+            mRefreshIndicator.clear();
+            mPresenter.refresh(false);
+            return;
+        }
+        if (mFeedSwap != null && mFeedSwap.isPending()) {
+            cancelFeedSwap();
+            mCurrentVideos.clear();
+            mCurrentVideos.addAll(mAdapter.getCurrentList());
+        }
+        setSkeletonVisible(false);
+        FeedPull pull = new FeedPull(onFinished);
+        mFeedPull = pull;
+        mPresenter.refresh(false, () -> runOnUiThread(() -> {
+            if (mFeedPull == pull) {
+                pull.onLoadFinished(() -> finishFeedPull(pull));
+            }
+        }));
+    }
+
+    private void finishFeedPull(FeedPull pull) {
+        if (mFeedPull == pull) {
+            mFeedPull = null;
+            pull.finish();
+        }
+    }
+
+    private void clearBrowseRefresh() {
+        mFeedPull = null;
+        mRefreshIndicator.clear();
+    }
+
+    static final class FeedPull {
+        private final Runnable mOnFinished;
+        private boolean mHasReplacement;
+
+        FeedPull(Runnable onFinished) {
+            mOnFinished = onFinished;
+        }
+
+        boolean hasReplacement() {
+            return mHasReplacement;
+        }
+
+        boolean acceptReplacement(List<Video> visibleCards) {
+            mHasReplacement = !visibleCards.isEmpty();
+            return mHasReplacement;
+        }
+
+        void onLoadFinished(Runnable finish) {
+            // With no visible replacement (no-op, empty response, error, or disposal), the
+            // current feed stays on screen. Otherwise, the adapter/layout owns completion.
+            if (!mHasReplacement) {
+                finish.run();
+            }
+        }
+
+        void finish() {
+            mOnFinished.run();
+        }
     }
 
     private int playlistHeaderCount() {
@@ -1323,7 +1390,7 @@ public class MobileBrowseActivity extends MobileActivity
         mSectionFromYou = false;
         rebuildYouRows();
         updateAccountRow();
-        mContentSwipe.setRefreshing(false);
+        clearBrowseRefresh();
         mYouPanel.setVisibility(View.VISIBLE);
         onYouPanelToggled();
     }
@@ -1624,6 +1691,9 @@ public class MobileBrowseActivity extends MobileActivity
      * already on its way; {@link #mAwaitingFreshContent} makes its result replace this.
      */
     private void paintCachedSnapshot(int sectionId, boolean switched) {
+        if (switched || mFeedPull != null) {
+            clearBrowseRefresh();
+        }
         // The error overlay (e.g. the previous section's sign-in gate) belongs to the section
         // that showed it - a switch repaints, so drop it here. updateSection can't be relied on
         // for this: a fresh-within-TTL section skips the refetch and never emits a group.
@@ -1733,7 +1803,7 @@ public class MobileBrowseActivity extends MobileActivity
         // so the "doesn't contain needed data" toast case can't leave it spinning.
         if (!video.hasVideo()
                 && (video.hasChannel() || video.hasPlaylist() || video.hasNestedItems() || video.hasReloadPageKey())) {
-            mContentSwipe.setRefreshing(true);
+            mRefreshIndicator.showTapFeedback();
         }
 
         // Wave 2: real route. BrowsePresenter.onVideoItemClicked() -> VideoActionPresenter.apply()
@@ -1893,7 +1963,10 @@ public class MobileBrowseActivity extends MobileActivity
         // Before the new list is laid out this is the old layout's last card (or NO_POSITION = -1
         // for an empty grid): a lower bound of what will be visible, which is what the check needs.
         int lastVisible = mLayoutManager.findLastVisibleItemPosition() - playlistHeaderCount();
-        if (com.newtube.mobile.ui.common.FeedRunway.isShort(lastVisible, mCurrentVideos.size(), NEAR_END_LOOKAHEAD_ITEMS)) {
+        // A filtered page adds no runway to the replacement, even if the retained feed is long.
+        if ((isAwaitingRefreshReplacement() && mCurrentSectionId == MediaGroup.TYPE_HOME)
+                || com.newtube.mobile.ui.common.FeedRunway.isShort(
+                        lastVisible, mCurrentVideos.size(), NEAR_END_LOOKAHEAD_ITEMS)) {
             mPresenter.onScrollNearEnd(mCurrentVideos.size());
         }
     };
@@ -2028,7 +2101,7 @@ public class MobileBrowseActivity extends MobileActivity
     /** The Downloads tab with nothing in it: say what the tab is for instead of a blank grid. */
     private void showEmptyAfterRemoval() {
         setSkeletonVisible(false);
-        mContentSwipe.setRefreshing(false);
+        mRefreshIndicator.clearTapFeedback();
         mContentGrid.setVisibility(View.GONE);
         mErrorContainer.setVisibility(View.VISIBLE);
         mErrorIcon.setVisibility(View.VISIBLE);
@@ -2040,7 +2113,7 @@ public class MobileBrowseActivity extends MobileActivity
 
     private void showDownloadsEmptyState() {
         setSkeletonVisible(false);
-        mContentSwipe.setRefreshing(false);
+        mRefreshIndicator.clearTapFeedback();
         mContentGrid.setVisibility(View.GONE);
         mErrorContainer.setVisibility(View.VISIBLE);
         mErrorIcon.setVisibility(View.VISIBLE);
@@ -2328,9 +2401,9 @@ public class MobileBrowseActivity extends MobileActivity
             hideMiniPlayer();
         }
 
-        // Tap-feedback spinner (see onVideoClicked): the destination screen is opening (or the
-        // user left) - never keep it spinning under the returning grid.
-        mContentSwipe.setRefreshing(false);
+        // Hide the indicator while Browse is covered. The presenter keeps its load alive,
+        // and its next usable page still needs to replace the retained cards.
+        mRefreshIndicator.clear();
     }
 
     @Override
@@ -2362,6 +2435,7 @@ public class MobileBrowseActivity extends MobileActivity
 
     @Override
     protected void onDestroy() {
+        clearBrowseRefresh();
         mFeedback.close();
         unwatchMiniScreenOn(); // the shared player outlives this Activity
         mNavHandler.removeCallbacks(mNavRebuild);
@@ -2561,7 +2635,23 @@ public class MobileBrowseActivity extends MobileActivity
                 return;
             }
 
-            // NEWTUBE(feed-swap): this update replaces a FeedCache snapshot with fresh content.
+            // Keep the displayed list through the presenter's empty clear-before-load update.
+            // Route the first visible replacement through the existing atomic feed swap.
+            FeedPull pull = mFeedPull;
+            if (pull != null && !pull.hasReplacement()
+                    && (group.getAction() == VideoGroup.ACTION_REPLACE
+                            || group.getAction() == VideoGroup.ACTION_APPEND)) {
+                if (!pull.acceptReplacement(visibleFeedItems(group.getVideos()))) {
+                    if (mCurrentSectionId == MediaGroup.TYPE_HOME
+                            && group.getVideos() != null && !group.getVideos().isEmpty()) {
+                        checkFeedRunway();
+                    }
+                    return;
+                }
+                mAwaitingFreshContent = true;
+            }
+
+            // NEWTUBE(feed-swap): this update replaces a displayed snapshot with fresh content.
             boolean staleSwap = false;
             switch (group.getAction()) {
                 case VideoGroup.ACTION_REPLACE:
@@ -2792,13 +2882,22 @@ public class MobileBrowseActivity extends MobileActivity
                 ? com.newtube.mobile.ui.channel.PlaylistSearch.filter(
                         mCurrentVideos, mPlaylistHeader.getSearchQuery())
                 : new ArrayList<>(mCurrentVideos);
-        if (mParkedItemAnimator == null && !mSectionSwapPending) {
+        FeedPull pull = mFeedPull;
+        boolean awaitPullDraw = pull != null && pull.hasReplacement();
+        boolean swapPending = mParkedItemAnimator != null || mSectionSwapPending;
+        if (!swapPending && !awaitPullDraw) {
             mAdapter.submitList(list);
-        } else {
-            // Every submission while parked carries the callback: a later one supersedes the
-            // earlier diff (and drops its callback), and the last one must still restore.
-            mAdapter.submitList(list, this::onFeedSwapCommitted);
+            return;
         }
+        // A later diff supersedes an earlier submission and drops its commit callback.
+        mAdapter.submitList(list, () -> {
+            if (swapPending) {
+                onFeedSwapCommitted();
+            }
+            if (awaitPullDraw && mFeedPull == pull) {
+                afterGridLayout(mContentGrid, () -> finishFeedPull(pull));
+            }
+        });
     }
 
     private void onFeedSwapCommitted() {
@@ -2822,17 +2921,21 @@ public class MobileBrowseActivity extends MobileActivity
     private void restoreItemAnimatorAfterLayout() {
         // Item animations are decided when the update is LAID OUT (the next frame), so the animator
         // may only come back once RecyclerView has consumed the swap.
-        mContentGrid.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+        afterGridLayout(mContentGrid, this::restoreItemAnimator);
+    }
+
+    static void afterGridLayout(RecyclerView grid, Runnable action) {
+        grid.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
-                if (mContentGrid.hasPendingAdapterUpdates()) {
+                if (grid.hasPendingAdapterUpdates()) {
                     return true;
                 }
-                ViewTreeObserver observer = mContentGrid.getViewTreeObserver();
+                ViewTreeObserver observer = grid.getViewTreeObserver();
                 if (observer.isAlive()) {
                     observer.removeOnPreDrawListener(this);
                 }
-                restoreItemAnimator();
+                action.run();
                 return true;
             }
         });
@@ -2935,6 +3038,7 @@ public class MobileBrowseActivity extends MobileActivity
 
         runOnUiThread(() -> {
             if (mCurrentSectionId == BrowseSection.WATCH_LATER_ID && mWatchLaterReorder.isBusy()) return;
+            if (mFeedPull != null) return;
             cancelFeedSwap(); // NEWTUBE(feed-swap)
             mCurrentVideos.clear();
             mAdapter.submitList(new ArrayList<>());
@@ -2942,19 +3046,14 @@ public class MobileBrowseActivity extends MobileActivity
         });
     }
 
-    /**
-     * NEWTUBE(motion): the presenter's clear-before-load (pull-to-refresh, a reload) emptied the
-     * grid. showProgressBar(true) usually came first, when the grid still had cards, so it put up
-     * no skeleton and a refresh sat on a blank page with only the pull indicator. The skeleton now
-     * takes the pull indicator's place until the fresh cards arrive.
-     */
+    /** Keep the loading skeleton over an empty feed while a regular reload replaces its cards. */
     private void showReloadSkeleton() {
-        if (!mProgressShowing || !mCurrentVideos.isEmpty() || isDownloadsSectionShowing()
+        if (mFeedPull != null || !mProgressShowing || !mCurrentVideos.isEmpty() || isDownloadsSectionShowing()
                 || mErrorContainer.getVisibility() == View.VISIBLE) {
             return;
         }
         setSkeletonVisible(true);
-        mContentSwipe.setRefreshing(false);
+        mRefreshIndicator.clearTapFeedback();
         // The old cards leave with the item animator's fade, which showed through the skeleton's
         // gaps: they go under it - once it is on screen (hidden in the same frame, the grid left a
         // blank frame while the skeleton drew its first). The grid is back when the skeleton leaves.
@@ -3023,7 +3122,7 @@ public class MobileBrowseActivity extends MobileActivity
             }
 
             setSkeletonVisible(false);
-            mContentSwipe.setRefreshing(false);
+            mRefreshIndicator.clearTapFeedback();
 
             // A failed refresh over a FeedCache repaint: stale content beats a full-screen
             // error. Keep the grid; pull-to-refresh is the retry. Sign-in gating still takes
@@ -3108,7 +3207,7 @@ public class MobileBrowseActivity extends MobileActivity
             // pagination): no overlay at all - the pull-to-refresh indicator covers the
             // user-initiated case, and background refreshes just swap content in when ready.
             if (show || mFeedSkeleton.getVisibility() != View.VISIBLE) {
-                setSkeletonVisible(show && mCurrentVideos.isEmpty());
+                setSkeletonVisible(show && mFeedPull == null && mCurrentVideos.isEmpty());
             } else {
                 // NEWTUBE(motion): the presenter says "done" just BEFORE it hands over the rows (in
                 // the same callback): decide once they are in, so the skeleton fades over them
@@ -3120,10 +3219,10 @@ public class MobileBrowseActivity extends MobileActivity
                 });
             }
             if (show && mCurrentVideos.isEmpty()) {
-                mContentSwipe.setRefreshing(false); // the skeleton says it
+                mRefreshIndicator.clearTapFeedback();
             }
             if (!show) {
-                mContentSwipe.setRefreshing(false);
+                mRefreshIndicator.clearTapFeedback();
             }
         });
     }
@@ -3136,6 +3235,11 @@ public class MobileBrowseActivity extends MobileActivity
     @Override
     public void focusOnContent() {
         runOnUiThread(() -> mContentGrid.requestFocus());
+    }
+
+    @Override
+    public boolean isAwaitingRefreshReplacement() {
+        return mFeedPull != null && !mFeedPull.hasReplacement();
     }
 
     @Override
@@ -3168,7 +3272,7 @@ public class MobileBrowseActivity extends MobileActivity
             }
             mLastSessionFallback = null;
             setSkeletonVisible(false);
-            mContentSwipe.setRefreshing(false);
+            mRefreshIndicator.clearTapFeedback();
         });
     }
 }
