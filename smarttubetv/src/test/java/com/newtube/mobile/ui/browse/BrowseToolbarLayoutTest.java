@@ -15,6 +15,7 @@ import android.widget.TextView;
 import androidx.core.view.ViewCompat;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.BrowseSection;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -35,7 +36,9 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 import org.robolectric.util.ReflectionHelpers;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -116,12 +119,12 @@ public class BrowseToolbarLayoutTest {
             assertFalse(swipe.isRefreshing());
             assertSpinnerRetreated(spinner);
 
-            int sectionId = MediaGroup.TYPE_SUBSCRIPTIONS;
+            int sectionId = MediaGroup.TYPE_HOME;
             ReflectionHelpers.setField(presenter, "mCurrentSection",
-                    new BrowseSection(sectionId, "Subscriptions", BrowseSection.TYPE_GRID, 0, false));
-            Map<Integer, Observable<MediaGroup>> gridSources = ReflectionHelpers.getField(presenter, "mGridMapping");
-            PublishSubject<MediaGroup> request = PublishSubject.create();
-            gridSources.put(sectionId, request);
+                    new BrowseSection(sectionId, "Home", BrowseSection.TYPE_ROW, 0, false));
+            Map<Integer, Observable<List<MediaGroup>>> rowSources = ReflectionHelpers.getField(presenter, "mRowMapping");
+            PublishSubject<List<MediaGroup>> request = PublishSubject.create();
+            rowSources.put(sectionId, request);
 
             swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
             swipe.onNestedScroll(grid, 0, 0, 0, -90);
@@ -132,31 +135,54 @@ public class BrowseToolbarLayoutTest {
             indicator.clearTapFeedback(); // an unrelated progress callback while the feed is loading
             assertTrue(swipe.isRefreshing());
 
+            MediaItem card = (MediaItem) Proxy.newProxyInstance(MediaItem.class.getClassLoader(),
+                    new Class<?>[] {MediaItem.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getTitle" -> "First Home card";
+                        case "getVideoId" -> "home-card";
+                        default -> method.getReturnType().isPrimitive()
+                                ? Array.get(Array.newInstance(method.getReturnType(), 1), 0) : null;
+                    });
             MediaGroup result = (MediaGroup) Proxy.newProxyInstance(MediaGroup.class.getClassLoader(),
                     new Class<?>[] {MediaGroup.class}, (proxy, method, args) -> switch (method.getName()) {
-                        case "getTitle" -> "Subscriptions";
+                        case "getTitle" -> "Home";
                         case "getType" -> sectionId;
-                        case "getMediaItems" -> List.of();
+                        case "getMediaItems" -> List.of(card);
                         case "isEmpty" -> false;
                         default -> null;
                     });
-            request.onNext(result);
-            assertEquals(1, activity.mLoadedSections);
+            request.onNext(new ArrayList<>(List.of(result)));
+            assertEquals(1, activity.mLoadedCards);
+            assertTrue(request.hasObservers()); // Home can stay subscribed after its first page.
             idle(1);
             assertFalse(swipe.isRefreshing());
             assertSpinnerRetreated(spinner);
             request.onComplete();
+
+            // A fresh Home response can also arrive inside AndroidX's OnRefreshListener.
+            rowSources.put(sectionId, Observable.just(new ArrayList<>(List.of(result))));
+            swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
+            swipe.onNestedScroll(grid, 0, 0, 0, -90);
+            swipe.onStopNestedScroll(grid);
+            finishSpinnerAnimation(spinner);
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+            assertEquals(2, activity.mLoadedCards);
+            assertTrue(swipe.isRefreshing()); // Retreat must wait for the native callback to return.
+            idle(1);
+            assertFalse(swipe.isRefreshing());
+            assertSpinnerRetreated(spinner);
         }
     }
 
     public static class RefreshActivity extends Activity implements BrowseView {
-        int mLoadedSections;
+        int mLoadedCards;
 
         @Override public void addSection(int index, BrowseSection section) {}
         @Override public void removeSection(BrowseSection section) {}
         @Override public void removeAllSections() {}
         @Override public void selectSection(int index, boolean focusOnContent) {}
-        @Override public void updateSection(VideoGroup group) {}
+        @Override public void updateSection(VideoGroup group) {
+            mLoadedCards += group.getVideos().size();
+        }
         @Override public void updateSection(SettingsGroup group) {}
         @Override public void clearSection(BrowseSection section) {}
         @Override public void selectSectionItem(int index) {}
@@ -167,7 +193,6 @@ public class BrowseToolbarLayoutTest {
         @Override public void focusOnContent() {}
         @Override public boolean isEmpty() { return false; }
         @Override public void updateBadge() {}
-        @Override public void onSectionRefreshed(int sectionId, List<Video> videos) { mLoadedSections++; }
     }
 
     private static void assertSpinnerRetreated(View spinner) {
