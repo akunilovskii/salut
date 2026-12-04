@@ -32,6 +32,17 @@ internal data class BrowseMediaGroup(
     override fun getTitleInt(): String? = browseResult.getTitle()
 }
 
+internal class ChannelSearchMediaGroup(
+    private val items: List<ItemWrapper?>?,
+    private val token: String?,
+    options: MediaGroupOptions,
+    val auth: Boolean
+): BaseMediaGroup(options) {
+    override fun getItemWrappersInt() = items
+    override fun getNextPageKeyInt() = token
+    override fun getTitleInt(): String? = null
+}
+
 internal data class BrowseMediaGroupTV(
     private val browseResult: BrowseResultTV,
     private val options: MediaGroupOptions,

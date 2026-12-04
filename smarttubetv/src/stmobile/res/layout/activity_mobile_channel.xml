@@ -78,11 +78,6 @@
             android:padding="12dp"
             android:src="@drawable/ic_mobile_search" />
 
-        <com.newtube.mobile.ui.common.PodcastToggle
-            android:id="@id/mobile_podcast_toggle"
-            android:layout_width="48dp"
-            android:layout_height="48dp" />
-
     </LinearLayout>
 
     <FrameLayout

@@ -36,7 +36,9 @@ internal data class Tab(
 )
 
 internal data class ContinuationResult(
-    val onResponseReceivedActions: List<OnResponseReceivedAction?>?
+    val onResponseReceivedActions: List<OnResponseReceivedAction?>?,
+    val onResponseReceivedEndpoints: List<OnResponseReceivedAction?>? = null,
+    val onResponseReceivedCommands: List<OnResponseReceivedAction?>? = null
 )
 
 internal data class OnResponseReceivedAction(

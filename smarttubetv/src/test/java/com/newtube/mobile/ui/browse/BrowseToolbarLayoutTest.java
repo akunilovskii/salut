@@ -11,6 +11,7 @@ import android.os.Looper;
 import android.widget.TextView;
 
 import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.newtube.mobile.player.PodcastMode;
 import com.newtube.mobile.ui.common.PodcastToggle;
 
 import org.junit.Test;
@@ -73,15 +74,19 @@ public class BrowseToolbarLayoutTest {
             activity = controller.get();
             activity.setTheme(R.style.Theme_NewTube);
 
-            for (int layout : new int[] {R.layout.activity_mobile_browse, R.layout.mobile_search_toolbar,
-                    R.layout.activity_mobile_channel, R.layout.activity_mobile_channel_uploads,
-                    R.layout.activity_mobile_playback}) {
+            for (int layout : new int[] {R.layout.mobile_search_toolbar, R.layout.activity_mobile_channel,
+                    R.layout.activity_mobile_channel_uploads, R.layout.activity_mobile_playback}) {
                 activity.setContentView(layout);
-                toggle = activity.findViewById(R.id.mobile_podcast_toggle);
-                assertTrue("Saved selection on layout " + layout, toggle.isSelected());
+                assertNull("Podcast control on layout " + layout, activity.findViewById(R.id.mobile_podcast_toggle));
+                assertTrue(PodcastMode.isEnabled(activity));
                 assertNull(hintOf(activity));
             }
-            assertEquals(activity.getColor(R.color.mobile_player_cast_active),
+
+            activity.setContentView(R.layout.activity_mobile_browse);
+            toggle = activity.findViewById(R.id.mobile_podcast_toggle);
+            assertTrue(toggle.isSelected());
+            assertNull(hintOf(activity));
+            assertEquals(activity.getColor(R.color.mobile_color_cast_active),
                     toggle.getImageTintList().getDefaultColor());
             toggle.performClick();
             assertFalse(toggle.isSelected());
