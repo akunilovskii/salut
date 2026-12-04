@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Phone Browse:** The pull-to-refresh spinner follows the drag below the visible header and retreats when released early. During a refresh, the current cards stay visible until the new feed is ready to draw.
+
 - **Sleep timer:** Using video or podcast player controls restarts the selected interval, including when resuming from the screen or a headset after the timer pauses playback.
 
 - **Phone comments:** Edit your own comments and replies from their action menu. The editor opens with the original text and keeps your changes available to retry if saving fails. Links and timestamps stay tappable after saving.

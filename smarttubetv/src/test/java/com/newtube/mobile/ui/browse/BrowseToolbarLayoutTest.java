@@ -8,10 +8,30 @@ import static org.junit.Assert.assertNull;
 import android.app.Activity;
 import android.app.Application;
 import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.Transformation;
 import android.widget.TextView;
 
+import androidx.core.view.ViewCompat;
+import androidx.recyclerview.widget.AsyncDifferConfig;
+import androidx.recyclerview.widget.DiffUtil;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.ListAdapter;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.BrowseSection;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsGroup;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
+import com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.player.PodcastMode;
+import com.newtube.mobile.ui.common.HapticSwipeRefreshLayout;
 import com.newtube.mobile.ui.common.PodcastToggle;
 
 import org.junit.Test;
@@ -20,6 +40,17 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
+import org.robolectric.util.ReflectionHelpers;
+
+import java.lang.reflect.Array;
+import java.lang.reflect.Proxy;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import io.reactivex.rxjava3.core.Observable;
+import io.reactivex.rxjava3.subjects.PublishSubject;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28, manifest = Config.NONE, application = Application.class, qualifiers = "w411dp-h900dp-mdpi")
@@ -29,6 +60,250 @@ public class BrowseToolbarLayoutTest {
     @Config(qualifiers = "en-rUS-w411dp-h900dp-notnight-mdpi")
     public void lightPodcastToggleShowsEnglishHintOnlyWhenActivated() {
         assertPodcastHint("Podcast mode. Videos play as audio only", R.drawable.ic_mobile_podcast_outlined);
+    }
+
+    @Test
+    public void refreshIndicatorFollowsPullAndSettlesBelowVisibleHeader() {
+        try (var controller = Robolectric.buildActivity(RefreshActivity.class).setup()) {
+            RefreshActivity activity = controller.get();
+            activity.setTheme(R.style.Theme_NewTube);
+            activity.setContentView(R.layout.activity_mobile_browse);
+            HapticSwipeRefreshLayout swipe = activity.findViewById(R.id.mobile_content_swipe);
+            RecyclerView grid = activity.findViewById(R.id.mobile_content_grid);
+            activity.attachFeed(grid);
+            View frame = activity.findViewById(R.id.mobile_top_bar_frame);
+            View bar = activity.findViewById(R.id.mobile_top_bar);
+            View scrim = activity.findViewById(R.id.mobile_status_scrim);
+            View spinner = swipe.getChildAt(swipe.getChildAt(0) == grid ? 1 : 0);
+            ((android.view.ViewGroup.MarginLayoutParams) frame.getLayoutParams()).topMargin = 24;
+            scrim.getLayoutParams().height = 24;
+            BrowseRefreshIndicator indicator = new BrowseRefreshIndicator(swipe, grid, frame, bar, scrim);
+
+            View root = activity.findViewById(R.id.mobile_browse_root);
+            layoutFeed(root);
+            int expanded = frame.getBottom();
+            assertTrue(expanded > scrim.getBottom());
+            assertFalse(swipe.isRefreshing());
+            assertEquals(View.GONE, spinner.getVisibility());
+
+            BrowsePresenter presenter = ReflectionHelpers.callConstructor(BrowsePresenter.class,
+                    ReflectionHelpers.ClassParameter.from(android.content.Context.class, activity));
+            presenter.setView(activity);
+            indicator.bindRefresh(done -> {
+                activity.mPull = new MobileBrowseActivity.FeedPull(done);
+                MobileBrowseActivity.FeedPull pull = activity.mPull;
+                presenter.refresh(false, () -> pull.onLoadFinished(pull::finish));
+            });
+
+            swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
+            swipe.onNestedScroll(grid, 0, 0, 0, -16);
+            float firstTop = visibleSpinnerTop(spinner);
+            swipe.onNestedScroll(grid, 0, 0, 0, -16);
+            float secondTop = visibleSpinnerTop(spinner);
+            assertTrue(secondTop > firstTop + 4);
+            assertTrue(firstTop >= expanded);
+            swipe.onNestedPreScroll(grid, 0, 12, new int[2]);
+            assertTrue(visibleSpinnerTop(spinner) < secondTop);
+            assertTrue(visibleSpinnerTop(spinner) >= expanded);
+            swipe.onStopNestedScroll(grid);
+            assertFalse(swipe.isRefreshing());
+            finishSpinnerAnimation(spinner);
+            assertEquals(0f, spinner.getScaleY(), 0f);
+
+            bar.setTranslationY(-expanded);
+            indicator.updateAnchor();
+            swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
+            swipe.onNestedScroll(grid, 0, 0, 0, -90);
+            float pulledTop = spinner.getY();
+            swipe.onStopNestedScroll(grid);
+            assertTrue(swipe.isRefreshing());
+            finishSpinnerAnimation(spinner);
+            assertTrue(spinner.getY() < pulledTop);
+            assertEquals(scrim.getBottom() + 12f, spinner.getY(), 0f);
+
+            bar.setTranslationY(0);
+            indicator.updateAnchor();
+            assertTrue(swipe.isRefreshing());
+            assertEquals(expanded + 12f, spinner.getY(), 0f);
+
+            // Dispatch the same native end callback that invokes OnRefreshListener. No section
+            // has been selected, so refresh(false) has no progress or data callback to send.
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+            idle(1);
+            assertFalse(swipe.isRefreshing());
+            assertEquals(View.GONE, spinner.getVisibility());
+
+            int sectionId = MediaGroup.TYPE_HOME;
+            ReflectionHelpers.setField(presenter, "mCurrentSection",
+                    new BrowseSection(sectionId, "Home", BrowseSection.TYPE_ROW, 0, false));
+            Map<Integer, Observable<List<MediaGroup>>> rowSources = ReflectionHelpers.getField(presenter, "mRowMapping");
+            PublishSubject<List<MediaGroup>> request = PublishSubject.create();
+            rowSources.put(sectionId, request);
+
+            swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
+            swipe.onNestedScroll(grid, 0, 0, 0, -90);
+            swipe.onStopNestedScroll(grid);
+            finishSpinnerAnimation(spinner);
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+            assertTrue(request.hasObservers());
+            indicator.clearTapFeedback(); // an unrelated progress callback while the feed is loading
+            idle(250);
+            assertTrue(swipe.isRefreshing());
+            assertEquals(View.VISIBLE, spinner.getVisibility());
+            assertFalse(activity.mPull.hasReplacement()); // the clear-before-load is not a result
+            assertEquals("old-card", activity.mAdapter.getCurrentList().get(0).videoId);
+
+            MediaItem card = (MediaItem) Proxy.newProxyInstance(MediaItem.class.getClassLoader(),
+                    new Class<?>[] {MediaItem.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getTitle" -> "First Home card";
+                        case "getVideoId" -> "home-card";
+                        default -> method.getReturnType().isPrimitive()
+                                ? Array.get(Array.newInstance(method.getReturnType(), 1), 0) : null;
+                    });
+            MediaGroup result = (MediaGroup) Proxy.newProxyInstance(MediaGroup.class.getClassLoader(),
+                    new Class<?>[] {MediaGroup.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getTitle" -> "Home";
+                        case "getType" -> sectionId;
+                        case "getMediaItems" -> List.of(card);
+                        case "isEmpty" -> false;
+                        default -> null;
+                    });
+            // Home removes this row before the activity sees it.
+            MediaGroup filtered = (MediaGroup) Proxy.newProxyInstance(MediaGroup.class.getClassLoader(),
+                    new Class<?>[] {MediaGroup.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getTitle" -> "News";
+                        case "equals" -> proxy == args[0];
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        default -> method.invoke(result, args);
+                    });
+            request.onNext(new ArrayList<>(List.of(filtered)));
+            assertTrue(request.hasObservers());
+            idle(1);
+            assertTrue(swipe.isRefreshing());
+            assertEquals("old-card", activity.mAdapter.getCurrentList().get(0).videoId);
+
+            request.onNext(new ArrayList<>(List.of(result)));
+            assertEquals(1, activity.mLoadedCards);
+            assertTrue(request.hasObservers()); // Home can stay subscribed after its first page.
+            idle(1);
+            assertTrue(swipe.isRefreshing()); // the network delivered, but the list has not drawn
+            assertEquals("old-card", activity.mAdapter.getCurrentList().get(0).videoId);
+            activity.mDiffWork.removeFirst().run(); // commit the replacement
+            assertEquals("home-card", activity.mAdapter.getCurrentList().get(0).videoId);
+            assertTrue(swipe.isRefreshing());
+            layoutFeed(root);
+            grid.getViewTreeObserver().dispatchOnPreDraw();
+            idle(1);
+            assertFalse(swipe.isRefreshing());
+            assertEquals(View.GONE, spinner.getVisibility());
+            request.onComplete();
+
+            // Hiding the spinner on pause leaves the outstanding replacement alive.
+            PublishSubject<List<MediaGroup>> pausedRequest = PublishSubject.create();
+            rowSources.put(sectionId, pausedRequest);
+            swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
+            swipe.onNestedScroll(grid, 0, 0, 0, -90);
+            swipe.onStopNestedScroll(grid);
+            finishSpinnerAnimation(spinner);
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+            indicator.clear();
+            assertEquals(View.GONE, spinner.getVisibility());
+            pausedRequest.onNext(new ArrayList<>(List.of(result)));
+            assertEquals(2, activity.mLoadedCards);
+            activity.mDiffWork.removeFirst().run();
+            layoutFeed(root);
+            grid.getViewTreeObserver().dispatchOnPreDraw();
+            pausedRequest.onComplete();
+            assertEquals(1, activity.mAdapter.getItemCount());
+
+            // A fresh Home response can also arrive inside AndroidX's OnRefreshListener.
+            rowSources.put(sectionId, Observable.just(new ArrayList<>(List.of(result))));
+            swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
+            swipe.onNestedScroll(grid, 0, 0, 0, -90);
+            swipe.onStopNestedScroll(grid);
+            finishSpinnerAnimation(spinner);
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+            assertEquals(3, activity.mLoadedCards);
+            assertTrue(swipe.isRefreshing());
+            idle(1);
+            assertTrue(swipe.isRefreshing());
+            activity.mDiffWork.removeFirst().run();
+            layoutFeed(root);
+            grid.getViewTreeObserver().dispatchOnPreDraw();
+            idle(1);
+            assertFalse(swipe.isRefreshing());
+            assertEquals(View.GONE, spinner.getVisibility());
+        }
+    }
+
+    private static void layoutFeed(View root) {
+        root.measure(View.MeasureSpec.makeMeasureSpec(411, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 411, 900);
+    }
+
+    public static class RefreshActivity extends Activity implements BrowseView {
+        final ArrayDeque<Runnable> mDiffWork = new ArrayDeque<>();
+        int mLoadedCards;
+        MobileBrowseActivity.FeedPull mPull;
+        ListAdapter<Video, RecyclerView.ViewHolder> mAdapter;
+        RecyclerView mGrid;
+
+        void attachFeed(RecyclerView grid) {
+            mGrid = grid;
+            mGrid.setLayoutManager(new LinearLayoutManager(this));
+            var diff = new DiffUtil.ItemCallback<Video>() {
+                @Override public boolean areItemsTheSame(Video a, Video b) { return a.videoId.equals(b.videoId); }
+                @Override public boolean areContentsTheSame(Video a, Video b) { return a == b; }
+            };
+            mAdapter = new ListAdapter<>(new AsyncDifferConfig.Builder<>(diff)
+                    .setBackgroundThreadExecutor(mDiffWork::add).setMainThreadExecutor(Runnable::run).build()) {
+                @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+                    return new RecyclerView.ViewHolder(new TextView(parent.getContext())) {};
+                }
+                @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+                    ((TextView) holder.itemView).setText(getItem(position).title);
+                }
+            };
+            mGrid.setAdapter(mAdapter);
+            Video old = new Video();
+            old.videoId = "old-card";
+            old.title = "Displayed card";
+            mAdapter.submitList(List.of(old));
+        }
+
+        @Override public void addSection(int index, BrowseSection section) {}
+        @Override public void removeSection(BrowseSection section) {}
+        @Override public void removeAllSections() {}
+        @Override public void selectSection(int index, boolean focusOnContent) {}
+        @Override public void updateSection(VideoGroup group) {
+            MobileBrowseActivity.FeedPull pull = mPull;
+            if (pull.acceptReplacement(group.getVideos())) {
+                mLoadedCards += group.getVideos().size();
+                mAdapter.submitList(List.copyOf(group.getVideos()),
+                        () -> MobileBrowseActivity.afterGridLayout(mGrid, pull::finish));
+            }
+        }
+        @Override public void updateSection(SettingsGroup group) {}
+        @Override public void clearSection(BrowseSection section) {}
+        @Override public void selectSectionItem(int index) {}
+        @Override public void selectSectionItem(Video item) {}
+        @Override public void showError(ErrorFragmentData error) {}
+        @Override public void showProgressBar(boolean show) {}
+        @Override public boolean isProgressBarShowing() { return false; }
+        @Override public void focusOnContent() {}
+        @Override public boolean isEmpty() { return false; }
+        @Override public void updateBadge() {}
+    }
+
+    private static float visibleSpinnerTop(View spinner) {
+        return spinner.getY() + spinner.getHeight() * (1 - spinner.getScaleY()) / 2;
+    }
+
+    private static void finishSpinnerAnimation(View spinner) {
+        var animation = spinner.getAnimation();
+        animation.setStartTime(0);
+        animation.getTransformation(animation.getDuration(), new Transformation());
     }
 
     private void assertPodcastHint(String message, int inactiveIcon) {
