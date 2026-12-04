@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Phone video descriptions:** Open a scrollable details panel beneath the video to see the channel, available stats, and description while playback continues. Long descriptions start with a four-line preview, with links and timestamps active in both views. Close the panel to return to the same spot on the watch page.
+- **Phone video descriptions:** Open a scrollable details panel beneath the video to see the channel, available stats, and description while playback continues. Long descriptions start with a four-line preview, with YouTube emphasis, links, and timestamps preserved in both views. Close the panel to return to the same spot on the watch page.
 
 - **Watch later on phones:** Dragged rows use a solid background that matches the list in light and dark themes, including while the row settles into place.
 

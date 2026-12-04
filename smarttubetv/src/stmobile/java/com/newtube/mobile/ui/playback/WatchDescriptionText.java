@@ -43,6 +43,10 @@ final class WatchDescriptionText {
         void openUrl(Uri url);
     }
 
+    // YouTube's single-character emphasis markers must flank a word or phrase on one line.
+    private static final Pattern EMPHASIS = Pattern.compile(
+            "(?<![^\\s(\\[\\{\"“‘:])([*_\\-])(?![\\s*_\\-])"
+                    + "((?:(?!\\1)[^\\r\\n])+?)(?<![\\s\\\\])\\1(?!\\1)(?=$|[\\s\\p{P}])");
     private static final Pattern TIME = Pattern.compile(
             "(?<![\\p{L}\\d:/])(?:(\\d{1,4}):)?(\\d{1,4}):([0-5]\\d)(?![\\p{L}\\d:])");
     private static final Pattern HANDLE = Pattern.compile(
@@ -60,10 +64,16 @@ final class WatchDescriptionText {
             if (!validRange(text, run.start(), run.end())) continue;
             applyStyle(text, run);
             Link link = commandLink(run, videoId, actions);
-            if (link != null) addLink(links, link);
+            if (link != null) text.setSpan(link, run.start(), run.end(), SPAN_FLAGS);
         }
 
-        SpannableStringBuilder detected = new SpannableStringBuilder(description.text);
+        applyYouTubeEmphasis(text);
+        for (Link link : text.getSpans(0, text.length(), Link.class)) {
+            addLink(links, new Link(text.getSpanStart(link), text.getSpanEnd(link), link.action(), link.service()));
+            text.removeSpan(link);
+        }
+        String visibleText = text.toString();
+        SpannableStringBuilder detected = new SpannableStringBuilder(visibleText);
         Linkify.addLinks(detected, Linkify.WEB_URLS);
         for (URLSpan span : detected.getSpans(0, detected.length(), URLSpan.class)) {
             Link link = urlLink(detected.getSpanStart(span), detected.getSpanEnd(span),
@@ -71,14 +81,14 @@ final class WatchDescriptionText {
             if (link != null) addLink(links, link);
         }
 
-        Matcher handles = HANDLE.matcher(description.text);
+        Matcher handles = HANDLE.matcher(visibleText);
         while (handles.find()) {
             Uri channel = new Uri.Builder().scheme("https").authority("www.youtube.com")
                     .appendPath(handles.group()).build();
             addLink(links, new Link(handles.start(), handles.end(), () -> actions.openUrl(channel), Service.YOUTUBE));
         }
 
-        Matcher times = TIME.matcher(description.text);
+        Matcher times = TIME.matcher(visibleText);
         while (times.find()) {
             long hours = times.group(1) != null ? Long.parseLong(times.group(1)) : 0;
             long minutes = Long.parseLong(times.group(2));
@@ -87,7 +97,7 @@ final class WatchDescriptionText {
             addLink(links, new Link(times.start(), times.end(), () -> actions.seek(seconds * 1000), null));
         }
 
-        // Insert icons from the end so model offsets always refer to the original UTF-16 text.
+        // Insert icons from the end so positions continue to refer to the normalized text.
         links.sort(Comparator.comparingInt(Link::start).reversed());
         for (Link link : links) {
             int extra = link.service() == null ? 0 : insertIcon(context, text, link.start(), link.service());
@@ -98,6 +108,40 @@ final class WatchDescriptionText {
             }, link.start(), link.end() + extra, SPAN_FLAGS);
         }
         return text;
+    }
+
+    private static void applyYouTubeEmphasis(SpannableStringBuilder text) {
+        Matcher matcher = EMPHASIS.matcher(text.toString());
+        if (!matcher.find()) return;
+        SpannableStringBuilder rawUrls = new SpannableStringBuilder(text.toString());
+        Linkify.addLinks(rawUrls, Linkify.WEB_URLS);
+        List<int[]> delimiters = new ArrayList<>();
+        do {
+            int opening = matcher.start();
+            if (insideUrl(rawUrls, opening)) continue;
+            int start = matcher.start(2);
+            int end = matcher.end(2);
+            switch (text.charAt(matcher.start())) {
+                case '*': text.setSpan(new StyleSpan(Typeface.BOLD), start, end, SPAN_FLAGS); break;
+                case '_': text.setSpan(new StyleSpan(Typeface.ITALIC), start, end, SPAN_FLAGS); break;
+                case '-': text.setSpan(new StrikethroughSpan(), start, end, SPAN_FLAGS); break;
+                default: throw new AssertionError("Unexpected emphasis marker");
+            }
+            delimiters.add(new int[] {opening, end});
+        } while (matcher.find());
+        // The builder adjusts existing UTF-16 span ranges as each delimiter is removed.
+        for (int i = delimiters.size() - 1; i >= 0; i--) {
+            int[] pair = delimiters.get(i);
+            text.delete(pair[1], pair[1] + 1);
+            text.delete(pair[0], pair[0] + 1);
+        }
+    }
+
+    private static boolean insideUrl(Spanned urls, int offset) {
+        for (URLSpan link : urls.getSpans(offset, offset + 1, URLSpan.class)) {
+            if (urls.getSpanStart(link) < offset) return true;
+        }
+        return false;
     }
 
     private static boolean validRange(CharSequence text, int start, int end) {
