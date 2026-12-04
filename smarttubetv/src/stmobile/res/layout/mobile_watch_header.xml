@@ -12,19 +12,39 @@
     android:screenReaderFocusable="true"
     android:orientation="vertical"
     android:paddingHorizontal="@dimen/mobile_watch_content_padding"
-    android:paddingTop="16dp"
     android:paddingBottom="4dp">
 
-    <com.newtube.mobile.ui.playback.FadingWatchTextView
-        android:id="@+id/mobile_watch_title"
+    <LinearLayout
+        android:id="@+id/mobile_watch_title_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:singleLine="true"
-        android:fontFamily="sans-serif-medium"
-        android:maxLines="1"
-        android:textColor="@color/mobile_color_on_surface"
-        android:textSize="18sp"
-        tools:text="A great video title that may wrap across a couple of lines" />
+        android:gravity="top"
+        android:orientation="horizontal">
+
+        <com.newtube.mobile.ui.playback.FadingWatchTextView
+            android:id="@+id/mobile_watch_title"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="16dp"
+            android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:textColor="@color/mobile_color_on_surface"
+            android:textSize="18sp"
+            tools:text="A great video title that may wrap across a couple of lines" />
+
+        <ImageButton
+            android:id="@+id/mobile_watch_collapse"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_toolbar_touch"
+            android:contentDescription="@string/mobile_watch_collapse_description"
+            android:src="@drawable/ic_sheet_close"
+            android:visibility="gone" />
+
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/mobile_watch_meta_row"

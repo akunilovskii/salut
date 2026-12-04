@@ -12,6 +12,9 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.liskovsoft.smartyoutubetv2.tv.R;
 
+import java.util.HashMap;
+import java.util.Map;
+
 final class WatchLaterSwipe {
     interface Callback {
         boolean canRemove(RecyclerView.ViewHolder holder);
@@ -34,7 +37,8 @@ final class WatchLaterSwipe {
         int size = Math.round(24 * density);
         int inset = Math.round(20 * density);
         ItemTouchHelper helper = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP | ItemTouchHelper.DOWN, ItemTouchHelper.LEFT) {
-            private boolean mDragging;
+            private final Map<RecyclerView.ViewHolder, Drawable> mDragBackgrounds = new HashMap<>();
+            private RecyclerView.ViewHolder mDraggedHolder;
 
             @Override public boolean isLongPressDragEnabled() { return false; }
 
@@ -49,7 +53,11 @@ final class WatchLaterSwipe {
 
             @Override public void onSelectedChanged(RecyclerView.ViewHolder holder, int state) {
                 if (state == ItemTouchHelper.ACTION_STATE_DRAG && holder != null) {
-                    mDragging = true;
+                    mDraggedHolder = holder;
+                    if (!mDragBackgrounds.containsKey(holder)) {
+                        mDragBackgrounds.put(holder, holder.itemView.getBackground());
+                        holder.itemView.setBackgroundResource(R.drawable.bg_watch_later_drag);
+                    }
                     callback.onDragStart(holder);
                 }
                 super.onSelectedChanged(holder, state);
@@ -57,8 +65,12 @@ final class WatchLaterSwipe {
 
             @Override public void clearView(@NonNull RecyclerView view, @NonNull RecyclerView.ViewHolder holder) {
                 super.clearView(view, holder);
-                if (mDragging) {
-                    mDragging = false;
+                // A released row retains its surface until the recovery animation ends here.
+                if (mDragBackgrounds.containsKey(holder)) {
+                    holder.itemView.setBackground(mDragBackgrounds.remove(holder));
+                }
+                if (holder == mDraggedHolder) {
+                    mDraggedHolder = null;
                     callback.onDragEnd();
                 }
             }

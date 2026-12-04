@@ -409,4 +409,5 @@
     <string name="mobile_link_guide_check">Проверить настройку</string>
     <string name="mobile_link_guide_ready">Открывается в Salut</string>
     <string name="mobile_link_guide_missing">Не назначен Salut</string>
+    <string name="mobile_watch_collapse_description">Свернуть описание</string>
 </resources>

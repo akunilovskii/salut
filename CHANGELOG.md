@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Phone video descriptions:** Tap the X beside the first title line to collapse the inline description while playback continues.
+
+- **Watch later on phones:** Dragged rows use a solid background that matches the list in light and dark themes, including while the row settles into place.
+
 - **Phone Browse:** The pull-to-refresh spinner follows the drag below the visible header and retreats when released early. During a refresh, the current cards stay visible until the new feed is ready to draw.
 
 - **Sleep timer:** Using video or podcast player controls restarts the selected interval, including when resuming from the screen or a headset after the timer pauses playback.
