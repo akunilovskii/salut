@@ -6,6 +6,7 @@ import android.text.TextUtils;
 
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat;
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.sharedutils.helpers.Helpers;
@@ -536,7 +537,10 @@ public class VideoLoaderController extends BasePlayerController {
 
         getVideo().sync(formatInfo);
         if (requestedId != null && requestedId.equals(getVideo().videoId)) {
-            player.onWatchBroadcast(requestedId, formatInfo.getLiveBroadcast());
+            LiveBroadcast broadcast = formatInfo.getLiveBroadcast();
+            if (broadcast != null && broadcast.state() != LiveBroadcast.State.UNKNOWN) {
+                player.onWatchBroadcast(requestedId, broadcast);
+            }
         }
 
         // A deep-link open starts with an id-only Video, so nothing has painted a title yet. If the
