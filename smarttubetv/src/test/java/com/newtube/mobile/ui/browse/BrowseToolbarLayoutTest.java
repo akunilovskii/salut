@@ -170,9 +170,14 @@ public class BrowseToolbarLayoutTest {
                     });
             // Home removes this row before the activity sees it.
             MediaGroup filtered = (MediaGroup) Proxy.newProxyInstance(MediaGroup.class.getClassLoader(),
-                    new Class<?>[] {MediaGroup.class}, (proxy, method, args) ->
-                            method.getName().equals("getTitle") ? "News" : method.invoke(result, args));
+                    new Class<?>[] {MediaGroup.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getTitle" -> "News";
+                        case "equals" -> proxy == args[0];
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        default -> method.invoke(result, args);
+                    });
             request.onNext(new ArrayList<>(List.of(filtered)));
+            assertTrue(request.hasObservers());
             idle(1);
             assertTrue(swipe.isRefreshing());
             assertEquals("old-card", activity.mAdapter.getCurrentList().get(0).videoId);
