@@ -253,7 +253,7 @@ internal data class MediaItemFormatInfoImpl(private val playerResult: PlayerResu
     override fun getLiveBroadcast(): LiveBroadcast {
         val details = playerResult.microformat?.playerMicroformatRenderer?.liveBroadcastDetails
         return LiveBroadcast.fromPlayer(details?.startTimestamp, details?.endTimestamp, details?.isLiveNow,
-            _isLive, _isLiveContent, videoDetails?.isPostLiveDvr == true, _playabilityStatus)
+            videoDetails?.isLive, _isLiveContent, videoDetails?.isPostLiveDvr == true, videoDetails?.isUpcoming == true, _playabilityStatus)
     }
 
     override fun getUploadDate() = _uploadDate
