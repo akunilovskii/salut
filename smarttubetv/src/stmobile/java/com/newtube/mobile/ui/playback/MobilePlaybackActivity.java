@@ -57,7 +57,6 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.NestedScrollView;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -72,6 +71,7 @@ import com.google.android.material.button.MaterialButton;
 import com.liskovsoft.smartyoutubetv2.tv.BuildConfig;
 import com.liskovsoft.mediaserviceinterfaces.LiveChatService;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaDescription;
 import com.liskovsoft.mediaserviceinterfaces.data.NotificationState;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
@@ -125,6 +125,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil;
+import com.liskovsoft.smartyoutubetv2.common.utils.IntentExtractor;
 import com.liskovsoft.smartyoutubetv2.common.utils.ClickbaitRemover;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.SuggestionsController;
@@ -264,9 +265,12 @@ public class MobilePlaybackActivity extends MobileActivity
     private TextView mWatchTitle;
     private TextView mWatchMeta;
     private View mWatchHeader;
-    private View mWatchExpand;
-    private View mWatchCollapse;
-    private TextView mWatchDescription;
+    private WatchDetailsPanel mWatchDetails;
+    private MediaDescription mWatchDescription;
+    private String mWatchViews;
+    private String mWatchDate;
+    private String mWatchChannelId;
+    private String mWatchAvatarUrl;
     private View mWatchActionsRow;
     private View mWatchChannelControls;
     private View mWatchLike;
@@ -372,7 +376,6 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private Video mWatchVideo;
     private String mWatchVideoId;
-    private boolean mDescriptionExpanded;
 
     /**
      * Keep the portrait video box tied to the width the watch page actually receives. Display
@@ -753,9 +756,6 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchTitle = findViewById(R.id.mobile_watch_title);
         mWatchMeta = findViewById(R.id.mobile_watch_meta);
         mWatchHeader = findViewById(R.id.mobile_watch_header);
-        mWatchExpand = findViewById(R.id.mobile_watch_expand);
-        mWatchCollapse = findViewById(R.id.mobile_watch_collapse);
-        mWatchDescription = findViewById(R.id.mobile_watch_description);
         mWatchActionsRow = findViewById(R.id.mobile_watch_actions_row);
         mWatchChannelControls = findViewById(R.id.mobile_watch_channel_controls);
         mWatchLike = findViewById(R.id.mobile_watch_like);
@@ -1084,11 +1084,8 @@ public class MobilePlaybackActivity extends MobileActivity
         mQueueHeader.setOnClickListener(v -> toggleQueueExpanded());
 
         // The title and metadata form one description action, including their outer padding.
-        mWatchHeader.setOnClickListener(v -> toggleDescription());
-        mWatchCollapse.setOnClickListener(v -> toggleDescription());
-        ViewCompat.replaceAccessibilityAction(mWatchHeader,
-                AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
-                getString(R.string.mobile_watch_description), (view, arguments) -> view.performClick());
+        mWatchDetails = new WatchDetailsPanel(this, findViewById(R.id.mobile_watch_details), mWatchScroll,
+                mWatchHeader, this::prepareWatchDetails, this::openCurrentChannel, mDescriptionActions);
 
         // Actions row. Like/Dislike/Subscribe go through the presenter's onButtonClicked vocabulary
         // (R.id.action_*); the controller flips the visual state back via setButtonState. Share fires
@@ -1187,6 +1184,7 @@ public class MobilePlaybackActivity extends MobileActivity
             if (mWatchScroll != null) {
                 mWatchScroll.setVisibility(View.GONE);
             }
+            if (mWatchDetails != null) mWatchDetails.setSuspended(true);
             // Fullscreen hides an open comments panel and keeps its place for portrait.
             if (mCommentsPanel != null) {
                 mCommentsPanel.setSuspended(true);
@@ -1214,6 +1212,7 @@ public class MobilePlaybackActivity extends MobileActivity
             if (mCommentsPanel != null) {
                 mCommentsPanel.setSuspended(false);
             }
+            if (mWatchDetails != null) mWatchDetails.setSuspended(false);
             // Portrait already presents the complete title immediately below the video. Repeating
             // it in the overlay squeezes five useful controls into half the top bar and makes the
             // player look crowded, especially for two-line titles.
@@ -1750,6 +1749,7 @@ public class MobilePlaybackActivity extends MobileActivity
             if (mCommentsPanel != null) {
                 mCommentsPanel.closeImmediately();
             }
+            if (mWatchDetails != null) mWatchDetails.close();
         }
         Utils.removeCallbacks(mPrefetchComments);
     }
@@ -1796,6 +1796,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mPodcastPreferences.unregisterOnSharedPreferenceChangeListener(mPodcastListener);
         if (mWatchSubscription != null) mWatchSubscription.cancel();
         if (mChannelAvatar != null) mChannelAvatar.cancel();
+        if (mWatchDetails != null) mWatchDetails.release();
         DownloadRegistry.instance(this).removeListener(mDownloadsListener);
         MobileSheets.setPlayerShown(false, false);
         cancelAutoHide();
@@ -1998,6 +1999,7 @@ public class MobilePlaybackActivity extends MobileActivity
         View freshArea = fresh.findViewById(R.id.mobile_watch_area);
         List<RecyclerView> lists = new ArrayList<>();
         int skipped = freshArea != null ? ThemeRefresh.copyColors(liveArea, freshArea, lists) : 1;
+        if (mWatchDetails != null) mWatchDetails.refreshText();
         if (mCommentsPanel != null) {
             mCommentsPanel.onThemeChanged(); // before its rows are rebound
         }
@@ -2171,6 +2173,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mTimeBar != null) {
             mTimeBar.setAlpha(content);
         }
+        if (mWatchDetails != null) mWatchDetails.setMorphAlpha(content);
         if (mCommentsPanel != null) {
             mCommentsPanel.setMorphAlpha(content);
         }
@@ -2706,6 +2709,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mWatchScroll != null) {
             mWatchScroll.setVisibility(View.GONE);
         }
+        if (mWatchDetails != null) mWatchDetails.setSuspended(true);
         if (mCommentsPanel != null) {
             mCommentsPanel.setSuspended(true);
         }
@@ -6001,6 +6005,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mTimeBar != null) {
             mTimeBar.setAlpha(contentAlpha); // outside the controls since NEWTUBE(seek bar): fade it too
         }
+        if (mWatchDetails != null) mWatchDetails.setMorphAlpha(contentAlpha);
         if (mCommentsPanel != null) {
             mCommentsPanel.setMorphAlpha(contentAlpha);
         }
@@ -6093,6 +6098,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mTimeBar != null) {
             mTimeBar.setAlpha(1f);
         }
+        if (mWatchDetails != null) mWatchDetails.setMorphAlpha(1f);
         if (mCommentsPanel != null) {
             mCommentsPanel.setMorphAlpha(1f);
         }
@@ -7981,9 +7987,11 @@ public class MobilePlaybackActivity extends MobileActivity
             mWatchDislikes = item.dislikeCount;
         }
         renderWatchMeta(false);
-        if (!TextUtils.isEmpty(item.description)) {
-            mWatchDescription.setText(item.description);
+        if (mWatchDescription == null && !TextUtils.isEmpty(item.description)) {
+            mWatchDescription = new MediaDescription(item.description, java.util.Collections.emptyList());
         }
+        if (mWatchChannelId == null) mWatchChannelId = item.channelId;
+        updateOpenWatchDetails();
     }
 
     private void renderWatchMeta(boolean fade) {
@@ -8000,8 +8008,12 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void resetWatchHeader() {
-        mDescriptionExpanded = false;
-        mWatchDescription.setText(null);
+        if (mWatchDetails != null) mWatchDetails.close();
+        mWatchDescription = null;
+        mWatchViews = null;
+        mWatchDate = null;
+        mWatchChannelId = null;
+        mWatchAvatarUrl = null;
         mWatchMeta.setText(null);
         mWatchAuthor = null;
         mWatchHandle = null;
@@ -8010,7 +8022,6 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchDislikes = null;
         mWatchNotificationStates = null;
         mWatchSubscription.reset();
-        renderDescriptionExpansion();
         // Hold the Comments entry during loading to keep recommendations from shifting.
         mChannelAvatar.bind(mWatchVideo != null ? mWatchVideo.channelId : null, null);
 
@@ -8119,9 +8130,19 @@ public class MobilePlaybackActivity extends MobileActivity
                 mWatchMetaDetails = meta;
             }
 
+            if (!TextUtils.isEmpty(views)) mWatchViews = views;
+            String absoluteDate = metadata.getPublishedDate();
+            String detailsDate = !TextUtils.isEmpty(absoluteDate)
+                    ? absoluteDate.replaceFirst("(?i)^(published|premiered|streamed live) on ", "")
+                    : date;
+            if (!TextUtils.isEmpty(detailsDate)) mWatchDate = detailsDate;
+            MediaDescription rich = metadata.getStructuredDescription();
             String description = metadata.getDescription();
-            if (!TextUtils.isEmpty(description)) {
-                mWatchDescription.setText(description);
+            if (rich != null) {
+                mWatchDescription = rich;
+            } else if (!TextUtils.isEmpty(description)
+                    && (mWatchDescription == null || mWatchDescription.runs.isEmpty())) {
+                mWatchDescription = new MediaDescription(description, java.util.Collections.emptyList());
             }
 
             if (!TextUtils.isEmpty(metadata.getAuthor())) {
@@ -8135,6 +8156,8 @@ public class MobilePlaybackActivity extends MobileActivity
             mChannelAvatar.bind(!TextUtils.isEmpty(metadata.getChannelId()) ? metadata.getChannelId()
                     : mWatchVideo != null ? mWatchVideo.channelId : null, metadata.getAuthorImageUrl());
             mChannelAvatar.loadProfileIfMissing();
+            if (!TextUtils.isEmpty(metadata.getChannelId())) mWatchChannelId = metadata.getChannelId();
+            if (!TextUtils.isEmpty(metadata.getAuthorImageUrl())) mWatchAvatarUrl = metadata.getAuthorImageUrl();
 
             // Counts: prefer the real values already synced onto the Video; fall back to metadata.
             if (TextUtils.isEmpty(mWatchLikes) && !TextUtils.isEmpty(metadata.getLikeCount())) {
@@ -8146,6 +8169,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 mWatchDislikes = metadata.getDislikeCount();
             }
             renderWatchMeta(true);
+            updateOpenWatchDetails();
 
             // Initial like/dislike/subscribe button states (also pushed by PlayerUIController.onMetadata).
             setButtonState(R.id.action_thumbs_up,
@@ -8204,32 +8228,72 @@ public class MobilePlaybackActivity extends MobileActivity
         return PlayerTweaksData.instance(this).isReturnYouTubeDislikeEnabled();
     }
 
-    private void toggleDescription() {
-        if (TextUtils.isEmpty(mWatchDescription.getText()) && TextUtils.isEmpty(mWatchTitle.getText())) {
-            return;
-        }
-
-        mDescriptionExpanded = !mDescriptionExpanded;
-        // Animate the content column as the inline description expands and collapses.
-        ViewGroup content = (ViewGroup) mWatchDescription.getParent();
-        if (content != null) {
-            androidx.transition.TransitionManager.beginDelayedTransition(content,
-                    new androidx.transition.AutoTransition().setDuration(180));
-        }
-        renderDescriptionExpansion();
+    private boolean prepareWatchDetails() {
+        if (TextUtils.isEmpty(mWatchTitle.getText()) && mWatchDescription == null) return false;
+        bindWatchDetails();
+        return true;
     }
 
-    private void renderDescriptionExpansion() {
-        mWatchDescription.setVisibility(mDescriptionExpanded ? View.VISIBLE : View.GONE);
-        // Expanded: let the views/date line wrap so long localized dates (e.g. "29 de des. 2019"
-        // behind a wordy label) are fully readable instead of ellipsized.
-        mWatchMeta.setSingleLine(!mDescriptionExpanded);
-        mWatchMeta.setMaxLines(mDescriptionExpanded ? Integer.MAX_VALUE : 1);
-        mWatchTitle.setSingleLine(!mDescriptionExpanded);
-        mWatchTitle.setMaxLines(mDescriptionExpanded ? Integer.MAX_VALUE : 1);
-        mWatchExpand.setVisibility(mDescriptionExpanded ? View.GONE : View.VISIBLE);
-        mWatchCollapse.setVisibility(mDescriptionExpanded ? View.VISIBLE : View.GONE);
+    private void updateOpenWatchDetails() {
+        if (mWatchDetails != null && mWatchDetails.isOpen()) bindWatchDetails();
     }
+
+    private void bindWatchDetails() {
+        String likes = TextUtils.isEmpty(mWatchLikes) ? null
+                : getString(R.string.mobile_watch_likes_count, mWatchLikes);
+        mWatchDetails.bind(mWatchVideoId, mWatchTitle.getText(), mWatchAuthor, mWatchChannelId,
+                mWatchAvatarUrl, likes, mWatchViews, mWatchDate, mWatchDescription);
+    }
+
+    private final WatchDescriptionText.Actions mDescriptionActions = new WatchDescriptionText.Actions() {
+        @Override public void seek(long positionMs) {
+            long duration = mCastSessionManager != null && mCastSessionManager.isConnected()
+                    ? mCastSessionManager.getDurationMs() : mExoPlayerController != null ? getDurationMs() : 0;
+            if (duration <= 0 || positionMs < duration) seekFromList(positionMs, null);
+        }
+
+        @Override public void openVideo(String videoId, int seconds) {
+            if (TextUtils.equals(videoId, mWatchVideoId)) return;
+            Video video = Video.from(videoId);
+            video.startTimeSeconds = Math.max(0, seconds);
+            onRelatedClicked(video);
+        }
+
+        @Override public void openChannel(String channelId) {
+            Video channel = new Video();
+            channel.channelId = channelId;
+            MiniPlayerBridge.prepareNavigation(MobilePlaybackActivity.this);
+            MediaServiceManager.chooseChannelPresenter(MobilePlaybackActivity.this, channel);
+        }
+
+        @Override public void openUrl(android.net.Uri url) {
+            Intent intent = new Intent(Intent.ACTION_VIEW, url);
+            if (WatchDescriptionText.hostMatches(url.getHost(), "youtube.com")
+                    || WatchDescriptionText.hostMatches(url.getHost(), "youtu.be")) {
+                if (TextUtils.equals(mWatchVideoId,
+                        IntentExtractor.extractVideoId(intent))) {
+                    long start = IntentExtractor.extractVideoTimeMs(intent);
+                    if (start >= 0) {
+                        seek(start);
+                        return;
+                    }
+                }
+                intent.setPackage(getPackageName());
+            }
+            try {
+                startActivity(intent);
+            } catch (android.content.ActivityNotFoundException ignored) {
+                if (intent.getPackage() != null) {
+                    intent.setPackage(null);
+                    try {
+                        startActivity(intent);
+                    } catch (android.content.ActivityNotFoundException unavailable) {
+                        // No app can handle this link.
+                    }
+                }
+            }
+        }
+    };
 
     /** Route Like / Dislike / Subscribe through the presenter's onButtonClicked vocabulary. */
     private void onActionButtonClicked(int actionId) {

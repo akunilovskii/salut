@@ -9,6 +9,7 @@ public interface MediaItemMetadata {
     String getTitle();
     CharSequence getSecondTitle();
     String getDescription();
+    default MediaDescription getStructuredDescription() { return null; }
     String getAuthor();
     default String getChannelHandle() { return null; }
     String getAuthorImageUrl();

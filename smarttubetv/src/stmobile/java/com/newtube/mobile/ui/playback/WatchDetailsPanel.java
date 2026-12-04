@@ -1,0 +1,206 @@
+package com.newtube.mobile.ui.playback;
+
+import android.icu.text.BreakIterator;
+import android.text.Layout;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.StaticLayout;
+import android.text.TextDirectionHeuristics;
+import android.text.TextUtils;
+import android.text.method.LinkMovementMethod;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+import androidx.core.widget.NestedScrollView;
+
+import com.liskovsoft.mediaserviceinterfaces.data.MediaDescription;
+import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.newtube.mobile.ui.common.ChannelAvatar;
+
+import java.util.function.BooleanSupplier;
+
+final class WatchDetailsPanel {
+    private static final int PREVIEW_LINES = 4;
+
+    private final View mRoot;
+    private final View mPage;
+    private final NestedScrollView mScroll;
+    private final TextView mTitle;
+    private final View mChannel;
+    private final TextView mAuthor;
+    private final ChannelAvatar mAvatar;
+    private final View mStats;
+    private final TextView mLikes;
+    private final TextView mViews;
+    private final TextView mDate;
+    private final View mCard;
+    private final TextView mBody;
+    private final TextView mToggle;
+    private final WatchDescriptionText.Actions mActions;
+    private final OnBackPressedCallback mBack = new OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() { close(); }
+    };
+    private boolean mOpen;
+    private boolean mSuspended;
+    private boolean mExpanded;
+    private int mPageAccessibility;
+    private MediaDescription mDescription;
+    private String mVideoId;
+    private Spanned mBodyText;
+    private CharSequence mPreview;
+    private int mPreviewWidth;
+
+    WatchDetailsPanel(ComponentActivity activity, View root, View page, View header,
+                      BooleanSupplier prepare, Runnable openChannel, WatchDescriptionText.Actions actions) {
+        mRoot = root;
+        mPage = page;
+        mActions = actions;
+        mScroll = root.findViewById(R.id.mobile_watch_details_scroll);
+        mTitle = root.findViewById(R.id.mobile_watch_details_title);
+        mChannel = root.findViewById(R.id.mobile_watch_details_channel);
+        mAuthor = root.findViewById(R.id.mobile_watch_details_author);
+        mAvatar = new ChannelAvatar((ImageView) root.findViewById(R.id.mobile_watch_details_avatar));
+        mStats = root.findViewById(R.id.mobile_watch_details_stats);
+        mLikes = root.findViewById(R.id.mobile_watch_details_likes);
+        mViews = root.findViewById(R.id.mobile_watch_details_views);
+        mDate = root.findViewById(R.id.mobile_watch_details_date);
+        mCard = root.findViewById(R.id.mobile_watch_details_card);
+        mBody = root.findViewById(R.id.mobile_watch_details_text);
+        mToggle = root.findViewById(R.id.mobile_watch_details_toggle);
+        root.findViewById(R.id.mobile_watch_details_close).setOnClickListener(view -> close());
+        activity.getOnBackPressedDispatcher().addCallback(activity, mBack);
+        header.setOnClickListener(view -> {
+            if (prepare.getAsBoolean()) open();
+        });
+        ViewCompat.replaceAccessibilityAction(header,
+                AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+                root.getResources().getString(R.string.mobile_watch_description), (view, arguments) -> view.performClick());
+        mChannel.setOnClickListener(view -> openChannel.run());
+        mBody.setMovementMethod(LinkMovementMethod.getInstance());
+        mToggle.setOnClickListener(view -> {
+            mExpanded = !mExpanded;
+            renderBody();
+        });
+        mBody.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != mPreviewWidth) renderBody();
+        });
+        ViewCompat.setAccessibilityPaneTitle(root, root.getResources().getString(R.string.mobile_watch_description));
+    }
+
+    void bind(String videoId, CharSequence title, String author, String channelId, String avatarUrl,
+              String likes, String views, String date, MediaDescription description) {
+        mTitle.setText(title);
+        mAuthor.setText(author);
+        mChannel.setVisibility(TextUtils.isEmpty(author) ? View.GONE : View.VISIBLE);
+        mAvatar.bind(channelId, avatarUrl);
+        mAvatar.loadProfileIfMissing();
+
+        boolean hasLikes = setStat(mLikes, likes);
+        boolean hasViews = setStat(mViews, views);
+        boolean hasDate = setStat(mDate, date);
+        mStats.setVisibility(hasLikes || hasViews || hasDate ? View.VISIBLE : View.GONE);
+
+        if (description == mDescription && TextUtils.equals(videoId, mVideoId)) return;
+        mDescription = description;
+        mVideoId = videoId;
+        refreshText();
+    }
+
+    private static boolean setStat(TextView view, String text) {
+        boolean available = !TextUtils.isEmpty(text);
+        view.setVisibility(available ? View.VISIBLE : View.GONE);
+        view.setText(text);
+        return available;
+    }
+
+    private void open() {
+        if (mOpen) return;
+        mExpanded = false;
+        mOpen = true;
+        renderBody();
+        updateVisibility();
+        mScroll.scrollTo(0, 0);
+    }
+
+    void close() {
+        if (!mOpen) return;
+        mOpen = false;
+        updateVisibility();
+    }
+
+    boolean isOpen() {
+        return mOpen;
+    }
+
+    void setSuspended(boolean suspended) {
+        mSuspended = suspended;
+        updateVisibility();
+    }
+
+    private void updateVisibility() {
+        boolean visible = mOpen && !mSuspended;
+        mBack.setEnabled(visible);
+        // Keep the existing page laid out so closing details leaves its exact scroll position.
+        if (visible == (mRoot.getVisibility() == View.VISIBLE)) return;
+        if (visible) mPageAccessibility = mPage.getImportantForAccessibility();
+        mRoot.setVisibility(visible ? View.VISIBLE : View.GONE);
+        mPage.setImportantForAccessibility(visible ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                : mPageAccessibility);
+    }
+
+    void setMorphAlpha(float alpha) {
+        mRoot.setAlpha(alpha);
+    }
+
+    void release() {
+        mAvatar.cancel();
+    }
+
+    void refreshText() {
+        mBodyText = mDescription == null ? null :
+                WatchDescriptionText.render(mBody.getContext(), mDescription, mVideoId, mActions);
+        mPreviewWidth = -1;
+        renderBody();
+    }
+
+    private void renderBody() {
+        boolean hasText = !TextUtils.isEmpty(mBodyText);
+        mCard.setVisibility(hasText ? View.VISIBLE : View.GONE);
+        int width = mBody.getWidth();
+        if (hasText && width != mPreviewWidth) {
+            mPreviewWidth = width;
+            mPreview = width > 0 ? preview(mBodyText, mBody, width) : mBodyText;
+        }
+        boolean longText = hasText && mPreview != mBodyText;
+        mBody.setMaxLines(mExpanded ? Integer.MAX_VALUE : PREVIEW_LINES);
+        mBody.setEllipsize(mExpanded ? null : TextUtils.TruncateAt.END);
+        mBody.setText(!longText || mExpanded ? mBodyText : mPreview);
+        mToggle.setVisibility(longText ? View.VISIBLE : View.GONE);
+        mToggle.setText(mExpanded ? R.string.mobile_watch_description_collapse_text
+                : R.string.mobile_watch_description_more);
+    }
+
+    private static CharSequence preview(Spanned text, TextView view, int width) {
+        Layout layout = StaticLayout.Builder.obtain(text, 0, text.length(), view.getPaint(), width)
+                .setIncludePad(view.getIncludeFontPadding())
+                .setTextDirection(view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                        ? TextDirectionHeuristics.FIRSTSTRONG_RTL : TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                .setMaxLines(PREVIEW_LINES)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build();
+        int last = layout.getLineCount() - 1;
+        if (last < 0 || layout.getEllipsisCount(last) == 0) return text;
+        int offset = layout.getLineStart(last) + layout.getEllipsisStart(last);
+        BreakIterator characters = BreakIterator.getCharacterInstance();
+        characters.setText(text.toString());
+        if (!characters.isBoundary(offset)) offset = characters.preceding(offset);
+        while (offset > 0 && Character.isWhitespace(text.charAt(offset - 1))) offset--;
+        if (offset > 0 && text.charAt(offset - 1) == '\uFFFC') offset--;
+        return new SpannableStringBuilder(text, 0, offset).append('\u2026');
+    }
+}
