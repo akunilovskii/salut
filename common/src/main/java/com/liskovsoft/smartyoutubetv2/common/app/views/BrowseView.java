@@ -21,6 +21,11 @@ public interface BrowseView {
     boolean isProgressBarShowing();
     void focusOnContent();
     boolean isEmpty();
+
+    /** Whether an explicit grid reload still needs its first displayable replacement. */
+    default boolean isAwaitingRefreshReplacement() {
+        return false;
+    }
     void updateBadge();
 
     /**

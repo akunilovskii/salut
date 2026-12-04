@@ -172,6 +172,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private boolean mSectionWalkActive;
     /** The grid ran short while the walk was active: ask the shelf tail once the walk is done. */
     private boolean mTailDemanded;
+    @Nullable private Runnable mGridRefreshFinished;
     private int mTailDemandGridSize = -1;
 
     /**
@@ -1303,6 +1304,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 return;
             }
 
+            if (mGridRefreshFinished != null) {
+                finishGridRefresh();
+                return;
+            }
+
             // Every shelf is spent: fetch the section again and append what is new - what the
             // reader used to do by hand (back to the top, pull to refresh). Signed in, every fetch
             // of Home is a fresh mix; a round that adds too few cards ends the feed.
@@ -1355,23 +1361,49 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                                 // shelf now - a couple of times in a row at most (ShelfTail.onNothing).
                                 if (tail.onNothing(shelf)) {
                                     requestShelfPage(tail, tail.lastGridSize());
+                                } else {
+                                    finishGridRefresh();
                                 }
                             } else {
                                 Log.e(TAG, "shelf-tail error: %s", error.getMessage());
                                 tail.onFailed(shelf);
+                                finishGridRefresh();
                             }
                         },
                         () -> {
                             if (getView() != null) {
                                 getView().showProgressBar(false);
                             }
-                            if (!landed[0] && tail.onNothing(shelf)) {
+                            if (landed[0]) {
+                                continueGridRefresh(tail);
+                            } else if (tail.onNothing(shelf)) {
                                 requestShelfPage(tail, tail.lastGridSize());
+                            } else {
+                                finishGridRefresh();
                             }
                         }
                 );
 
         mActions.add(action);
+    }
+
+    private void continueGridRefresh(ShelfTail<VideoGroup> tail) {
+        if (mGridRefreshFinished == null) {
+            return;
+        }
+        BrowseView view = getView();
+        if (view != null && view.isAwaitingRefreshReplacement()) {
+            // The retained list contributes no cards to this reload's paging budget.
+            requestShelfPage(tail, 0);
+        } else {
+            finishGridRefresh();
+        }
+    }
+
+    private void finishGridRefresh() {
+        Runnable finished = mGridRefreshFinished;
+        mGridRefreshFinished = null;
+        finishRefresh(finished);
     }
 
     private void updateVideoGrid(BrowseSection section, Observable<MediaGroup> group, int column,
@@ -1413,7 +1445,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             mTailDemanded = false;
         }
 
-        Disposable updateAction = trackRefresh(group, onFinished)
+        if (pageTail != null) {
+            mGridRefreshFinished = onFinished;
+        }
+        Disposable updateAction = trackRefresh(group, pageTail == null ? onFinished : null)
                 .subscribe(
                         mediaGroup -> {
                             getView().showProgressBar(false);
@@ -1447,9 +1482,13 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                                 mTailDemanded = false;
                             }
                             handleLoadError(error);
+                            if (pageTail != null) {
+                                finishGridRefresh();
+                            }
                         }, () -> {
                             if (pageTail != null) {
                                 onSectionWalkCompleted(pageTail);
+                                continueGridRefresh(pageTail);
                             }
                             handleLoadError(null);
                         });
@@ -1582,6 +1621,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mSectionWalkActive = false;
         mTailDemanded = false;
         RxHelper.disposeActions(mActions);
+        finishGridRefresh();
         for (ShelfTail<VideoGroup> tail : mShelfTails.values()) {
             tail.onCancelled(); // its shelf page (if any) was one of the disposed actions
         }
