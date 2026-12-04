@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Phone Browse:** The pull-to-refresh spinner follows the pull below the visible header, settles with a small gap while refreshing, and retreats when released early.
+- **Phone Browse:** The pull-to-refresh spinner follows the drag below the visible header and retreats when released early. During a refresh, the current cards stay visible until the new feed is ready to draw.
 
 - **Sleep timer:** Using video or podcast player controls restarts the selected interval, including when resuming from the screen or a headset after the timer pauses playback.
 

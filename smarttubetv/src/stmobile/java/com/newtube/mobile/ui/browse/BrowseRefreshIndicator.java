@@ -29,6 +29,9 @@ final class BrowseRefreshIndicator {
         // Start half a circle above the resting position. Native scaling keeps the
         // visible circle below the header even at the beginning of a short pull.
         swipe.setProgressViewOffset(true, gap - swipe.getProgressCircleDiameter() / 2, gap);
+        // AndroidX uses this for both its drag travel and overshoot resistance. The release
+        // still targets the 12 dp end offset and keeps the original refresh threshold.
+        swipe.setSlingshotDistance(Math.round(44 * swipe.getResources().getDisplayMetrics().density));
 
         View.OnLayoutChangeListener update = (view, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> updateAnchor();
