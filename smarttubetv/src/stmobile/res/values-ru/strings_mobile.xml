@@ -88,6 +88,8 @@
     <string name="mobile_comments_try_again">Попробовать снова</string>
     <string name="mobile_comments_sign_in_to_comment">Войдите, чтобы комментировать</string>
     <string name="mobile_comments_more">Ещё действия</string>
+    <string name="mobile_comments_edit">Редактировать</string>
+    <string name="mobile_comments_edit_failed">Не удалось сохранить комментарий</string>
     <string name="mobile_comments_delete">Удалить</string>
     <string name="mobile_comments_delete_title">Удалить комментарий?</string>
     <string name="mobile_comments_delete_reply_title">Удалить ответ?</string>
@@ -110,6 +112,8 @@
     <string name="mobile_back">Назад</string>
     <string name="mobile_search_hint">Поиск видео</string>
     <string name="mobile_search_button">Поиск</string>
+    <string name="mobile_channel_search">Поиск по каналу</string>
+    <string name="mobile_channel_search_close">Закрыть поиск по каналу</string>
     <string name="mobile_search_voice">Голосовой поиск</string>
     <string name="mobile_search_insert">Уточнить этот поиск</string>
     <string name="mobile_search_clear">Очистить поиск</string>

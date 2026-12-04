@@ -422,15 +422,20 @@ internal open class BrowseService2 {
         return getChannelSearchWeb(channelId, query)
     }
 
-    private fun getChannelSearchWeb(channelId: String?, query: String?, auth: Boolean = false): MediaGroup? {
+    fun getChannelVideoSearch(channelId: String?, query: String): MediaGroup? {
+        if (channelId?.startsWith("UC") != true) return null
+        return getChannelSearchWeb(channelId, query, channelSearchId = channelId)
+    }
+
+    private fun getChannelSearchWeb(channelId: String?, query: String?, channelSearchId: String? = null): MediaGroup? {
         if (channelId == null || query == null) {
             return null
         }
 
-        val options = MediaGroupOptions.create(MediaGroup.TYPE_CHANNEL_UPLOADS)
+        val options = MediaGroupOptions.create(MediaGroup.TYPE_CHANNEL_UPLOADS, channelSearchId = channelSearchId)
         val search = mBrowseApi.getBrowseResult(BrowseApiHelper.getChannelSearchQuery(AppClient.WEB, channelId, query))
 
-        return RetrofitHelper.get(search, auth)?.let { BrowseMediaGroup(it, options) }
+        return RetrofitHelper.get(search, channelSearchId != null)?.let { BrowseMediaGroup(it, options) }
     }
 
     /**
@@ -582,16 +587,17 @@ internal open class BrowseService2 {
     /**
      * NOTE: Can continue Chip or Group
      */
-    private fun continueGroupWeb(group: MediaGroup?, auth: Boolean = false): List<MediaGroup?>? {
+    private fun continueGroupWeb(group: MediaGroup?): List<MediaGroup?>? {
         if (group?.nextPageKey == null) {
             return null
         }
 
-        val options = MediaGroupOptions.create(group.type)
+        val channelSearchId = (group as? BaseMediaGroup)?.groupOptions?.channelSearchId
+        val options = MediaGroupOptions.create(group.type, channelSearchId = channelSearchId)
         val continuationResult =
             mBrowseApi.getContinuationResult(BrowseApiHelper.getContinuationQuery(AppClient.WEB, group.nextPageKey))
 
-        return RetrofitHelper.get(continuationResult, auth)?.let {
+        return RetrofitHelper.get(continuationResult, channelSearchId != null)?.let {
             val result = mutableListOf<MediaGroup?>()
 
             result.add(ContinuationMediaGroup(it, options).apply { title = group.title })

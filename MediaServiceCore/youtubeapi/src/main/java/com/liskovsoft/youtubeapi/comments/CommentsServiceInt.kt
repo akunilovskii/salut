@@ -39,6 +39,10 @@ internal object CommentsServiceInt {
         CommentWriteAnswers.createdComment(RetrofitHelper.getWithErrors(mApi.createCommentReply(
             CommentsApiParams.getCreateReplyQuery(videoId, parentCommentId, commentText))))
 
+    fun updateComment(videoId: String, commentId: String, commentText: String) = CommentWriteAnswers.checkUpdated(
+        RetrofitHelper.getWithErrors(mApi.updateComment(
+            CommentsApiParams.getUpdateCommentQuery(videoId, commentId, commentText))))
+
     fun deleteComment(videoId: String, commentId: String) = CommentWriteAnswers.checkDeleted(
         RetrofitHelper.getWithErrors(mApi.commentActionWithAnswer(CommentsApiParams.getDeleteCommentQuery(videoId, commentId))),
         commentId)

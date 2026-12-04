@@ -65,6 +65,16 @@ internal object CommentWriteAnswers {
         }
     }
 
+    fun checkUpdated(answer: JsonObject?) {
+        answer ?: throw IllegalStateException("No answer")
+        val update = findFirst(answer, "updateCommentAction") as? JsonObject
+        val result = (update?.get("actionResult") ?: findFirst(answer, "actionResult")) as? JsonObject
+        val status = statusOf(result) ?: throw IllegalStateException("No result in the answer")
+        if (status != SUCCEEDED) {
+            throw refusal(result, status)
+        }
+    }
+
     private fun statusOf(result: JsonObject?): String? =
         result?.get("status")?.takeIf { it.isJsonPrimitive }?.asString
 

@@ -925,7 +925,7 @@ final class CommentsPanel implements CommentsAdapter.Listener, CommentsPanelLayo
     }
 
     private void cancelRequests() {
-        // A post or delete already sent may still land on YouTube; its answer is simply not shown.
+        // A write already sent may still land on YouTube; its answer is simply not shown.
         RxHelper.disposeActions(mPostRequest, mDeleteRequest);
         mPostRequest = null;
         mDeleteRequest = null;
@@ -1487,7 +1487,7 @@ final class CommentsPanel implements CommentsAdapter.Listener, CommentsPanelLayo
 
     @Override
     public void onCopy(CommentsAdapter.Entry entry) {
-        String text = entry.item.getMessage();
+        String text = entry.message();
         if (TextUtils.isEmpty(text)) {
             return;
         }
@@ -1626,7 +1626,7 @@ final class CommentsPanel implements CommentsAdapter.Listener, CommentsPanelLayo
         String draft = mDrafts.get(draftKey());
         mComposer = new CommentComposer(mActivity, parent == null
                 ? R.string.mobile_comments_add_hint : R.string.mobile_comments_reply_hint,
-                draft != null ? draft : prefill, prefill, mMyPhoto, this);
+                draft != null ? draft : prefill, prefill, mMyPhoto, false, this);
         mComposer.show();
     }
 
@@ -1873,15 +1873,89 @@ final class CommentsPanel implements CommentsAdapter.Listener, CommentsPanelLayo
         return removed;
     }
 
-    /** The ⋮ of the person's own comment: Delete, growing from under the button. */
+    @Override
+    public void onEditClicked(CommentsAdapter.Entry entry) {
+        refreshAccount();
+        String commentId = entry.item.getId();
+        String videoId = mVideoId;
+        if (mReleased || mService == null || videoId == null || commentId == null || mComposer != null
+                || mPostRequest != null || mDeleteRequest != null || !mLayout.isOpen() || !isOwnComment(entry)) {
+            return;
+        }
+        String accountKey = mAccountKey;
+        int generation = mGeneration;
+        mComposer = new CommentComposer(mActivity, R.string.mobile_comments_edit, entry.message(), null,
+                mMyPhoto, true, new CommentComposer.Callback() {
+                    @Override
+                    public void onSend(CommentComposer composer, String text) {
+                        refreshAccount();
+                        if (accountKey == null || !accountKey.equals(mAccountKey) || !isOwnComment(entry)) {
+                            composer.showSaveError();
+                            return;
+                        }
+                        composer.setSending(true);
+                        mPostRequest = mService.updateCommentObserve(videoId, commentId, text).subscribe(
+                                ignored -> { },
+                                error -> {
+                                    mPostRequest = null;
+                                    if (mComposer == composer) {
+                                        composer.showSaveError();
+                                    }
+                                },
+                                () -> {
+                                    mPostRequest = null;
+                                    if (generation == mGeneration && !mReleased) {
+                                        applyCommentEdit(entry, commentId, text, videoId);
+                                        composer.finish();
+                                    }
+                                });
+                    }
+
+                    @Override
+                    public void onClosed(CommentComposer composer, @Nullable String draft) {
+                        if (mComposer == composer) {
+                            mComposer = null;
+                        }
+                    }
+                });
+        mComposer.show();
+    }
+
+    private void applyCommentEdit(CommentsAdapter.Entry edited, String id, String text, String videoId) {
+        List<CommentItem.Span> spans = CommentsAdapter.editedMessageSpans(text, videoId);
+        edited.setEditedMessage(text, spans);
+        List<CommentsAdapter.Entry> entries = allTopEntries();
+        if (mThread != null) {
+            entries.addAll(mThread.entries);
+        }
+        for (List<CommentsAdapter.Entry> replies : mPostedReplies.values()) {
+            entries.addAll(replies);
+        }
+        for (CommentsAdapter.Entry entry : entries) {
+            if (id.equals(entry.item.getId())) {
+                entry.setEditedMessage(text, spans);
+            }
+        }
+        mListAdapter.notifyComment(id);
+        mRepliesAdapter.notifyComment(id);
+    }
+
+    /** The ⋮ of the person's own comment, growing from under the button. */
     @Override
     public void onMoreClicked(CommentsAdapter.Entry entry, View anchor) {
+        refreshAccount();
         if (mCommentMenu != null || mReleased || mPageTransition || !isOwnComment(entry)) {
             return;
         }
         dismissSortMenu(false);
         View content = LayoutInflater.from(mActivity).inflate(R.layout.mobile_comment_menu,
                 (ViewGroup) mLayout, false);
+        View editAction = content.findViewById(R.id.comment_menu_edit);
+        editAction.setVisibility(entry.item.getId() != null ? View.VISIBLE : View.GONE);
+        editAction.setOnClickListener(v -> {
+            dismissCommentMenu();
+            onEditClicked(entry);
+        });
         content.findViewById(R.id.comment_menu_delete).setOnClickListener(v -> {
             dismissCommentMenu();
             onDeleteClicked(entry);

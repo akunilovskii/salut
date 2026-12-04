@@ -29,6 +29,15 @@ internal object CommentsApiParams {
     fun getCreateReplyQuery(videoId: String, parentCommentId: String, commentText: String): String =
         PostDataHelper.createQueryTV(createReplyData(videoId, parentCommentId, commentText))
 
+    fun getUpdateCommentQuery(videoId: String, commentId: String, commentText: String): String =
+        PostDataHelper.createQueryTV(updateCommentData(videoId, commentId, commentText))
+
+    fun updateCommentData(videoId: String, commentId: String, commentText: String): String {
+        // update_comment params: {1: commentId, 4: videoId}. Keep the full id of a reply.
+        val params = Proto().string(1, commentId).string(4, videoId).bytes.readByteString().base64()
+        return "\"updateCommentParams\":\"$params\",\"commentText\":${Gson().toJson(commentText)}"
+    }
+
     fun getDeleteCommentQuery(videoId: String, commentId: String): String =
         getActionQuery(deleteCommentParams(videoId, commentId))
 
