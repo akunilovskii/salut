@@ -168,6 +168,15 @@ public class BrowseToolbarLayoutTest {
                         case "isEmpty" -> false;
                         default -> null;
                     });
+            // Home removes this row before the activity sees it.
+            MediaGroup filtered = (MediaGroup) Proxy.newProxyInstance(MediaGroup.class.getClassLoader(),
+                    new Class<?>[] {MediaGroup.class}, (proxy, method, args) ->
+                            method.getName().equals("getTitle") ? "News" : method.invoke(result, args));
+            request.onNext(new ArrayList<>(List.of(filtered)));
+            idle(1);
+            assertTrue(swipe.isRefreshing());
+            assertEquals("old-card", activity.mAdapter.getCurrentList().get(0).videoId);
+
             request.onNext(new ArrayList<>(List.of(result)));
             assertEquals(1, activity.mLoadedCards);
             assertTrue(request.hasObservers()); // Home can stay subscribed after its first page.
@@ -184,6 +193,24 @@ public class BrowseToolbarLayoutTest {
             assertEquals(View.GONE, spinner.getVisibility());
             request.onComplete();
 
+            // Hiding the spinner on pause leaves the outstanding replacement alive.
+            PublishSubject<List<MediaGroup>> pausedRequest = PublishSubject.create();
+            rowSources.put(sectionId, pausedRequest);
+            swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
+            swipe.onNestedScroll(grid, 0, 0, 0, -90);
+            swipe.onStopNestedScroll(grid);
+            finishSpinnerAnimation(spinner);
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+            indicator.clear();
+            assertEquals(View.GONE, spinner.getVisibility());
+            pausedRequest.onNext(new ArrayList<>(List.of(result)));
+            assertEquals(2, activity.mLoadedCards);
+            activity.mDiffWork.removeFirst().run();
+            layoutFeed(root);
+            grid.getViewTreeObserver().dispatchOnPreDraw();
+            pausedRequest.onComplete();
+            assertEquals(1, activity.mAdapter.getItemCount());
+
             // A fresh Home response can also arrive inside AndroidX's OnRefreshListener.
             rowSources.put(sectionId, Observable.just(new ArrayList<>(List.of(result))));
             swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
@@ -191,7 +218,7 @@ public class BrowseToolbarLayoutTest {
             swipe.onStopNestedScroll(grid);
             finishSpinnerAnimation(spinner);
             ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
-            assertEquals(2, activity.mLoadedCards);
+            assertEquals(3, activity.mLoadedCards);
             assertTrue(swipe.isRefreshing());
             idle(1);
             assertTrue(swipe.isRefreshing());

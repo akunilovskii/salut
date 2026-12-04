@@ -1963,7 +1963,10 @@ public class MobileBrowseActivity extends MobileActivity
         // Before the new list is laid out this is the old layout's last card (or NO_POSITION = -1
         // for an empty grid): a lower bound of what will be visible, which is what the check needs.
         int lastVisible = mLayoutManager.findLastVisibleItemPosition() - playlistHeaderCount();
-        if (com.newtube.mobile.ui.common.FeedRunway.isShort(lastVisible, mCurrentVideos.size(), NEAR_END_LOOKAHEAD_ITEMS)) {
+        // A filtered page adds no runway to the replacement, even if the retained feed is long.
+        if ((mFeedPull != null && !mFeedPull.hasReplacement())
+                || com.newtube.mobile.ui.common.FeedRunway.isShort(
+                        lastVisible, mCurrentVideos.size(), NEAR_END_LOOKAHEAD_ITEMS)) {
             mPresenter.onScrollNearEnd(mCurrentVideos.size());
         }
     };
@@ -2398,9 +2401,9 @@ public class MobileBrowseActivity extends MobileActivity
             hideMiniPlayer();
         }
 
-        // Tap-feedback spinner (see onVideoClicked): the destination screen is opening (or the
-        // user left) - never keep it spinning under the returning grid.
-        clearBrowseRefresh();
+        // Hide the indicator while Browse is covered. The presenter keeps its load alive,
+        // and its next usable page still needs to replace the retained cards.
+        mRefreshIndicator.clear();
     }
 
     @Override
@@ -2432,6 +2435,7 @@ public class MobileBrowseActivity extends MobileActivity
 
     @Override
     protected void onDestroy() {
+        clearBrowseRefresh();
         mFeedback.close();
         unwatchMiniScreenOn(); // the shared player outlives this Activity
         mNavHandler.removeCallbacks(mNavRebuild);
@@ -2638,6 +2642,9 @@ public class MobileBrowseActivity extends MobileActivity
                     && (group.getAction() == VideoGroup.ACTION_REPLACE
                             || group.getAction() == VideoGroup.ACTION_APPEND)) {
                 if (!pull.acceptReplacement(visibleFeedItems(group.getVideos()))) {
+                    if (group.getVideos() != null && !group.getVideos().isEmpty()) {
+                        checkFeedRunway();
+                    }
                     return;
                 }
                 mAwaitingFreshContent = true;
