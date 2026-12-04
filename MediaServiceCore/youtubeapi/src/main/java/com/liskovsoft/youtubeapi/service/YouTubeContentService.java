@@ -12,6 +12,7 @@ import com.liskovsoft.youtubeapi.actions.ActionsService;
 import com.liskovsoft.youtubeapi.actions.ActionsServiceWrapper;
 import com.liskovsoft.youtubeapi.browse.v2.BrowseService2;
 import com.liskovsoft.youtubeapi.browse.v2.BrowseService2Wrapper;
+import com.liskovsoft.youtubeapi.common.models.impl.mediagroup.ChannelSearchMediaGroup;
 import com.liskovsoft.youtubeapi.common.models.impl.mediagroup.SearchContinuationMediaGroup;
 import com.liskovsoft.youtubeapi.common.models.impl.mediagroup.SearchSectionMediaGroup;
 import com.liskovsoft.youtubeapi.common.models.impl.mediagroup.SuggestionsGroup;
@@ -468,6 +469,18 @@ class YouTubeContentService implements ContentService {
         return RxHelper.fromCallable(() -> getChannelSearch(channelId, query));
     }
 
+    @Override
+    public Observable<MediaGroup> getChannelVideoSearchObserve(String channelId, String query) {
+        return RxHelper.fromCallable(() -> {
+            String canonicalId = UtilsService.canonicalChannelId(channelId);
+            if (!UtilsService.isCanonicalChannelId(canonicalId)) return null;
+
+            boolean signedIn = getSignInService().isSigned();
+            if (signedIn) checkSigned();
+            return getBrowseService2().getChannelVideoSearch(canonicalId, query, signedIn);
+        });
+    }
+
     private void emitGroups(ObservableEmitter<List<MediaGroup>> emitter, kotlin.Pair<List<MediaGroup>, String> groupsAndKey) {
         emitGroups(emitter, groupsAndKey, false);
     }
@@ -734,6 +747,11 @@ class YouTubeContentService implements ContentService {
 
     @Override
     public MediaGroup continueGroup(MediaGroup mediaGroup) {
+        if (mediaGroup instanceof ChannelSearchMediaGroup) {
+            if (((ChannelSearchMediaGroup) mediaGroup).getAuth()) checkSigned();
+            return getBrowseService2().continueGroup(mediaGroup);
+        }
+
         MediaGroup result = continueGroupChecked(mediaGroup);
 
         if (result == null) {

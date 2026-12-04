@@ -42,7 +42,7 @@ public class VideoLoaderController extends BasePlayerController {
     private Video mPendingVideo;
     private SuggestionsController mSuggestionsController;
     private ErrorFixerController mErrorFixerController;
-    private long mSleepTimerStartMs;
+    private final SleepTimer mSleepTimer = new SleepTimer();
     private Disposable mFormatInfoAction;
     private long mPlaybackGeneration;
     private final PreMediaRetryGate mPreMediaRetry = new PreMediaRetryGate();
@@ -121,7 +121,7 @@ public class VideoLoaderController extends BasePlayerController {
     public void onInit() {
         mSuggestionsController = getController(SuggestionsController.class);
         mErrorFixerController = getController(ErrorFixerController.class);
-        mSleepTimerStartMs = System.currentTimeMillis();
+        mSleepTimer.restart(SystemClock.elapsedRealtime());
     }
 
     @Override
@@ -162,7 +162,6 @@ public class VideoLoaderController extends BasePlayerController {
         loadVideo(Helpers.firstNonNull(mPendingVideo, getVideo()));
         // The EFFECTIVE mode, so a queue-scoped shuffle shows as shuffle rather than lying.
         getPlayer().setButtonState(R.id.action_repeat, getPlaybackMode());
-        mSleepTimerStartMs = System.currentTimeMillis();
         mPendingVideo = null;
     }
 
@@ -175,6 +174,7 @@ public class VideoLoaderController extends BasePlayerController {
 
     @Override
     public void onPlayClicked() {
+        restartSleepTimer();
         retryPreMediaDenial();
     }
 
@@ -307,12 +307,7 @@ public class VideoLoaderController extends BasePlayerController {
 
     @Override
     public boolean onKeyDown(int keyCode) {
-        mSleepTimerStartMs = System.currentTimeMillis();
-
-        // Remove error msg if needed
-        if (getPlayer() != null && getPlayerData().getSleepTimerHours() > 0) {
-            getPlayer().setVideo(getVideo());
-        }
+        restartSleepTimer();
 
         Utils.removeCallbacks(mRestartEngine);
 
@@ -399,13 +394,20 @@ public class VideoLoaderController extends BasePlayerController {
         }
     }
 
+    public void restartSleepTimer() {
+        boolean hadExpired = mSleepTimer.restart(SystemClock.elapsedRealtime());
+        if (hadExpired && getPlayer() != null && getVideo() != null) {
+            getPlayer().setTitle(getVideo().getTitleFull());
+        }
+    }
+
     private void checkSleepTimer() {
         if (getPlayer() == null) {
             return;
         }
 
         float sleepHours = getPlayerData().getSleepTimerHours();
-        if (sleepHours > 0 && System.currentTimeMillis() - mSleepTimerStartMs > sleepHours * 60 * 60 * 1_000) {
+        if (mSleepTimer.expireIfDue(SystemClock.elapsedRealtime(), sleepHours)) {
             getPlayer().setPlayWhenReady(false);
             getPlayer().setTitle(getContext().getString(R.string.player_sleep_timer)
                     + " (" + getContext().getResources().getQuantityString(R.plurals.hours, (int) sleepHours, Helpers.toString(sleepHours)) + ")");

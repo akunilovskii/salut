@@ -32,4 +32,8 @@ internal interface CommentsApi {
     @Headers("Content-Type: application/json")
     @POST("https://www.youtube.com/youtubei/v1/comment/perform_comment_action")
     fun commentActionWithAnswer(@Body actionQuery: String): Call<JsonObject?>
+
+    @Headers("Content-Type: application/json")
+    @POST("https://www.youtube.com/youtubei/v1/comment/update_comment")
+    fun updateComment(@Body updateQuery: String): Call<JsonObject?>
 }

@@ -148,12 +148,6 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <com.newtube.mobile.ui.common.PodcastToggle
-                        android:id="@id/mobile_podcast_toggle"
-                        android:layout_width="48dp"
-                        android:layout_height="@dimen/mobile_player_icon_button"
-                        android:tint="@color/mobile_player_on_video" />
-
                     <!-- Cast picker (casting wave): lists DIAL-discovered TVs + paired screens.
                          Route B only for now; see com.newtube.mobile.casting. -->
                     <ImageButton

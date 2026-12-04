@@ -1,6 +1,7 @@
 package com.liskovsoft.youtubeapi.browse.v2.gen
 
 import com.liskovsoft.sharedutils.helpers.Helpers
+import com.liskovsoft.youtubeapi.browse.v2.BrowseApiHelper
 import com.liskovsoft.googlecommon.common.helpers.YouTubeHelper
 import com.liskovsoft.youtubeapi.common.models.gen.CommandExecutorCommand
 import com.liskovsoft.youtubeapi.common.models.gen.ItemWrapper
@@ -53,6 +54,42 @@ internal fun BrowseResult.getTitle(): String? =
 internal fun BrowseResult.isPlaylist(): Boolean = header?.playlistHeaderRenderer != null
 internal fun BrowseResult.isHome(): Boolean = getTabs()?.getOrNull(0)?.getItems() != null
 internal fun BrowseResult.getRedirectBrowseId(): String? = onResponseReceivedActions?.firstNotNullOfOrNull { it?.navigateAction?.endpoint?.getBrowseId() }
+/** The WEB channel query can return ordinary tabs alongside its search tab. */
+internal fun BrowseResult.getChannelSearchTab(channelId: String): TabRenderer? =
+    (contents?.twoColumnBrowseResultsRenderer ?: contents?.singleColumnBrowseResultsRenderer)
+        ?.tabs?.firstNotNullOfOrNull { wrapper ->
+            val expandable = wrapper?.expandableTabRenderer
+            val tab = expandable ?: wrapper?.tabRenderer
+            tab?.takeIf { it.content != null && it.getBrowseId() == channelId &&
+                (it.getParams() == BrowseApiHelper.CHANNEL_SEARCH_PARAMS ||
+                    (expandable != null && it.selected == true))
+            }
+        }
+
+internal fun TabRenderer.getChannelSearchItems(): List<ItemWrapper?>? = getChannelSearchSections()?.channelSearchItems()
+internal fun TabRenderer.getChannelSearchToken(): String? = getChannelSearchSections()?.channelSearchToken()
+private fun TabRenderer.getChannelSearchSections() = content?.sectionListRenderer?.contents
+    ?: content?.richGridRenderer?.contents
+
+internal fun ContinuationResult.getChannelSearchItems(): List<ItemWrapper?>? = getChannelSearchSections()?.channelSearchItems()
+internal fun ContinuationResult.getChannelSearchToken(): String? = getChannelSearchSections()?.channelSearchToken()
+private fun ContinuationResult.getChannelSearchSections(): List<SectionWrapper?>? =
+    listOfNotNull(onResponseReceivedActions, onResponseReceivedEndpoints, onResponseReceivedCommands)
+        .flatten().mapNotNull { action ->
+            action?.appendContinuationItemsAction?.continuationItems
+                ?: action?.reloadContinuationItemsCommand?.takeUnless { it.slot == CONTINUATION_HEADER }?.continuationItems
+        }.takeIf { it.isNotEmpty() }?.flatten()
+
+private fun List<SectionWrapper?>.channelSearchItems(): List<ItemWrapper?> = filterNotNull().flatMap { section ->
+    section.itemSectionRenderer?.contents?.flatMap { it?.getItems().orEmpty() }
+        ?: section.getItems()
+        ?: listOfNotNull(section.videoRenderer?.let { ItemWrapper(videoRenderer = it) } ?: section.getItem())
+}
+
+private fun List<SectionWrapper?>.channelSearchToken(): String? =
+    asReversed().firstNotNullOfOrNull { it?.continuationItemRenderer?.getContinuationToken() }
+        ?: asReversed().firstNotNullOfOrNull { it?.getContinuationToken() }
+
 private fun BrowseResult.getRootTab() = getTabs()?.firstNotNullOfOrNull { if (it?.content != null) it else null }
 
 /////

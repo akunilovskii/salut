@@ -7,7 +7,9 @@ import com.liskovsoft.youtubeapi.browse.v2.BrowseApiHelper
 import com.liskovsoft.youtubeapi.common.models.gen.*
 import com.liskovsoft.youtubeapi.common.models.impl.mediaitem.WrapperMediaItem
 
-internal abstract class BaseMediaGroup(private val options: MediaGroupOptions): MediaGroup {
+internal abstract class BaseMediaGroup(internal val groupOptions: MediaGroupOptions): MediaGroup {
+    private val options = groupOptions
+
     private val filter: ((ItemWrapper) -> Boolean) = {
         it.isEmpty() ||
         (options.removeShorts && it.isShorts()) ||
@@ -35,6 +37,8 @@ internal abstract class BaseMediaGroup(private val options: MediaGroupOptions): 
             ?.let { if (filter.invoke(it)) null else it }
             ?.let { WrapperMediaItem(it).apply { playlistIndex = index } }
             ?.let { if (legacyFilter.invoke(it)) null else it }
+            ?.takeIf { item -> options.channelSearchId == null ||
+                    (item.videoId != null && (item.channelId == null || item.channelId == options.channelSearchId)) }
         }?.let {
             // Move Watch Later to the top
             if (options.groupType != MediaGroup.TYPE_USER_PLAYLISTS)
