@@ -6,7 +6,9 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Application;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -159,6 +161,18 @@ public class WatchHeaderTest {
         assertTrue(WatchDescriptionText.hostMatches("www.YouTube.com", "youtube.com"));
         org.junit.Assert.assertNull(WatchDescriptionText.safeWebUrl("https://t.me@example.com/channel"));
         org.junit.Assert.assertNull(WatchDescriptionText.safeWebUrl("https://youtube.com/redirect?q=javascript%3Aalert(1)"));
+
+        assertTrue(WatchDescriptionText.isYouTubeAppLink(Uri.parse("https://www.youtube.com/watch?v=abcdefghijk")));
+        assertTrue(WatchDescriptionText.isYouTubeAppLink(Uri.parse("https://www.youtube.com/@creator/videos")));
+        Uri post = Uri.parse("https://www.youtube.com/post/UgkxExample");
+        assertFalse(WatchDescriptionText.isYouTubeAppLink(post));
+        Intent chooser = WatchDescriptionText.externalIntent(mTheme, post);
+        Intent target = chooser.getParcelableExtra(Intent.EXTRA_INTENT);
+        assertEquals(Intent.ACTION_CHOOSER, chooser.getAction());
+        assertEquals(post, target.getData());
+        ComponentName router = (ComponentName) chooser.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS)[0];
+        assertEquals("com.liskovsoft.smartyoutubetv2.tv.ui.main.IntentRouterActivity", router.getClassName());
+        assertFalse(WatchDescriptionText.isYouTubeAppLink(Uri.parse("https://youtu.be/abcdefghijk/extra")));
     }
 
     private static void layout(View host) {

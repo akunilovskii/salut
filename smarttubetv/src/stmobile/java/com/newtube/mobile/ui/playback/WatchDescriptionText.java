@@ -1,6 +1,8 @@
 package com.newtube.mobile.ui.playback;
 
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -23,6 +25,7 @@ import androidx.annotation.NonNull;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaDescription;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.liskovsoft.smartyoutubetv2.tv.ui.main.IntentRouterActivity;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -173,13 +176,56 @@ final class WatchDescriptionText {
         return name.equals(domain) || name.endsWith("." + domain);
     }
 
+    static boolean isYouTubeUrl(Uri url) {
+        return hostMatches(url.getHost(), "youtube.com") || hostMatches(url.getHost(), "youtu.be");
+    }
+
+    static boolean isYouTubeAppLink(Uri url) {
+        if (!isYouTubeUrl(url)) return false;
+        List<String> path = url.getPathSegments();
+        if (hostMatches(url.getHost(), "youtu.be")) {
+            return path.size() == 1 && VIDEO_ID.matcher(path.get(0)).matches();
+        }
+        if (path.isEmpty()) return false;
+        String page = path.get(0);
+        if (page.startsWith("@") && page.length() > 1) return true;
+        switch (page) {
+            case "watch":
+                String id = url.getQueryParameter("v");
+                return path.size() == 1 && id != null && VIDEO_ID.matcher(id).matches();
+            case "shorts":
+            case "live":
+            case "embed":
+                return path.size() == 2 && VIDEO_ID.matcher(path.get(1)).matches();
+            case "channel":
+                return path.size() >= 2 && path.get(1).matches("UC[A-Za-z0-9_-]{22}");
+            case "c":
+            case "user":
+                return path.size() >= 2;
+            case "playlist":
+                return path.size() == 1 && !TextUtils.isEmpty(url.getQueryParameter("list"));
+            case "results":
+                return path.size() == 1 && !TextUtils.isEmpty(url.getQueryParameter("search_query"));
+            default:
+                return false;
+        }
+    }
+
+    static Intent externalIntent(Context context, Uri url) {
+        Intent web = new Intent(Intent.ACTION_VIEW, url);
+        if (!isYouTubeUrl(url)) return web;
+        // Android's default app can be Salut, whose manifest filter also claims unsupported paths.
+        return Intent.createChooser(web, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+                new ComponentName[] {new ComponentName(context, IntentRouterActivity.class)});
+    }
+
     private static Service serviceFor(Uri uri) {
         String host = uri.getHost();
         if (hostMatches(host, "t.me") || hostMatches(host, "telegram.me") || hostMatches(host, "telegram.org")) {
             return Service.TELEGRAM;
         }
         if (hostMatches(host, "twitch.tv")) return Service.TWITCH;
-        if (hostMatches(host, "youtube.com") || hostMatches(host, "youtu.be")) return Service.YOUTUBE;
+        if (isYouTubeUrl(uri)) return Service.YOUTUBE;
         return null;
     }
 
