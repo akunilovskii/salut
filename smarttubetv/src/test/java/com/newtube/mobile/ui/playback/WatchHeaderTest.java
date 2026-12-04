@@ -174,6 +174,7 @@ public class WatchHeaderTest {
         mTheme = new ContextThemeWrapper(mActivity.createConfigurationContext(config), R.style.Theme_NewTube);
         FrameLayout host = new FrameLayout(mActivity);
         mHeader = LayoutInflater.from(mTheme).inflate(R.layout.mobile_watch_header, host, false);
+        host.addView(mHeader);
         mActivity.setContentView(host);
         mTitle = mHeader.findViewById(R.id.mobile_watch_title);
         TextView meta = mHeader.findViewById(R.id.mobile_watch_meta);
