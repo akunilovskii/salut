@@ -46,6 +46,17 @@
         android:textColorHint="@color/mobile_color_on_surface_secondary"
         android:textSize="15sp" />
 
+    <ImageButton
+        android:id="@+id/comment_composer_cancel"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_toolbar_touch"
+        android:contentDescription="@string/mobile_comments_delete_cancel"
+        android:padding="12dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_sheet_close"
+        android:visibility="gone" />
+
     <FrameLayout
         android:layout_width="48dp"
         android:layout_height="48dp">

@@ -355,6 +355,10 @@ public class PlaybackPresenter extends BasePresenter<PlaybackView> implements Pl
         process(PlayerEventListener::onPause);
     }
 
+    public void restartSleepTimer() {
+        getController(VideoLoaderController.class).restartSleepTimer();
+    }
+
     @Override
     public void onPlayClicked() {
         process(PlayerEventListener::onPlayClicked);

@@ -39,6 +39,7 @@ $Groups = @(
     @{
         Name = 'common'; Task = ':common:testDebugUnitTest'
         Suites = @(
+            'com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.SleepTimerTest',
             'com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateControllerTempFormatTest',
             'com.liskovsoft.smartyoutubetv2.common.misc.DiagnosticRedactorTest',
             'com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateControllerPreviousTest',

@@ -82,6 +82,7 @@ public final class MobileMiniPlayerController {
             if (mClosing || !MiniPlayerBridge.isActive()) {
                 return; // a closed card leaving
             }
+            MiniPlayerBridge.restartSleepTimer();
             publishBounds();
             MiniPlayerBridge.expand(mActivity);
         };
@@ -91,6 +92,7 @@ public final class MobileMiniPlayerController {
         mPlayPause.setOnClickListener(v -> {
             ExoPlayer player = MiniPlayerBridge.getPlayer();
             if (player != null) {
+                MiniPlayerBridge.restartSleepTimer();
                 player.setPlayWhenReady(!player.getPlayWhenReady());
                 updatePlayPause(player);
             }

@@ -295,6 +295,13 @@ public final class MiniPlayerBridge {
         return true;
     }
 
+    static void restartSleepTimer() {
+        MobilePlaybackActivity activity = sActivity.get();
+        if (activity != null) {
+            activity.restartSleepTimer();
+        }
+    }
+
     /** The live player to render in the bar, or null when no mini session is active. */
     @Nullable
     public static ExoPlayer getPlayer() {
