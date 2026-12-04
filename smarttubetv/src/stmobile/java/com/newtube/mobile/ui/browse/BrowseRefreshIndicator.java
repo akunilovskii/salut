@@ -45,7 +45,7 @@ final class BrowseRefreshIndicator {
                 @Override
                 public void run() {
                     // Native refresh starts in the settle animation's end callback. Let that
-                    // animation finish dispatching before starting a synchronous result's retreat.
+                    // animation finish dispatching before resetting a synchronous result.
                     mSwipe.post(() -> {
                         if (mPullCompletion == this) {
                             clear();
@@ -67,14 +67,18 @@ final class BrowseRefreshIndicator {
 
     void clearTapFeedback() {
         if (mTapFeedback) {
-            clear();
+            mTapFeedback = false;
+            mSwipe.setRefreshing(false);
         }
     }
 
     void clear() {
         mPullCompletion = null;
         mTapFeedback = false;
-        mSwipe.setRefreshing(false);
+        // A completed pull must be visually idle even if an animation-end callback is lost.
+        // Reapplying the same offsets invokes AndroidX's native reset and preserves the anchor.
+        mSwipe.setProgressViewOffset(true, mSwipe.getProgressViewStartOffset(),
+                mSwipe.getProgressViewEndOffset());
     }
 
     void updateAnchor() {

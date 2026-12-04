@@ -117,7 +117,7 @@ public class BrowseToolbarLayoutTest {
             ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
             idle(1);
             assertFalse(swipe.isRefreshing());
-            assertSpinnerRetreated(spinner);
+            assertEquals(View.GONE, spinner.getVisibility());
 
             int sectionId = MediaGroup.TYPE_HOME;
             ReflectionHelpers.setField(presenter, "mCurrentSection",
@@ -155,7 +155,7 @@ public class BrowseToolbarLayoutTest {
             assertTrue(request.hasObservers()); // Home can stay subscribed after its first page.
             idle(1);
             assertFalse(swipe.isRefreshing());
-            assertSpinnerRetreated(spinner);
+            assertEquals(View.GONE, spinner.getVisibility());
             request.onComplete();
 
             // A fresh Home response can also arrive inside AndroidX's OnRefreshListener.
@@ -166,10 +166,10 @@ public class BrowseToolbarLayoutTest {
             finishSpinnerAnimation(spinner);
             ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
             assertEquals(2, activity.mLoadedCards);
-            assertTrue(swipe.isRefreshing()); // Retreat must wait for the native callback to return.
+            assertTrue(swipe.isRefreshing()); // Reset must wait for the native callback to return.
             idle(1);
             assertFalse(swipe.isRefreshing());
-            assertSpinnerRetreated(spinner);
+            assertEquals(View.GONE, spinner.getVisibility());
         }
     }
 
@@ -193,15 +193,6 @@ public class BrowseToolbarLayoutTest {
         @Override public void focusOnContent() {}
         @Override public boolean isEmpty() { return false; }
         @Override public void updateBadge() {}
-    }
-
-    private static void assertSpinnerRetreated(View spinner) {
-        // An attached window may already have delivered the retreat during the looper advance.
-        if (spinner.getAnimation() != null) {
-            finishSpinnerAnimation(spinner);
-            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
-        }
-        assertEquals(View.GONE, spinner.getVisibility());
     }
 
     private static void finishSpinnerAnimation(View spinner) {
