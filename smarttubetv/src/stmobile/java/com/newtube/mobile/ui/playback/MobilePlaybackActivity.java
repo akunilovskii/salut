@@ -13,6 +13,8 @@ import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import android.net.Uri;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
@@ -8266,10 +8268,9 @@ public class MobilePlaybackActivity extends MobileActivity
             ChannelPresenter.instance(MobilePlaybackActivity.this).openChannel(channel);
         }
 
-        @Override public void openUrl(android.net.Uri url) {
+        @Override public void openUrl(Uri url) {
             Intent intent = new Intent(Intent.ACTION_VIEW, url);
-            if (WatchDescriptionText.hostMatches(url.getHost(), "youtube.com")
-                    || WatchDescriptionText.hostMatches(url.getHost(), "youtu.be")) {
+            if (WatchDescriptionText.isYouTubeAppLink(url)) {
                 String channelId = IntentExtractor.extractChannelId(intent);
                 if (channelId != null) {
                     openChannel(channelId);
@@ -8282,19 +8283,17 @@ public class MobilePlaybackActivity extends MobileActivity
                         return;
                     }
                 }
-                intent.setPackage(getPackageName());
+                try {
+                    startActivity(intent.setPackage(getPackageName()));
+                    return;
+                } catch (ActivityNotFoundException ignored) {
+                    // Try an external handler below.
+                }
             }
             try {
-                startActivity(intent);
-            } catch (android.content.ActivityNotFoundException ignored) {
-                if (intent.getPackage() != null) {
-                    intent.setPackage(null);
-                    try {
-                        startActivity(intent);
-                    } catch (android.content.ActivityNotFoundException unavailable) {
-                        // No app can handle this link.
-                    }
-                }
+                startActivity(WatchDescriptionText.externalIntent(MobilePlaybackActivity.this, url));
+            } catch (ActivityNotFoundException unavailable) {
+                // No app can handle this link.
             }
         }
     };
