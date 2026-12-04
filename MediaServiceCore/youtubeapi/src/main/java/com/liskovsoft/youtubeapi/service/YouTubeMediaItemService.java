@@ -493,11 +493,12 @@ public class YouTubeMediaItemService implements MediaItemService {
 
     @Override
     public Observable<LiveBroadcast> getLiveBroadcastObserve(String videoId) {
-        return RxHelper.fromCallable(() -> {
+        return RxHelper.create(emitter -> {
             checkSigned();
-            VideoInfo info = getVideoInfoService().getVideoInfo(videoId, null, null,
+            VideoInfo info = getVideoInfoService().getVideoInfo(videoId, null, emitter::isDisposed,
                     VideoInfoService.WalkRole.SPECULATIVE);
-            return info != null ? info.getLiveBroadcast() : LiveBroadcast.UNKNOWN;
+            if (!emitter.isDisposed() && info != null) emitter.onNext(info.getLiveBroadcast());
+            if (!emitter.isDisposed()) emitter.onComplete();
         });
     }
 

@@ -12,7 +12,7 @@ public record LiveBroadcast(State state, long startTimeMs, long endTimeMs) {
     public static final LiveBroadcast UNKNOWN = new LiveBroadcast(State.UNKNOWN, 0, 0);
 
     public static LiveBroadcast fromPlayer(String start, String end, Boolean liveNow,
-                                          boolean live, boolean liveContent, boolean postLiveDvr,
+                                          Boolean live, boolean liveContent, boolean postLiveDvr, boolean upcoming,
                                           String playabilityStatus) {
         long startMs = parseTimestamp(start);
         long endMs = parseTimestamp(end);
@@ -20,16 +20,17 @@ public record LiveBroadcast(State state, long startTimeMs, long endTimeMs) {
         State state;
         if (endMs > 0 && endMs <= now) {
             state = State.ENDED;
-        } else if (startMs > now) {
+        } else if (upcoming || startMs > now) {
             state = State.UPCOMING;
         } else if (postLiveDvr) {
             state = State.ENDED;
         } else if ("LIVE_STREAM_OFFLINE".equals(playabilityStatus)) {
             state = State.UNKNOWN;
-        } else if (Boolean.TRUE.equals(liveNow) || (liveNow == null && live)) {
+        } else if (Boolean.TRUE.equals(liveNow) || (liveNow == null && Boolean.TRUE.equals(live))) {
             state = State.LIVE;
         } else if ("OK".equals(playabilityStatus)
-                && (liveContent || (Boolean.FALSE.equals(liveNow) && startMs > 0))) {
+                && (Boolean.FALSE.equals(liveNow) || Boolean.FALSE.equals(live))
+                && (liveContent || startMs > 0)) {
             state = State.ENDED;
         } else {
             state = State.UNKNOWN;

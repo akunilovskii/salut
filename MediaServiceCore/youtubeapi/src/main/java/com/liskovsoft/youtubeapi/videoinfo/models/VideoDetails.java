@@ -21,11 +21,13 @@ public class VideoDetails {
     @JsonPath("$.author")
     private String mAuthor;
     @JsonPath("$.isLive")
-    private boolean mIsLive;
+    private Boolean mIsLive;
     @JsonPath("$.isLiveContent")
     private boolean mIsLiveContent;
     @JsonPath("$.isPostLiveDvr")
     private boolean mIsPostLiveDvr;
+    @JsonPath("$.isUpcoming")
+    private boolean mIsUpcoming;
     @JsonPath("$.isOwnerViewing")
     private boolean mIsOwnerViewing;
     @JsonPath("$.thumbnail.thumbnails[*]")
@@ -64,6 +66,10 @@ public class VideoDetails {
     /**
      * Live content != live translation
      */
+    public Boolean getLiveSignal() { return mIsLive; }
+
+    public boolean isUpcoming() { return mIsUpcoming; }
+
     public boolean isPostLiveDvr() { return mIsPostLiveDvr; }
 
     public boolean isLiveContent() {
@@ -74,7 +80,7 @@ public class VideoDetails {
      * Live translation
      */
     public boolean isLive() {
-        return mIsLive;
+        return Boolean.TRUE.equals(mIsLive);
     }
 
     /**

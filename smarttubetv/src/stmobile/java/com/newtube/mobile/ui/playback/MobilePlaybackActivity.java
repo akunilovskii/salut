@@ -272,6 +272,7 @@ public class MobilePlaybackActivity extends MobileActivity
     private MediaDescription mWatchDescription;
     private String mWatchViews;
     private boolean mWatchViewsLive;
+    private boolean mWatchTimelineWasDynamic;
     private boolean mWatchLiveHint;
     private LiveBroadcast mWatchBroadcast = LiveBroadcast.UNKNOWN;
     private String mWatchLiveText;
@@ -4848,6 +4849,16 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         @Override
+        public void onTimelineChanged(androidx.media3.common.Timeline timeline, int reason) {
+            boolean dynamic = !timeline.isEmpty() && mPlayer != null && mPlayer.isCurrentMediaItemDynamic();
+            if (!timeline.isEmpty() && reason == Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE
+                    && mWatchTimelineWasDynamic && !dynamic && mWatchBroadcast.state() == LiveBroadcast.State.LIVE) {
+                refreshWatchBroadcast();
+            }
+            mWatchTimelineWasDynamic = dynamic;
+        }
+
+        @Override
         public void onPlaybackStateChanged(int playbackState) {
             if (playbackState == Player.STATE_ENDED && mWatchBroadcast.state() == LiveBroadcast.State.LIVE) {
                 refreshWatchBroadcast();
@@ -8040,6 +8051,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchLiveText = null;
         mWatchViews = null;
         mWatchViewsLive = false;
+        mWatchTimelineWasDynamic = false;
         mWatchEndRefreshUntil = 0;
         mNextWatchBroadcastRefresh = android.os.SystemClock.elapsedRealtime() + 30_000;
         mWatchDate = null;

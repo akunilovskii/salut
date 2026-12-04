@@ -468,8 +468,8 @@ public class VideoInfo {
     public LiveBroadcast getLiveBroadcast() {
         VideoDetails details = getVideoDetails();
         return LiveBroadcast.fromPlayer(mStartTimestamp, mEndTimestamp, mIsLiveNow,
-                details != null && details.isLive(), details != null && details.isLiveContent(),
-                details != null && details.isPostLiveDvr(), mPlayabilityStatus);
+                details != null ? details.getLiveSignal() : null, details != null && details.isLiveContent(),
+                details != null && details.isPostLiveDvr(), details != null && details.isUpcoming(), mPlayabilityStatus);
     }
 
     public String getStartTimestamp() {
