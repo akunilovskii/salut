@@ -42,4 +42,5 @@
     <!-- Logo burgundy (#76243D) blended with the reading surface. -->
     <color name="mobile_watch_description_gradient_start">#3A2029</color>
     <color name="mobile_watch_description_gradient_end">#261A1F</color>
+    <color name="mobile_watch_description_outline">#668C6673</color>
 </resources>

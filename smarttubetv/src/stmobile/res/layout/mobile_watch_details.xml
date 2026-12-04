@@ -1,43 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/mobile_watch_details"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?attr/newtubeColorBackground"
     android:clickable="true"
-    android:orientation="vertical"
     android:visibility="gone">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:paddingHorizontal="@dimen/mobile_watch_content_padding">
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:accessibilityHeading="true"
-            android:fontFamily="sans-serif-medium"
-            android:text="@string/mobile_watch_description"
-            android:textColor="@color/mobile_color_on_surface"
-            android:textSize="18sp" />
-
-        <ImageButton
-            android:id="@+id/mobile_watch_details_close"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_toolbar_touch"
-            android:contentDescription="@string/mobile_watch_collapse_description"
-            android:src="@drawable/ic_sheet_close" />
-    </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/mobile_watch_details_scroll"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="match_parent"
         android:fillViewport="true">
 
         <LinearLayout
@@ -52,6 +25,7 @@
                 android:id="@+id/mobile_watch_details_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="48dp"
                 android:accessibilityHeading="true"
                 android:fontFamily="sans-serif-medium"
                 android:textColor="@color/mobile_color_on_surface"
@@ -123,16 +97,28 @@
 
                 <TextView
                     android:id="@+id/mobile_watch_details_toggle"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:background="?attr/selectableItemBackground"
+                    android:layout_marginTop="12dp"
+                    android:minHeight="52dp"
+                    android:background="@drawable/bg_watch_description_disclosure"
                     android:fontFamily="sans-serif-medium"
-                    android:gravity="center_vertical"
+                    android:gravity="center"
+                    android:paddingHorizontal="12dp"
                     android:textColor="@color/mobile_color_on_surface"
                     android:textSize="14sp"
                     android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-</LinearLayout>
+
+    <ImageButton
+        android:id="@+id/mobile_watch_details_close"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|end"
+        android:layout_marginEnd="@dimen/mobile_watch_content_padding"
+        android:background="@drawable/bg_toolbar_touch"
+        android:contentDescription="@string/mobile_watch_collapse_description"
+        android:src="@drawable/ic_sheet_close" />
+</FrameLayout>

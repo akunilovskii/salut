@@ -114,7 +114,14 @@ public class WatchHeaderTest {
         TextView toggle = details.findViewById(R.id.mobile_watch_details_toggle);
         assertEquals(48, close.getWidth());
         assertEquals(48, close.getHeight());
-        assertTrue(detailsScroll.getTop() >= close.getBottom());
+        assertEquals(0, detailsScroll.getTop());
+        assertEquals(0, close.getTop());
+        assertEquals(details, close.getParent());
+        View title = details.findViewById(R.id.mobile_watch_details_title);
+        assertTrue(title.getTop() < close.getBottom());
+        assertTrue(title.getRight() <= close.getLeft());
+        assertEquals(body.getWidth(), toggle.getWidth());
+        assertTrue(toggle.getHeight() >= 48);
         assertEquals(View.GONE, details.findViewById(R.id.mobile_watch_details_views).getVisibility());
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.getImportantForAccessibility());
         assertEquals("Show more", toggle.getText().toString());
@@ -132,7 +139,11 @@ public class WatchHeaderTest {
         layout(host);
         assertEquals("Collapse text", toggle.getText().toString());
         assertTrue(body.getText().toString().contains("Line six"));
+        int closeTop = close.getTop();
+        float closeY = close.getY();
         detailsScroll.scrollTo(0, 140);
+        assertEquals(closeTop, close.getTop());
+        assertEquals(closeY, close.getY(), 0f);
         assertTrue(detailsScroll.getScrollY() > 0);
         assertEquals(90, page.getScrollY());
         assertTrue(close.performClick());
@@ -153,6 +164,74 @@ public class WatchHeaderTest {
         layout(host);
         assertEquals("Short description", body.getText().toString());
         assertEquals(View.GONE, toggle.getVisibility());
+    }
+
+    @Test public void donationAlertsRendersAndLinksInBothDescriptionStates() {
+        FrameLayout host = new FrameLayout(mTheme);
+        View details = LayoutInflater.from(mTheme).inflate(R.layout.mobile_watch_details, host, false);
+        host.addView(details);
+        mActivity.setContentView(host);
+        Uri[] destination = {null};
+        WatchDetailsPanel panel = new WatchDetailsPanel(mActivity, details, new View(mTheme), mHeader,
+                () -> true, () -> {}, new WatchDescriptionText.Actions() {
+            @Override public void seek(long value) {}
+            @Override public void openVideo(String id, int seconds) {}
+            @Override public void openChannel(String id) {}
+            @Override public void openUrl(Uri url) { destination[0] = url; }
+        });
+        String url = "https://www.donationalerts.com/r/creator";
+        String text = "🎬\n*DonationAlerts*: " + url
+                + "\nMore information\nAnother line\nAn extra line\n2 * 3 and **literal** and \\*escaped*";
+        int start = text.indexOf(url);
+        TextView body = details.findViewById(R.id.mobile_watch_details_text);
+        TextView toggle = details.findViewById(R.id.mobile_watch_details_toggle);
+
+        for (boolean structured : new boolean[] {false, true}) {
+            List<MediaDescription.Run> runs = structured ? List.of(
+                    new MediaDescription.Run(start, start + url.length(), MediaDescription.ITALIC, url, null, null, -1))
+                    : List.of();
+            panel.bind("abcdefghijk", "Video", null, null, null, null, null, null, new MediaDescription(text, runs));
+            mHeader.performClick();
+            layout(host);
+            layout(host);
+            assertEquals("Show more", toggle.getText().toString());
+            assertDonationAlerts(body, structured, url, destination);
+
+            toggle.performClick();
+            layout(host);
+            assertEquals("Collapse text", toggle.getText().toString());
+            assertDonationAlerts(body, structured, url, destination);
+            assertTrue(body.getText().toString().contains("2 * 3 and **literal** and \\*escaped*"));
+            panel.close();
+        }
+    }
+
+    private static void assertDonationAlerts(TextView body, boolean structured, String url, Uri[] destination) {
+        Spanned text = (Spanned) body.getText();
+        assertTrue(text.toString().contains("DonationAlerts: " + url));
+        assertFalse(text.toString().contains("*DonationAlerts*"));
+        int label = text.toString().indexOf("DonationAlerts");
+        StyleSpan[] emphasis = text.getSpans(label, label + "DonationAlerts".length(), StyleSpan.class);
+        assertEquals(1, emphasis.length);
+        assertEquals(android.graphics.Typeface.BOLD, emphasis[0].getStyle());
+        assertEquals(label, text.getSpanStart(emphasis[0]));
+        assertEquals(label + "DonationAlerts".length(), text.getSpanEnd(emphasis[0]));
+
+        int linkStart = text.toString().indexOf(url);
+        if (structured) {
+            StyleSpan[] style = text.getSpans(linkStart, linkStart + url.length(), StyleSpan.class);
+            assertEquals(1, style.length);
+            assertEquals(android.graphics.Typeface.ITALIC, style[0].getStyle());
+            assertEquals(linkStart, text.getSpanStart(style[0]));
+            assertEquals(linkStart + url.length(), text.getSpanEnd(style[0]));
+        }
+        ClickableSpan[] links = text.getSpans(linkStart, linkStart + url.length(), ClickableSpan.class);
+        assertEquals(1, links.length);
+        assertEquals(linkStart, text.getSpanStart(links[0]));
+        assertEquals(linkStart + url.length(), text.getSpanEnd(links[0]));
+        destination[0] = null;
+        links[0].onClick(body);
+        assertEquals(Uri.parse(url), destination[0]);
     }
 
     @Test public void URLRoutingRequiresTrustedHostsAndWebSchemes() {
