@@ -14,6 +14,14 @@ import android.widget.TextView;
 
 import androidx.core.view.ViewCompat;
 
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.BrowseSection;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsGroup;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
+import com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.player.PodcastMode;
 import com.newtube.mobile.ui.common.HapticSwipeRefreshLayout;
@@ -25,6 +33,14 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
+import org.robolectric.util.ReflectionHelpers;
+
+import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.Map;
+
+import io.reactivex.rxjava3.core.Observable;
+import io.reactivex.rxjava3.subjects.PublishSubject;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28, manifest = Config.NONE, application = Application.class, qualifiers = "w411dp-h900dp-mdpi")
@@ -38,8 +54,8 @@ public class BrowseToolbarLayoutTest {
 
     @Test
     public void refreshIndicatorFollowsPullAndSettlesBelowVisibleHeader() {
-        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
-            Activity activity = controller.get();
+        try (var controller = Robolectric.buildActivity(RefreshActivity.class).setup()) {
+            RefreshActivity activity = controller.get();
             activity.setTheme(R.style.Theme_NewTube);
             activity.setContentView(R.layout.activity_mobile_browse);
             HapticSwipeRefreshLayout swipe = activity.findViewById(R.id.mobile_content_swipe);
@@ -58,6 +74,13 @@ public class BrowseToolbarLayoutTest {
             root.layout(0, 0, 411, 900);
             int expanded = frame.getBottom();
             assertTrue(expanded > scrim.getBottom());
+            assertFalse(swipe.isRefreshing());
+            assertEquals(View.GONE, spinner.getVisibility());
+
+            BrowsePresenter presenter = ReflectionHelpers.callConstructor(BrowsePresenter.class,
+                    ReflectionHelpers.ClassParameter.from(android.content.Context.class, activity));
+            presenter.setView(activity);
+            indicator.bindRefresh(done -> presenter.refresh(false, done));
 
             swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
             swipe.onNestedScroll(grid, 0, 0, 0, -16);
@@ -85,7 +108,70 @@ public class BrowseToolbarLayoutTest {
             indicator.updateAnchor();
             assertTrue(swipe.isRefreshing());
             assertEquals(expanded + 12f, spinner.getY(), 0f);
+
+            // Dispatch the same native end callback that invokes OnRefreshListener. No section
+            // has been selected, so refresh(false) has no progress or data callback to send.
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+            idle(1);
+            assertFalse(swipe.isRefreshing());
+            finishSpinnerAnimation(spinner);
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+            assertEquals(View.GONE, spinner.getVisibility());
+
+            int sectionId = MediaGroup.TYPE_SUBSCRIPTIONS;
+            ReflectionHelpers.setField(presenter, "mCurrentSection",
+                    new BrowseSection(sectionId, "Subscriptions", BrowseSection.TYPE_GRID, 0, false));
+            Map<Integer, Observable<MediaGroup>> gridSources = ReflectionHelpers.getField(presenter, "mGridMapping");
+            PublishSubject<MediaGroup> request = PublishSubject.create();
+            gridSources.put(sectionId, request);
+
+            swipe.onNestedScrollAccepted(grid, grid, ViewCompat.SCROLL_AXIS_VERTICAL);
+            swipe.onNestedScroll(grid, 0, 0, 0, -90);
+            swipe.onStopNestedScroll(grid);
+            finishSpinnerAnimation(spinner);
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+            assertTrue(request.hasObservers());
+            indicator.clearTapFeedback(); // an unrelated progress callback while the feed is loading
+            assertTrue(swipe.isRefreshing());
+
+            MediaGroup result = (MediaGroup) Proxy.newProxyInstance(MediaGroup.class.getClassLoader(),
+                    new Class<?>[] {MediaGroup.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getTitle" -> "Subscriptions";
+                        case "getType" -> sectionId;
+                        case "getMediaItems" -> List.of();
+                        case "isEmpty" -> false;
+                        default -> null;
+                    });
+            request.onNext(result);
+            assertEquals(1, activity.mLoadedSections);
+            idle(1);
+            assertFalse(swipe.isRefreshing());
+            finishSpinnerAnimation(spinner);
+            ReflectionHelpers.callInstanceMethod(spinner, "onAnimationEnd");
+            assertEquals(View.GONE, spinner.getVisibility());
+            request.onComplete();
         }
+    }
+
+    public static class RefreshActivity extends Activity implements BrowseView {
+        int mLoadedSections;
+
+        @Override public void addSection(int index, BrowseSection section) {}
+        @Override public void removeSection(BrowseSection section) {}
+        @Override public void removeAllSections() {}
+        @Override public void selectSection(int index, boolean focusOnContent) {}
+        @Override public void updateSection(VideoGroup group) {}
+        @Override public void updateSection(SettingsGroup group) {}
+        @Override public void clearSection(BrowseSection section) {}
+        @Override public void selectSectionItem(int index) {}
+        @Override public void selectSectionItem(Video item) {}
+        @Override public void showError(ErrorFragmentData error) {}
+        @Override public void showProgressBar(boolean show) {}
+        @Override public boolean isProgressBarShowing() { return false; }
+        @Override public void focusOnContent() {}
+        @Override public boolean isEmpty() { return false; }
+        @Override public void updateBadge() {}
+        @Override public void onSectionRefreshed(int sectionId, List<Video> videos) { mLoadedSections++; }
     }
 
     private static void finishSpinnerAnimation(View spinner) {
