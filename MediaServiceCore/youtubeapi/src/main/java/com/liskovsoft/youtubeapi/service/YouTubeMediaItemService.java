@@ -38,6 +38,7 @@ import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItemFormatInfo;
 import com.liskovsoft.youtubeapi.service.data.YouTubeSponsorSegment;
 import com.liskovsoft.youtubeapi.track.TrackingService;
 import com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService;
+import com.liskovsoft.youtubeapi.innertube.initialresponse.InitialResponseService;
 import com.liskovsoft.youtubeapi.videoinfo.models.VideoInfo;
 import io.reactivex.rxjava3.core.Observable;
 
@@ -489,6 +490,19 @@ public class YouTubeMediaItemService implements MediaItemService {
     public MediaItemStoryboard getStoryboard(String videoId) {
         MediaItemFormatInfo format = getFormatInfo(videoId);
         return format != null ? format.createStoryboard() : null;
+    }
+
+    @Override
+    public Observable<LiveBroadcast> getWatchPageBroadcastObserve(String videoId) {
+        return RxHelper.create(emitter -> {
+            LiveBroadcast broadcast = InitialResponseService.getLiveBroadcast(videoId);
+            if (emitter.isDisposed()) return;
+            if (broadcast != null && (broadcast.endTimeMs() > 0
+                    || (broadcast.state() == LiveBroadcast.State.LIVE && broadcast.startTimeMs() > 0))) {
+                emitter.onNext(broadcast);
+            }
+            emitter.onComplete();
+        });
     }
 
     @Override

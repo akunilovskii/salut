@@ -130,11 +130,12 @@ public class WatchHeaderTest {
         assertTrue(title.getTop() < close.getBottom());
         assertTrue(title.getRight() <= close.getLeft());
         assertEquals(body.getWidth(), toggle.getWidth());
-        assertEquals(41, toggle.getHeight());
+        assertEquals(40, toggle.getHeight());
+        assertEquals(12, toggle.getTop() - body.getBottom());
         assertEquals(View.GONE, details.findViewById(R.id.mobile_watch_details_views).getVisibility());
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.getImportantForAccessibility());
         assertEquals("Show more", toggle.getText().toString());
-        assertTrue(body.getText().toString().endsWith("…"));
+        assertFalse(body.getText().toString().endsWith("…"));
         assertEquals(5, body.getLineCount());
 
         Spanned preview = (Spanned) body.getText();
@@ -186,6 +187,8 @@ public class WatchHeaderTest {
                     new MediaDescription(excerpts[index] + tail, List.of()));
             layout(host);
             assertEquals(previewLines[index], body.getLineCount());
+            assertTrue(body.getText().toString().endsWith("Next line"));
+            assertFalse(body.getText().toString().contains("More details"));
             assertEquals(View.VISIBLE, toggle.getVisibility());
             assertEquals(View.VISIBLE, body.getVisibility());
             toggle.performClick();
@@ -232,13 +235,13 @@ public class WatchHeaderTest {
             assertTrue(body.getText().toString().contains("Boosty"));
             assertFalse(body.getText().toString().contains("Full description"));
             assertEquals(View.VISIBLE, toggle.getVisibility());
-            assertEquals(41, toggle.getHeight());
+            assertEquals(40, toggle.getHeight());
 
             activity.onWatchMetadata(archiveMetadata(videoId, video.description + "\nLate metadata update"));
             activity.setVideo(video);
             layoutPlaybackRoot(root);
             assertEquals(View.VISIBLE, toggle.getVisibility());
-            assertEquals(41, toggle.getHeight());
+            assertEquals(40, toggle.getHeight());
             toggle.performClick();
             layoutPlaybackRoot(root);
             assertTrue(body.getText().toString().contains("Late metadata update"));
@@ -317,7 +320,8 @@ public class WatchHeaderTest {
 
     private static void assertDonationAlerts(TextView body, boolean structured, String url, Uri[] destination) {
         Spanned text = (Spanned) body.getText();
-        assertTrue(text.toString().contains("DonationAlerts: " + url));
+        String labelUrl = "donationalerts.com/r/creator";
+        assertTrue(text.toString().contains("DonationAlerts: " + labelUrl));
         assertFalse(text.toString().contains("*DonationAlerts:*"));
         int label = text.toString().indexOf("DonationAlerts");
         StyleSpan[] emphasis = text.getSpans(label, label + "DonationAlerts".length(), StyleSpan.class);
@@ -326,18 +330,18 @@ public class WatchHeaderTest {
         assertEquals(label, text.getSpanStart(emphasis[0]));
         assertEquals(label + "DonationAlerts:".length(), text.getSpanEnd(emphasis[0]));
 
-        int linkStart = text.toString().indexOf(url);
+        int linkStart = text.toString().indexOf(labelUrl);
         if (structured) {
-            StyleSpan[] style = text.getSpans(linkStart, linkStart + url.length(), StyleSpan.class);
+            StyleSpan[] style = text.getSpans(linkStart, linkStart + labelUrl.length(), StyleSpan.class);
             assertEquals(1, style.length);
             assertEquals(android.graphics.Typeface.ITALIC, style[0].getStyle());
             assertEquals(linkStart, text.getSpanStart(style[0]));
-            assertEquals(linkStart + url.length(), text.getSpanEnd(style[0]));
+            assertEquals(linkStart + labelUrl.length(), text.getSpanEnd(style[0]));
         }
-        ClickableSpan[] links = text.getSpans(linkStart, linkStart + url.length(), ClickableSpan.class);
+        ClickableSpan[] links = text.getSpans(linkStart, linkStart + labelUrl.length(), ClickableSpan.class);
         assertEquals(1, links.length);
         assertEquals(linkStart, text.getSpanStart(links[0]));
-        assertEquals(linkStart + url.length(), text.getSpanEnd(links[0]));
+        assertEquals(linkStart + labelUrl.length(), text.getSpanEnd(links[0]));
         destination[0] = null;
         links[0].onClick(body);
         assertEquals(Uri.parse(url), destination[0]);
@@ -412,6 +416,13 @@ public class WatchHeaderTest {
         assertEquals("22h\nAgo", WatchLiveStatus.detailsDate(resources, exact, end + 22 * 3_600_000L));
         assertTrue(WatchLiveStatus.detailsDate(resources, exact, end + day).matches("[^\\n]+\\n[0-9]{4}"));
         assertTrue(WatchLiveStatus.detailsDate(resources, estimate, end + day).startsWith("≈"));
+        long now = java.time.Instant.parse("2026-12-06T12:00:00Z").toEpochMilli();
+        java.util.Date archiveDate = WatchLiveStatus.oldArchiveDate(resources, "Streamed live on Dec 3, 2026", now);
+        org.junit.Assert.assertNotNull(archiveDate);
+        assertTrue(WatchLiveStatus.calendarDate(resources, archiveDate, true).endsWith("\n2026"));
+        org.junit.Assert.assertNull(WatchLiveStatus.oldArchiveDate(resources, "Published on Dec 3, 2026", now));
+        org.junit.Assert.assertNull(WatchLiveStatus.oldArchiveDate(resources, "Streamed live 3 hours ago", now));
+        org.junit.Assert.assertNull(WatchLiveStatus.oldArchiveDate(resources, "Streamed live on Dec 5, 2026", now));
     }
 
     private static void forceLayout(View view) {
