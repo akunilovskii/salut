@@ -372,14 +372,16 @@ public class WatchHeaderTest {
         var resources = mTheme.getResources();
         LiveBroadcast exact = new LiveBroadcast(LiveBroadcast.State.ENDED, end - 3_600_000, end);
         assertTrue(WatchLiveStatus.format(resources, exact, end + day - 1).endsWith("ago"));
-        assertTrue(WatchLiveStatus.format(resources, exact, end + day).startsWith("Stream ended on "));
+        String date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM,
+                resources.getConfiguration().getLocales().get(0)).format(new java.util.Date(end));
+        assertEquals(date, WatchLiveStatus.format(resources, exact, end + day));
         LiveBroadcast candidate = new LiveBroadcast(LiveBroadcast.State.UNKNOWN, end - 3_600_000, 0, 3_600_000);
         LiveBroadcast archive = new LiveBroadcast(LiveBroadcast.State.ENDED, 0, 0);
         LiveBroadcast estimate = WatchLiveStatus.merge(candidate, archive);
         assertEquals(end, estimate.displayEndTimeMs(end));
         assertEquals("Stream ended about 45 minutes ago",
                 WatchLiveStatus.format(resources, estimate, end + 45 * 60_000));
-        assertTrue(WatchLiveStatus.format(resources, estimate, end + day).startsWith("Stream ended around "));
+        assertEquals("≈" + date, WatchLiveStatus.format(resources, estimate, end + day));
         assertEquals(exact, WatchLiveStatus.merge(estimate, exact));
         assertEquals(0, candidate.displayEndTimeMs(end));
         assertEquals(0, estimate.displayEndTimeMs(end - 1));

@@ -29,8 +29,7 @@ final class WatchLiveStatus {
                 if (elapsed >= 24 * 60 * 60_000L) {
                     String date = DateFormat.getDateInstance(DateFormat.MEDIUM,
                             resources.getConfiguration().getLocales().get(0)).format(new Date(end));
-                    yield resources.getString(approximate ? R.string.mobile_watch_stream_ended_date_approx
-                            : R.string.mobile_watch_stream_ended_date, date);
+                    yield approximate ? "≈" + date : date;
                 }
                 if (elapsed < 60_000) yield resources.getString(approximate
                         ? R.string.mobile_watch_stream_just_ended_approx : R.string.mobile_watch_stream_just_ended);
