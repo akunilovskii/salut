@@ -27,6 +27,7 @@ import org.robolectric.annotation.ConscryptMode;
 import org.robolectric.annotation.LooperMode;
 import org.robolectric.shadows.ShadowSystemClock;
 import org.robolectric.shadows.ShadowToast;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -359,7 +360,11 @@ public class MobileSnackbarTest {
     @Test
     @Config(qualifiers = "ru-rRU-w320dp-h800dp-mdpi")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    public void compactWatchLaterAndBalancedRussianNoticeFitTheSurface() {
+    public void compactWatchLaterAndBalancedRussianNoticeFitTheSurface() throws ClassNotFoundException {
+        // This fixture uses a fresh Russian window. A queued notice from a previous test's
+        // window must not hold it behind an old SnackbarManager callback.
+        Class<?> manager = Class.forName("com.google.android.material.snackbar.SnackbarManager");
+        ReflectionHelpers.setStaticField(manager, "snackbarManager", null);
         sCallbacks.onActivityResumed(host);
         AtomicInteger undos = new AtomicInteger();
         Snackbar notice = MobileSnackbar.showTransient(host,
@@ -367,9 +372,15 @@ public class MobileSnackbarTest {
                 undos::incrementAndGet);
         layoutNotice(notice);
         View bar = notice.getView();
+        assertTrue("The Russian notice is attached to the current window", bar.isAttachedToWindow());
         TextView text = bar.findViewById(com.google.android.material.R.id.snackbar_text);
         View action = bar.findViewById(com.google.android.material.R.id.snackbar_action);
-        assertEquals(1, text.getLineCount());
+        assertEquals("notice attached=" + bar.isAttachedToWindow() + " parent=" + bar.getParent()
+                + " showing=" + notice.isShown() + " queued=" + notice.isShownOrQueued()
+                + " bar=" + bar.getWidth() + "x" + bar.getHeight()
+                + " root=" + host.getWindow().getDecorView().getWidth()
+                + " locale=" + host.getResources().getConfiguration().getLocales().get(0)
+                + " text=" + text.getText(), 1, text.getLineCount());
         assertTrue(bar.getWidth() < 256);
         assertTrue(action.performClick());
         assertEquals(1, undos.get());
