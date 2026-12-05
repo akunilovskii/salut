@@ -92,7 +92,6 @@
                     android:layout_height="wrap_content"
                     android:breakStrategy="simple"
                     android:hyphenationFrequency="none"
-                    android:lineSpacingExtra="3dp"
                     android:textColor="@color/mobile_color_on_surface"
                     android:textColorLink="@color/mobile_color_link"
                     android:textSize="14sp" />
