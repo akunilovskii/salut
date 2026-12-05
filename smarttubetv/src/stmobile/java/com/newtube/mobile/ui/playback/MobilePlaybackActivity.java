@@ -1104,7 +1104,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchDetails = new WatchDetailsPanel(this, findViewById(R.id.mobile_watch_details), mWatchScroll,
                 mWatchHeader, this::prepareWatchDetails, this::openCurrentChannel, mDescriptionActions);
         mWatchDetails.attachTranscript(track -> mExoPlayerController.getMediaSourceFactory().loadTranscript(track),
-                position -> seekFromList(position, null));
+                position -> seekFromList(position, SeekParameters.EXACT));
         mWatchChapters = findViewById(R.id.mobile_watch_details_chapters);
         mWatchChapters.setActions(this::showChaptersSheet,
                 chapter -> seekFromList(chapter.startTimeMs, CHAPTER_SEEK_PARAMETERS));
