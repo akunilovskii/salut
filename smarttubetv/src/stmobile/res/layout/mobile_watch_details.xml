@@ -18,7 +18,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingHorizontal="@dimen/mobile_watch_content_padding"
-            android:paddingTop="8dp"
+            android:paddingTop="17dp"
             android:paddingBottom="24dp">
 
             <TextView
@@ -92,16 +92,17 @@
                     android:layout_height="wrap_content"
                     android:breakStrategy="simple"
                     android:hyphenationFrequency="none"
+                    android:lineSpacingExtra="3dp"
                     android:textColor="@color/mobile_color_on_surface"
                     android:textColorLink="@color/mobile_color_link"
-                    android:textSize="16sp" />
+                    android:textSize="14sp" />
 
                 <TextView
                     android:id="@+id/mobile_watch_details_toggle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:minHeight="41dp"
+                    android:layout_marginTop="12dp"
+                    android:minHeight="40dp"
                     android:background="@drawable/bg_watch_description_disclosure"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"

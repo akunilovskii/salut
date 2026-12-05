@@ -3,14 +3,20 @@ package com.newtube.mobile.ui.playback;
 import android.content.res.Resources;
 
 import java.text.DateFormat;
+import java.text.ParsePosition;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import java.text.SimpleDateFormat;
 
 import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 
 final class WatchLiveStatus {
+    private static final Pattern ARCHIVE_DATE_LABEL = Pattern.compile(
+            "^(?:streamed live(?: on)?|трансляция состоялась|трансляция завершилась|прямой эфир состоялся)[\\s:：]+",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private WatchLiveStatus() {}
 
     static String format(Resources resources, LiveBroadcast broadcast, long now) {
@@ -27,8 +33,7 @@ final class WatchLiveStatus {
                 boolean approximate = broadcast.endTimeMs() == 0;
                 long elapsed = now - end;
                 if (elapsed >= 24 * 60 * 60_000L) {
-                    String date = DateFormat.getDateInstance(DateFormat.MEDIUM,
-                            resources.getConfiguration().getLocales().get(0)).format(new Date(end));
+                    String date = calendarDate(resources, new Date(end), false);
                     yield approximate ? "≈" + date : date;
                 }
                 if (elapsed < 60_000) yield resources.getString(approximate
@@ -47,12 +52,7 @@ final class WatchLiveStatus {
         String prefix = approximate ? "≈" : "";
         long elapsed = now - end;
         if (elapsed >= 24 * 60 * 60_000L) {
-            Locale locale = resources.getConfiguration().getLocales().get(0);
-            Date date = new Date(end);
-            String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMd");
-            String yearPattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "y");
-            return prefix + new SimpleDateFormat(pattern, locale).format(date) + "\n"
-                    + new SimpleDateFormat(yearPattern, locale).format(date);
+            return prefix + calendarDate(resources, new Date(end), true);
         }
         if (elapsed < 60_000) return format(resources, broadcast, now);
         int minutes = (int) (elapsed / 60_000);
@@ -60,6 +60,44 @@ final class WatchLiveStatus {
                 ? resources.getString(R.string.mobile_watch_stream_compact_hours, minutes / 60)
                 : resources.getString(R.string.mobile_watch_stream_compact_minutes, minutes);
         return prefix + count + "\n" + resources.getString(R.string.mobile_watch_stream_ago);
+    }
+
+    static Date oldArchiveDate(Resources resources, String label, long now) {
+        if (label == null) return null;
+        var prefix = ARCHIVE_DATE_LABEL.matcher(label.trim());
+        if (!prefix.find()) return null;
+        String value = prefix.replaceFirst("").trim();
+        // A day-level label cannot establish an exact time or prove that yesterday was 24 hours ago.
+        Calendar yesterday = Calendar.getInstance();
+        yesterday.setTimeInMillis(now);
+        yesterday.add(Calendar.DATE, -1);
+        yesterday.set(Calendar.HOUR_OF_DAY, 0);
+        yesterday.set(Calendar.MINUTE, 0);
+        yesterday.set(Calendar.SECOND, 0);
+        yesterday.set(Calendar.MILLISECOND, 0);
+        Locale locale = resources.getConfiguration().getLocales().get(0);
+        for (Locale candidate : new Locale[] {locale, Locale.US, Locale.forLanguageTag("ru")}) {
+            String pattern = android.text.format.DateFormat.getBestDateTimePattern(candidate, "yMMMd");
+            for (DateFormat format : new DateFormat[] {
+                    new SimpleDateFormat(pattern, candidate), DateFormat.getDateInstance(DateFormat.LONG, candidate)}) {
+                format.setLenient(false);
+                ParsePosition position = new ParsePosition(0);
+                Date date = format.parse(value, position);
+                if (date != null && position.getIndex() == value.length() && date.before(yesterday.getTime())) {
+                    return date;
+                }
+            }
+        }
+        return null;
+    }
+
+    static String calendarDate(Resources resources, Date date, boolean stacked) {
+        Locale locale = resources.getConfiguration().getLocales().get(0);
+        if (!stacked) return DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(date);
+        String monthDay = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMd");
+        String year = android.text.format.DateFormat.getBestDateTimePattern(locale, "y");
+        return new SimpleDateFormat(monthDay, locale).format(date) + "\n"
+                + new SimpleDateFormat(year, locale).format(date);
     }
 
     static LiveBroadcast merge(LiveBroadcast previous, LiveBroadcast incoming) {

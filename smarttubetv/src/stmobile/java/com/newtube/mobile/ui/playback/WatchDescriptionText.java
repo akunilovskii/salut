@@ -52,6 +52,7 @@ final class WatchDescriptionText {
     private static final Pattern HANDLE = Pattern.compile(
             "(?<![\\p{L}\\p{N}\\p{M}_@.])@([\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}_.-]{0,28}[\\p{L}\\p{N}\\p{M}])"
                     + "(?![\\p{L}\\p{N}\\p{M}_@])");
+    private static final Pattern WEB_LABEL_PREFIX = Pattern.compile("(?i)^https?://(?:www\\.)?");
     private static final Pattern VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
     private static final int SPAN_FLAGS = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
 
@@ -97,15 +98,22 @@ final class WatchDescriptionText {
             addLink(links, new Link(times.start(), times.end(), () -> actions.seek(seconds * 1000), null));
         }
 
-        // Insert icons from the end so positions continue to refer to the normalized text.
+        // Edit labels and insert icons from the end so remaining positions stay valid.
         links.sort(Comparator.comparingInt(Link::start).reversed());
         for (Link link : links) {
+            int end = link.end();
+            Matcher prefix = WEB_LABEL_PREFIX.matcher(text.subSequence(link.start(), end));
+            if (prefix.find() && link.start() + prefix.end() < end) {
+                // Keep the original action and spans while shortening a displayed raw URL.
+                text.delete(link.start(), link.start() + prefix.end());
+                end -= prefix.end();
+            }
             int extra = link.service() == null ? 0 : insertIcon(context, text, link.start(), link.service());
             text.setSpan(new ClickableSpan() {
                 @Override public void onClick(@NonNull View widget) {
                     link.action().run();
                 }
-            }, link.start(), link.end() + extra, SPAN_FLAGS);
+            }, link.start(), end + extra, SPAN_FLAGS);
         }
         return text;
     }

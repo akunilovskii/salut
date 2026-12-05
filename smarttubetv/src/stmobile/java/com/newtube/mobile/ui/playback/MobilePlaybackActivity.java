@@ -276,10 +276,13 @@ public class MobilePlaybackActivity extends MobileActivity
     private boolean mWatchTimelineWasDynamic;
     private boolean mWatchLiveHint;
     private LiveBroadcast mWatchBroadcast = LiveBroadcast.UNKNOWN;
+    private java.util.Date mWatchArchiveDate;
     private String mWatchLiveText;
     private long mNextWatchBroadcastRefresh;
     private long mWatchEndRefreshUntil;
     private Disposable mWatchBroadcastAction;
+    private Disposable mWatchPageBroadcastAction;
+    private LiveBroadcast.State mWatchPageBroadcastRequested = LiveBroadcast.State.UNKNOWN;
     private final Runnable mWatchLiveTick = this::tickWatchLiveStatus;
     private String mWatchDate;
     private String mWatchChannelId;
@@ -8063,6 +8066,8 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchDescription = null;
         stopWatchLiveStatus();
         mWatchBroadcast = LiveBroadcast.UNKNOWN;
+        mWatchArchiveDate = null;
+        mWatchPageBroadcastRequested = LiveBroadcast.State.UNKNOWN;
         mWatchLiveHint = false;
         mWatchLiveText = null;
         mWatchViews = null;
@@ -8191,6 +8196,9 @@ public class MobilePlaybackActivity extends MobileActivity
 
             boolean archive = metadata.isLiveArchive();
             if (archive) {
+                java.util.Date archiveDate = WatchLiveStatus.oldArchiveDate(getResources(),
+                        metadata.getPublishedDate(), System.currentTimeMillis());
+                if (archiveDate != null) mWatchArchiveDate = archiveDate;
                 bindWatchBroadcast(new LiveBroadcast(LiveBroadcast.State.ENDED, 0, 0));
             }
             boolean liveViews = !archive && metadata.isLive() && !metadata.isUpcoming()
@@ -8326,7 +8334,10 @@ public class MobilePlaybackActivity extends MobileActivity
     private void tickWatchLiveStatus() {
         Utils.removeCallbacks(mWatchLiveTick);
         if (mIsStopped || mWatchVideoId == null || mWatchMeta == null || isFinishing()) return;
-        String status = WatchLiveStatus.format(getResources(), mWatchBroadcast, System.currentTimeMillis());
+        long wallTime = System.currentTimeMillis();
+        String status = useWatchArchiveDate(wallTime)
+                ? WatchLiveStatus.calendarDate(getResources(), mWatchArchiveDate, false)
+                : WatchLiveStatus.format(getResources(), mWatchBroadcast, wallTime);
         if (!TextUtils.equals(mWatchLiveText, status)) {
             mWatchLiveText = status;
             renderWatchMeta(false);
@@ -8337,6 +8348,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 || (mWatchBroadcast.state() == LiveBroadcast.State.UNKNOWN && mWatchLiveHint)
                 || (mWatchBroadcast.endTimeMs() == 0 && now < mWatchEndRefreshUntil);
         if (refresh && now >= mNextWatchBroadcastRefresh) refreshWatchBroadcast();
+        requestWatchPageBroadcast();
         if (refresh || (status != null && mWatchBroadcast.displayEndTimeMs(System.currentTimeMillis()) > 0)) {
             Utils.postDelayed(mWatchLiveTick, 10_000);
         }
@@ -8356,10 +8368,33 @@ public class MobilePlaybackActivity extends MobileActivity
                 }, error -> android.util.Log.d("WatchDetails", "Broadcast status refresh unavailable", error));
     }
 
+    private void requestWatchPageBroadcast() {
+        LiveBroadcast.State state = mWatchBroadcast.state();
+        boolean missingTime = (state == LiveBroadcast.State.ENDED && mWatchBroadcast.endTimeMs() == 0)
+                || (state == LiveBroadcast.State.LIVE && mWatchBroadcast.startTimeMs() == 0);
+        if (!missingTime || mWatchPageBroadcastRequested == state) return;
+        mWatchPageBroadcastRequested = state;
+        RxHelper.disposeActions(mWatchPageBroadcastAction);
+        String videoId = mWatchVideoId;
+        mWatchPageBroadcastAction = YouTubeServiceManager.instance().getMediaItemService()
+                .getWatchPageBroadcastObserve(videoId)
+                .observeOn(io.reactivex.rxjava3.android.schedulers.AndroidSchedulers.mainThread())
+                .subscribe(broadcast -> {
+                    if (!mIsStopped && !isDestroyed() && TextUtils.equals(videoId, mWatchVideoId)) {
+                        bindWatchBroadcast(broadcast);
+                    }
+                }, error -> android.util.Log.d("WatchDetails", "Watch page broadcast timestamps unavailable", error));
+    }
+
     private void stopWatchLiveStatus() {
         Utils.removeCallbacks(mWatchLiveTick);
         RxHelper.disposeActions(mWatchBroadcastAction);
         mWatchBroadcastAction = null;
+        if (mWatchPageBroadcastAction != null && !mWatchPageBroadcastAction.isDisposed()) {
+            mWatchPageBroadcastRequested = LiveBroadcast.State.UNKNOWN;
+        }
+        RxHelper.disposeActions(mWatchPageBroadcastAction);
+        mWatchPageBroadcastAction = null;
     }
 
     private boolean prepareWatchDetails() {
@@ -8376,13 +8411,23 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mWatchDetails != null && mWatchDetails.isOpen()) bindWatchDetails();
     }
 
+    private boolean useWatchArchiveDate(long now) {
+        return mWatchArchiveDate != null && mWatchBroadcast.state() == LiveBroadcast.State.ENDED
+                && mWatchBroadcast.displayEndTimeMs(now) == 0;
+    }
+
     private void bindWatchDetails() {
         String likes = TextUtils.isEmpty(mWatchLikes) ? null
                 : getString(R.string.mobile_watch_likes_count, mWatchLikes);
+        long now = System.currentTimeMillis();
+        String date = mWatchDate;
+        if (useWatchArchiveDate(now)) {
+            date = WatchLiveStatus.calendarDate(getResources(), mWatchArchiveDate, true);
+        } else if (mWatchLiveText != null) {
+            date = WatchLiveStatus.detailsDate(getResources(), mWatchBroadcast, now);
+        }
         mWatchDetails.bind(mWatchVideoId, mWatchTitle.getText(), mWatchAuthor, mWatchChannelId,
-                mWatchAvatarUrl, likes, mWatchViews, mWatchLiveText != null
-                        ? WatchLiveStatus.detailsDate(getResources(), mWatchBroadcast, System.currentTimeMillis())
-                        : mWatchDate,
+                mWatchAvatarUrl, likes, mWatchViews, date,
                 mWatchDescription);
     }
 

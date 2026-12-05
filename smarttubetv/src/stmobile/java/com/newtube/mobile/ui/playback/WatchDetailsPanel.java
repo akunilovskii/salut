@@ -181,13 +181,12 @@ final class WatchDetailsPanel {
                 Layout full = descriptionLayout(mBodyText, mBody, width).build();
                 mPreviewLines = previewLineLimit(full);
                 if (full.getLineCount() > mPreviewLines) {
-                    mPreview = preview(mBodyText, mBody, width, full, mPreviewLines);
+                    mPreview = preview(mBodyText, full, mPreviewLines);
                 }
             }
         }
         boolean longText = hasText && mPreview != mBodyText;
         mBody.setMaxLines(longText && !mExpanded ? mPreviewLines : Integer.MAX_VALUE);
-        mBody.setEllipsize(mExpanded ? null : TextUtils.TruncateAt.END);
         mBody.setText(!longText || mExpanded ? mBodyText : mPreview);
         mBody.setFadePreview(longText && !mExpanded);
         mToggle.setVisibility(longText && !mExpanded ? View.VISIBLE : View.GONE);
@@ -206,22 +205,13 @@ final class WatchDetailsPanel {
         return MAX_PREVIEW_LINES;
     }
 
-    private static CharSequence preview(Spanned text, TextView view, int width, Layout full, int lines) {
-        Layout clipped = descriptionLayout(text, view, width)
-                .setMaxLines(lines)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build();
-        int last = clipped.getLineCount() - 1;
-        int offset = clipped.getEllipsisCount(last) > 0
-                ? clipped.getLineStart(last) + clipped.getEllipsisStart(last)
-                : full.getLineStart(lines);
+    private static CharSequence preview(Spanned text, Layout full, int lines) {
+        int offset = full.getLineVisibleEnd(lines - 1);
         BreakIterator characters = BreakIterator.getCharacterInstance();
         characters.setText(text.toString());
         if (!characters.isBoundary(offset)) offset = characters.preceding(offset);
-        while (offset > 0 && (Character.isWhitespace(text.charAt(offset - 1))
-                || Character.isSpaceChar(text.charAt(offset - 1)))) offset--;
-        if (offset > 0 && text.charAt(offset - 1) == '\uFFFC') offset--;
-        return new SpannableStringBuilder(text, 0, offset).append('\u2026');
+        if (offset > full.getLineStart(lines - 1) && text.charAt(offset - 1) == '\uFFFC') offset--;
+        return new SpannableStringBuilder(text, 0, offset);
     }
 
     private static StaticLayout.Builder descriptionLayout(Spanned text, TextView view, int width) {

@@ -75,6 +75,10 @@ public interface MediaItemService {
         return getFormatInfo(videoId);
     }
     /** Refresh the broadcast lifecycle independently of playback format acquisition. */
+    default Observable<LiveBroadcast> getWatchPageBroadcastObserve(String videoId) {
+        return Observable.empty();
+    }
+
     default Observable<LiveBroadcast> getLiveBroadcastObserve(String videoId) {
         return Observable.empty();
     }

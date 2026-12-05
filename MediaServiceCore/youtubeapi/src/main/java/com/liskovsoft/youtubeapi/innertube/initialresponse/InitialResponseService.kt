@@ -7,9 +7,11 @@ import com.liskovsoft.googlecommon.common.converters.jsonpath.converter.JsonPath
 import com.liskovsoft.googlecommon.common.converters.jsonpath.converter.JsonPathResponseBodyConverter
 import com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper
 import com.liskovsoft.googlecommon.common.js.JSInterpret
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast
 import com.liskovsoft.sharedutils.helpers.Helpers
 import com.liskovsoft.sharedutils.okhttp.OkHttpManager
 import com.liskovsoft.youtubeapi.common.helpers.AppClient
+import com.liskovsoft.youtubeapi.innertube.impl.MediaItemFormatInfoImpl
 import com.liskovsoft.youtubeapi.innertube.models.PlayerResult
 import com.liskovsoft.youtubeapi.videoinfo.models.VideoInfo
 import java.util.regex.Pattern
@@ -43,6 +45,13 @@ internal object InitialResponseService {
         }
 
         return null
+    }
+
+    @JvmStatic
+    fun getLiveBroadcast(videoId: String): LiveBroadcast? {
+        val player = getPlayerResult(videoId) ?: return null
+        if (player.videoDetails?.videoId != videoId) return null
+        return MediaItemFormatInfoImpl(player).getLiveBroadcast()
     }
 
     private fun getPlayerResponse(videoId: String, auth: Boolean = false): String? {
