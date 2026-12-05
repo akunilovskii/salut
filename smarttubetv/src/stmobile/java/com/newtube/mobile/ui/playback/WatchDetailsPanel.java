@@ -58,6 +58,7 @@ final class WatchDetailsPanel {
     };
     private boolean mOpen;
     private final View mClose;
+    private final int mDescriptionCloseMargin;
     private WatchTranscriptPanel mTranscript;
     private boolean mTranscriptOpen;
     private boolean mSuspended;
@@ -88,6 +89,7 @@ final class WatchDetailsPanel {
         mBody = root.findViewById(R.id.mobile_watch_details_text);
         mToggle = root.findViewById(R.id.mobile_watch_details_toggle);
         mClose = root.findViewById(R.id.mobile_watch_details_close);
+        mDescriptionCloseMargin = ((android.widget.FrameLayout.LayoutParams) mClose.getLayoutParams()).getMarginEnd();
         mClose.setOnClickListener(view -> close());
         activity.getOnBackPressedDispatcher().addCallback(activity, mBack);
         header.setOnClickListener(view -> {
@@ -187,6 +189,7 @@ final class WatchDetailsPanel {
         if (!mOpen || mTranscriptOpen || !mTranscript.show()) return;
         mTranscriptOpen = true;
         mScroll.setVisibility(View.INVISIBLE);
+        setCloseMargin(Math.round(2 * mRoot.getResources().getDisplayMetrics().density));
         mClose.setContentDescription(mRoot.getResources().getString(R.string.mobile_watch_transcript_close));
     }
 
@@ -195,7 +198,14 @@ final class WatchDetailsPanel {
         mTranscriptOpen = false;
         mTranscript.hide();
         mScroll.setVisibility(View.VISIBLE);
+        setCloseMargin(mDescriptionCloseMargin);
         mClose.setContentDescription(mRoot.getResources().getString(R.string.mobile_watch_collapse_description));
+    }
+
+    private void setCloseMargin(int margin) {
+        var layout = (android.widget.FrameLayout.LayoutParams) mClose.getLayoutParams();
+        layout.setMarginEnd(margin);
+        mClose.setLayoutParams(layout);
     }
 
     private void open() {

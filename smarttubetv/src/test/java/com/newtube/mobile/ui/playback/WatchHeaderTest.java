@@ -69,6 +69,8 @@ public class WatchHeaderTest {
     @After public void tearDown() { mActivity.finish(); }
 
     @Test public void titleMetadataMoreAndPaddingRouteToOneClickAction() {
+        assertEquals("Creator 12 likes 40K views 1 hour ago", WatchMetadataLine.format(
+                "Creator", "Creator · 40K views • 1 hour ago", "12 likes", null));
         measure(411);
         int[] clicks = {0};
         mHeader.setOnClickListener(view -> clicks[0]++);
@@ -102,6 +104,7 @@ public class WatchHeaderTest {
             @Override public void seek(long value) { seekMs[0] = value; }
             @Override public void openVideo(String id, int seconds) {}
             @Override public void openChannel(String id) {}
+            @Override public void searchHashtag(String tag) {}
             @Override public void openUrl(Uri url) { destination[0] = url; }
         });
         String text = "🎬 Intro 1:23\n\nTelegram\nLine four\nLine five\nLine six\nLong body\n".repeat(4);
@@ -222,11 +225,16 @@ public class WatchHeaderTest {
             @Override public void seek(long value) {}
             @Override public void openVideo(String id, int seconds) {}
             @Override public void openChannel(String id) {}
+            @Override public void searchHashtag(String tag) {}
             @Override public void openUrl(Uri url) {}
         });
-        var cues = List.of(new com.newtube.mobile.player.Media3SourceFactory.TranscriptCue(
+        var cues = new java.util.ArrayList<>(List.of(new com.newtube.mobile.player.Media3SourceFactory.TranscriptCue(
                 27_000, 29_000, "Good morning. How are you?"),
-                new com.newtube.mobile.player.Media3SourceFactory.TranscriptCue(30_000, 32_000, "Welcome."));
+                new com.newtube.mobile.player.Media3SourceFactory.TranscriptCue(30_000, 32_000, "Welcome.")));
+        for (int i = 0; i < 12; i++) {
+            cues.add(new com.newtube.mobile.player.Media3SourceFactory.TranscriptCue(
+                    33_000 + 2_000L * i, 35_000 + 2_000L * i, "Later speech " + i));
+        }
         var chapter = Video.from("iG9CE55wbtY");
         chapter.title = "Introduction";
         panel.attachTranscript(track -> cues, position -> seek[0] = position);
@@ -255,20 +263,37 @@ public class WatchHeaderTest {
             var transcript = details.findViewById(R.id.mobile_watch_transcript_panel);
             var list = (androidx.recyclerview.widget.RecyclerView) transcript.findViewById(R.id.mobile_watch_transcript_cues);
             assertEquals(View.VISIBLE, transcript.getVisibility());
-            assertEquals(3, list.getAdapter().getItemCount());
+            assertEquals(cues.size() + 1, list.getAdapter().getItemCount());
+            WatchTranscriptPanel transcriptController = ReflectionHelpers.getField(panel, "mTranscript");
+            assertTrue(ReflectionHelpers.getField(transcriptController, "mFollow"));
+            ReflectionHelpers.setField(transcriptController, "mFollow", false);
+            var layoutManager = (androidx.recyclerview.widget.LinearLayoutManager) list.getLayoutManager();
+            int first = layoutManager.findFirstVisibleItemPosition();
+            panel.updateTranscriptPosition(54_000);
+            layout(host);
+            assertEquals(first, layoutManager.findFirstVisibleItemPosition());
             panel.updateTranscriptPosition(27_500);
             assertEquals(0, WatchTranscriptPanel.activeCue(cues, 27_500));
             assertEquals(-1, WatchTranscriptPanel.activeCue(cues, 29_500));
-            transcript.findViewById(R.id.mobile_watch_transcript_search).performClick();
             var search = (android.widget.EditText) transcript.findViewById(R.id.mobile_watch_transcript_query);
+            View clear = transcript.findViewById(R.id.mobile_watch_transcript_clear);
             assertEquals(View.VISIBLE, search.getVisibility());
-            search.setText("WELCOME");
+            assertFalse(search.hasFocus());
+            assertEquals(View.GONE, clear.getVisibility());
+            search.setText("ELCOM");
             layout(host);
-            assertEquals(2, list.getAdapter().getItemCount());
-            androidx.recyclerview.widget.RecyclerView.ViewHolder cue = list.findViewHolderForAdapterPosition(1);
+            assertEquals(View.VISIBLE, clear.getVisibility());
+            assertEquals(1, list.getAdapter().getItemCount());
+            androidx.recyclerview.widget.RecyclerView.ViewHolder cue = list.findViewHolderForAdapterPosition(0);
             org.junit.Assert.assertNotNull(cue);
             cue.itemView.performClick();
             assertEquals(30_000, seek[0]);
+            assertFalse(ReflectionHelpers.getField(transcriptController, "mFollow"));
+            clear.performClick();
+            layout(host);
+            assertEquals(View.GONE, clear.getVisibility());
+            assertEquals(cues.size() + 1, list.getAdapter().getItemCount());
+            assertFalse(ReflectionHelpers.getField(transcriptController, "mFollow"));
             mActivity.getOnBackPressedDispatcher().onBackPressed();
             assertEquals(View.GONE, transcript.getVisibility());
             assertEquals(View.VISIBLE, description.getVisibility());
@@ -395,23 +420,29 @@ public class WatchHeaderTest {
         host.addView(details);
         mActivity.setContentView(host);
         Uri[] destination = {null};
+        var searched = new java.util.ArrayList<String>();
         WatchDetailsPanel panel = new WatchDetailsPanel(mActivity, details, new View(mTheme), mHeader,
                 () -> true, () -> {}, new WatchDescriptionText.Actions() {
             @Override public void seek(long value) {}
             @Override public void openVideo(String id, int seconds) {}
             @Override public void openChannel(String id) {}
+            @Override public void searchHashtag(String tag) { searched.add(tag); }
             @Override public void openUrl(Uri url) { destination[0] = url; }
         });
         String url = "https://www.donationalerts.com/r/creator";
-        String text = "🎬\n*DonationAlerts:* " + url
-                + "\nMore information\nAnother line\nAn extra line\nAnother paragraph\n2 * 3 and **literal** and \\*escaped*";
+        String tag = "#Кириллица";
+        String text = "🎬 " + tag + "\n*DonationAlerts:* " + url
+                + "\nhttps://example.org/topic#фрагмент\nAnother line\nAn extra line\n#タグ\n2 * 3 and **literal** and \\*escaped*";
         int start = text.indexOf(url);
+        int tagStart = text.indexOf(tag);
         TextView body = details.findViewById(R.id.mobile_watch_details_text);
         TextView toggle = details.findViewById(R.id.mobile_watch_details_toggle);
 
         for (boolean structured : new boolean[] {false, true}) {
             List<MediaDescription.Run> runs = structured ? List.of(
-                    new MediaDescription.Run(start, start + url.length(), MediaDescription.ITALIC, url, null, null, -1))
+                    new MediaDescription.Run(start, start + url.length(), MediaDescription.ITALIC, url, null, null, -1),
+                    new MediaDescription.Run(tagStart, tagStart + tag.length(), MediaDescription.BOLD,
+                            "/hashtag/Кириллица", null, null, -1))
                     : List.of();
             panel.bind("zj4rg9i_ZVo", "Video", null, null, null, null, null, null, new MediaDescription(text, runs));
             mHeader.performClick();
@@ -419,14 +450,33 @@ public class WatchHeaderTest {
             layout(host);
             assertEquals("Show more", toggle.getText().toString());
             assertDonationAlerts(body, structured, url, destination);
+            searched.clear();
+            clickDescriptionSpan(body, tag);
+            assertEquals(List.of(tag), searched);
 
             toggle.performClick();
             layout(host);
             assertEquals(View.GONE, toggle.getVisibility());
             assertDonationAlerts(body, structured, url, destination);
+            clickDescriptionSpan(body, tag);
+            clickDescriptionSpan(body, "#タグ");
+            Spanned expanded = (Spanned) body.getText();
+            int fragment = expanded.toString().indexOf("#фрагмент");
+            assertTrue(fragment > 0);
+            for (ClickableSpan span : expanded.getSpans(fragment, fragment + 1, ClickableSpan.class)) span.onClick(body);
+            assertEquals(List.of(tag, tag, "#タグ"), searched);
             assertTrue(body.getText().toString().contains("2 * 3 and **literal** and \\*escaped*"));
             panel.close();
         }
+    }
+
+    private static void clickDescriptionSpan(TextView body, String label) {
+        Spanned text = (Spanned) body.getText();
+        int start = text.toString().indexOf(label);
+        assertTrue(start >= 0);
+        ClickableSpan[] spans = text.getSpans(start, start + label.length(), ClickableSpan.class);
+        assertEquals(1, spans.length);
+        spans[0].onClick(body);
     }
 
     private static void assertDonationAlerts(TextView body, boolean structured, String url, Uri[] destination) {
@@ -561,7 +611,7 @@ public class WatchHeaderTest {
         mTitle = mHeader.findViewById(R.id.mobile_watch_title);
         TextView meta = mHeader.findViewById(R.id.mobile_watch_meta);
         mTitle.setText("She Wasn't Expecting THIS");
-        meta.setText("40K views · 1 hour ago");
+        meta.setText("40K views 1 hour ago");
     }
 
     private void measure(int width) {

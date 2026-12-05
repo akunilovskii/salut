@@ -47,6 +47,7 @@ final class WatchTranscriptPanel {
     private final View mRoot;
     private final View mEntry;
     private final EditText mSearch;
+    private final View mClearSearch;
     private final TextView mStatus;
     private final TextView mLanguage;
     private final RecyclerView mList;
@@ -78,6 +79,7 @@ final class WatchTranscriptPanel {
         mEntry.findViewById(R.id.mobile_watch_transcript_show).setOnClickListener(view -> open.run());
         mRoot.findViewById(R.id.mobile_watch_transcript_back).setOnClickListener(view -> back.run());
         mSearch = mRoot.findViewById(R.id.mobile_watch_transcript_query);
+        mClearSearch = mRoot.findViewById(R.id.mobile_watch_transcript_clear);
         mStatus = mRoot.findViewById(R.id.mobile_watch_transcript_status);
         mLanguage = mRoot.findViewById(R.id.mobile_watch_transcript_language);
         mList = mRoot.findViewById(R.id.mobile_watch_transcript_cues);
@@ -85,22 +87,14 @@ final class WatchTranscriptPanel {
         mList.setLayoutManager(mLayout);
         mAdapter = new CueAdapter();
         mList.setAdapter(mAdapter);
-        mRoot.findViewById(R.id.mobile_watch_transcript_search).setOnClickListener(view -> {
-            if (mSearch.getVisibility() == View.VISIBLE) {
-                hideSearch();
-                updateActive(true);
-            } else {
-                mSearch.setVisibility(View.VISIBLE);
-                mSearch.requestFocus();
-                mSearch.post(() -> {
-                    if (mOpen && mSearch.hasFocus()) keyboard().showSoftInput(mSearch, InputMethodManager.SHOW_IMPLICIT);
-                });
-            }
-        });
+        mClearSearch.setOnClickListener(view -> mSearch.setText(""));
         mRoot.findViewById(R.id.mobile_watch_transcript_menu).setOnClickListener(this::showMenu);
         mSearch.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { rebuildRows(); }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                mClearSearch.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
+                rebuildRows();
+            }
             @Override public void afterTextChanged(Editable s) {}
         });
         mList.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -139,6 +133,7 @@ final class WatchTranscriptPanel {
         mOpen = true;
         mFollow = true;
         mRoot.setVisibility(View.VISIBLE);
+        mRoot.requestFocus();
         rebuildRows();
         updateActive(true);
         return true;
@@ -312,11 +307,9 @@ final class WatchTranscriptPanel {
     }
 
     private void hideSearch() {
-        if (mSearch.getVisibility() != View.VISIBLE) return;
         keyboard().hideSoftInputFromWindow(mSearch.getWindowToken(), 0);
         mSearch.clearFocus();
         mSearch.setText("");
-        mSearch.setVisibility(View.GONE);
     }
 
     private InputMethodManager keyboard() {
@@ -324,16 +317,18 @@ final class WatchTranscriptPanel {
     }
 
     private void rebuildRows() {
-        String query = mSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
+        String query = searchQuery();
+        boolean searching = !query.isEmpty();
         var rows = new ArrayList<Row>();
         mCueRows = new int[mCues.size()];
         java.util.Arrays.fill(mCueRows, -1);
         int chapter = 0;
         for (int i = 0; i < mCues.size(); i++) {
             TranscriptCue cue = mCues.get(i);
-            if (!query.isEmpty() && !cue.text().toLowerCase(Locale.ROOT).contains(query)) continue;
+            if (searching && !cue.text().toLowerCase(Locale.ROOT).contains(query)) continue;
             Video heading = null;
-            while (chapter < mChapters.size() && mChapters.get(chapter).startTimeMs <= cue.startMs()) {
+            while (!searching && chapter < mChapters.size()
+                    && mChapters.get(chapter).startTimeMs <= cue.startMs()) {
                 heading = mChapters.get(chapter++);
             }
             if (heading != null && heading.title != null && !heading.title.isBlank()) {
@@ -370,7 +365,7 @@ final class WatchTranscriptPanel {
             notifyCue(next);
         }
         if ((next != previous || forceScroll) && next >= 0 && mFollow && mOpen
-                && mSearch.getText().length() == 0 && mCueRows[next] >= 0) {
+                && searchQuery().isEmpty() && mCueRows[next] >= 0) {
             int row = mCueRows[next];
             if (forceScroll || row < mLayout.findFirstCompletelyVisibleItemPosition()
                     || row > mLayout.findLastCompletelyVisibleItemPosition()) {
@@ -382,6 +377,8 @@ final class WatchTranscriptPanel {
     private void notifyCue(int cue) {
         if (cue >= 0 && cue < mCueRows.length && mCueRows[cue] >= 0) mAdapter.notifyItemChanged(mCueRows[cue]);
     }
+
+    private String searchQuery() { return mSearch.getText().toString().trim().toLowerCase(Locale.ROOT); }
 
     private String text(int id) { return mRoot.getResources().getString(id); }
     private Locale locale() { return mRoot.getResources().getConfiguration().getLocales().get(0); }
@@ -405,7 +402,7 @@ final class WatchTranscriptPanel {
             Context context = parent.getContext();
             LinearLayout item = new LinearLayout(context);
             item.setGravity(Gravity.TOP);
-            item.setPadding(dp(12), dp(10), dp(12), dp(10));
+            item.setPadding(dp(16), dp(12), dp(16), dp(12));
             item.setMinimumHeight(dp(48));
             item.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             android.util.TypedValue selectable = new android.util.TypedValue();
@@ -413,10 +410,14 @@ final class WatchTranscriptPanel {
             item.setForeground(context.getDrawable(selectable.resourceId));
             TextView timestamp = new TextView(context);
             timestamp.setTextSize(12);
-            timestamp.setTextColor(context.getColor(R.color.mobile_color_link));
-            item.addView(timestamp, new LinearLayout.LayoutParams(dp(58), -2));
+            timestamp.setTextColor(context.getColor(R.color.mobile_color_on_surface_secondary));
+            timestamp.setBackgroundResource(R.drawable.bg_watch_transcript_pill);
+            timestamp.setGravity(Gravity.CENTER);
+            timestamp.setPadding(dp(4), dp(2), dp(4), dp(2));
+            item.addView(timestamp, new LinearLayout.LayoutParams(-2, -2));
+            timestamp.setMinWidth(dp(38));
             TextView text = new TextView(context);
-            text.setTextSize(14);
+            text.setTextSize(16);
             item.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
             return new CueHolder(item, timestamp, text);
         }
@@ -427,10 +428,12 @@ final class WatchTranscriptPanel {
             boolean active = !heading && mActiveCue == row.cueIndex();
             View item = holder.itemView;
             item.setSelected(active);
-            item.setBackgroundResource(active ? R.drawable.bg_watch_description : android.R.color.transparent);
+            item.setBackgroundResource(active ? R.drawable.bg_watch_transcript_active : android.R.color.transparent);
             holder.timestamp.setVisibility(heading ? View.GONE : View.VISIBLE);
+            holder.text.setPaddingRelative(heading ? 0 : dp(8), 0, 0, 0);
             holder.text.setTextColor(item.getContext().getColor(R.color.mobile_color_on_surface));
-            holder.text.setTypeface(null, heading || active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            holder.text.setTypeface(heading ? android.graphics.Typeface.DEFAULT_BOLD
+                    : android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             ViewCompat.setAccessibilityHeading(holder.text, heading);
             ViewCompat.setScreenReaderFocusable(item, !heading);
             if (heading) {
@@ -441,7 +444,6 @@ final class WatchTranscriptPanel {
                 holder.timestamp.setText(DateUtils.formatElapsedTime(row.cue().startMs() / 1000));
                 holder.text.setText(row.cue().text());
                 item.setOnClickListener(view -> {
-                    mFollow = true;
                     mSeek.accept(row.cue().startMs());
                     updatePosition(row.cue().startMs());
                 });

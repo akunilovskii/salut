@@ -21,6 +21,34 @@ import java.util.List;
 @Config(sdk = 28, manifest = Config.NONE, application = Application.class)
 @ConscryptMode(ConscryptMode.Mode.OFF)
 public class Media3TranscriptTest {
+    @Test public void rollingSnapshotsKeepOnlyNewSpeechAtItsFirstSourceTime() {
+        var snapshots = List.of(cue(23_000, 25_000, "Good morning. How are you?"),
+                cue(25_000, 25_010, "How are you?"),
+                cue(25_010, 28_000, "How are you? It is a pleasure."),
+                cue(28_000, 28_010, "It is a pleasure."),
+                cue(28_010, 30_000, "It is a pleasure. Thank you."),
+                cue(42_000, 44_000, "Thank you."),
+                cue(44_000, 45_000, "Thank you."));
+        Format format = new Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_TTML).build();
+        StringBuilder ttml = new StringBuilder("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>");
+        for (var snapshot : snapshots) {
+            ttml.append("<p begin=\"").append(snapshot.startMs()).append("ms\" end=\"")
+                    .append(snapshot.endMs()).append("ms\">").append(snapshot.text()).append("</p>");
+        }
+        ttml.append("</div></body></tt>");
+        var parsed = Media3SourceFactory.parseTranscript(format, ttml.toString().getBytes(StandardCharsets.UTF_8));
+        assertEquals(snapshots, parsed);
+        assertEquals(List.of(cue(23_000, 25_010, "Good morning. How are you?"),
+                cue(25_010, 28_010, "It is a pleasure."),
+                cue(28_010, 30_000, "Thank you."),
+                cue(42_000, 44_000, "Thank you."),
+                cue(44_000, 45_000, "Thank you.")), TranscriptCueNormalizer.normalize(parsed));
+    }
+
+    private static Media3SourceFactory.TranscriptCue cue(long start, long end, String text) {
+        return new Media3SourceFactory.TranscriptCue(start, end, text);
+    }
+
     @Test public void parsesTimedTextWithThePlaybackParser() {
         Format format = new Format.Builder().setSampleMimeType(MimeTypes.TEXT_VTT).build();
         String document = """

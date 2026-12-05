@@ -87,4 +87,6 @@
     <color name="mobile_watch_description_gradient_start">#FAEDF1</color>
     <color name="mobile_watch_description_gradient_end">#F4E2E8</color>
     <color name="mobile_watch_description_outline">#6676243D</color>
+    <color name="mobile_color_transcript_pill">#F0F0F0</color>
+    <color name="mobile_color_transcript_active">#E6E6E6</color>
 </resources>

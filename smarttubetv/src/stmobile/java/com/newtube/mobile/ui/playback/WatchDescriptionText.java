@@ -41,6 +41,7 @@ final class WatchDescriptionText {
         void openVideo(String videoId, int seconds);
         void openChannel(String channelId);
         void openUrl(Uri url);
+        void searchHashtag(String tag);
     }
 
     // YouTube's single-character emphasis markers must flank a word or phrase on one line.
@@ -52,6 +53,12 @@ final class WatchDescriptionText {
     private static final Pattern HANDLE = Pattern.compile(
             "(?<![\\p{L}\\p{N}\\p{M}_@.])@([\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}_.-]{0,28}[\\p{L}\\p{N}\\p{M}])"
                     + "(?![\\p{L}\\p{N}\\p{M}_@])");
+    private static final Pattern HASHTAG = Pattern.compile(
+            "(?<![\\p{L}\\p{M}\\p{N}_#])#[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_]*");
+    // Linkify can end at the fragment marker for some Unicode URLs.
+    private static final Pattern WEB_TOKEN = Pattern.compile(
+            "(?iu)(?:\\b[a-z][a-z0-9+.-]*://|\\bwww\\.|\\b[\\p{L}\\p{N}.-]+\\.[\\p{L}]{2,}(?=[/?#]))"
+                    + "[^\\s<>\"“”()\\[\\]{}]+");
     private static final Pattern WEB_LABEL_PREFIX = Pattern.compile("(?i)^https?://(?:www\\.)?");
     private static final Pattern VIDEO_ID = Pattern.compile("[A-Za-z0-9_-]{11}");
     private static final int SPAN_FLAGS = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
@@ -64,7 +71,7 @@ final class WatchDescriptionText {
         for (MediaDescription.Run run : description.runs) {
             if (!validRange(text, run.start(), run.end())) continue;
             applyStyle(text, run);
-            Link link = commandLink(run, videoId, actions);
+            Link link = commandLink(run, text.subSequence(run.start(), run.end()).toString(), videoId, actions);
             if (link != null) text.setSpan(link, run.start(), run.end(), SPAN_FLAGS);
         }
 
@@ -80,6 +87,17 @@ final class WatchDescriptionText {
             Link link = urlLink(detected.getSpanStart(span), detected.getSpanEnd(span),
                     span.getURL(), actions);
             if (link != null) addLink(links, link);
+        }
+
+        Matcher tags = HASHTAG.matcher(visibleText);
+        Matcher webTokens = WEB_TOKEN.matcher(visibleText);
+        boolean hasWebToken = webTokens.find();
+        while (tags.find()) {
+            while (hasWebToken && webTokens.end() <= tags.start()) hasWebToken = webTokens.find();
+            if (insideUrl(detected, tags.start())
+                    || (hasWebToken && webTokens.start() < tags.end() && webTokens.end() > tags.start())) continue;
+            String tag = tags.group();
+            addLink(links, new Link(tags.start(), tags.end(), () -> actions.searchHashtag(tag), null));
         }
 
         Matcher handles = HANDLE.matcher(visibleText);
@@ -178,7 +196,14 @@ final class WatchDescriptionText {
         }
     }
 
-    private static Link commandLink(MediaDescription.Run run, String currentVideo, Actions actions) {
+    private static Link commandLink(MediaDescription.Run run, String label, String currentVideo, Actions actions) {
+        Uri target = safeWebUrl(run.url());
+        if (target != null && hostMatches(target.getHost(), "youtube.com") && HASHTAG.matcher(label).matches()) {
+            List<String> path = target.getPathSegments();
+            if (path.size() == 2 && "hashtag".equals(path.get(0))) {
+                return new Link(run.start(), run.end(), () -> actions.searchHashtag(label), null);
+            }
+        }
         if (run.seconds() >= 0 && (run.videoId() == null || TextUtils.equals(currentVideo, run.videoId()))) {
             return new Link(run.start(), run.end(), () -> actions.seek(run.seconds() * 1000L), null);
         }
@@ -199,7 +224,7 @@ final class WatchDescriptionText {
     static Uri safeWebUrl(String value) {
         if (value == null) return null;
         if (value.startsWith("/redirect?") || value.startsWith("/watch?") ||
-                value.startsWith("/channel/") || value.startsWith("/@")) {
+                value.startsWith("/channel/") || value.startsWith("/hashtag/") || value.startsWith("/@")) {
             value = "https://www.youtube.com" + value;
         }
         Uri uri = parseWeb(value);
