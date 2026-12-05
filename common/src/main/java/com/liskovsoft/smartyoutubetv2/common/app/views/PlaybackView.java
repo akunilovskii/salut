@@ -32,6 +32,11 @@ public interface PlaybackView extends PlayerManager {
      * {@code MobilePlaybackActivity} overrides it.
      */
     default void onWatchMetadata(MediaItemMetadata metadata) {}
+    default boolean supportsWatchTranscript() { return false; }
+
+    default void onWatchSubtitles(String videoId,
+            java.util.List<com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle> subtitles) {}
+
     default void onWatchBroadcast(String videoId, LiveBroadcast broadcast) {}
 
     /**

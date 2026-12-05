@@ -1103,6 +1103,8 @@ public class MobilePlaybackActivity extends MobileActivity
         // The title and metadata form one description action, including their outer padding.
         mWatchDetails = new WatchDetailsPanel(this, findViewById(R.id.mobile_watch_details), mWatchScroll,
                 mWatchHeader, this::prepareWatchDetails, this::openCurrentChannel, mDescriptionActions);
+        mWatchDetails.attachTranscript(track -> mExoPlayerController.getMediaSourceFactory().loadTranscript(track),
+                position -> seekFromList(position, null));
         mWatchChapters = findViewById(R.id.mobile_watch_details_chapters);
         mWatchChapters.setActions(this::showChaptersSheet,
                 chapter -> seekFromList(chapter.startTimeMs, CHAPTER_SEEK_PARAMETERS));
@@ -4754,7 +4756,7 @@ public class MobilePlaybackActivity extends MobileActivity
         long position = Math.max(mExoPlayerController.getPositionMs(), 0);
         mTimeBar.setDuration(Math.max(duration, 0));
         mTimeBar.setPosition(position);
-        if (mWatchChapters != null) mWatchChapters.setActive(chapterIndexAt(watchChapterPositionMs()));
+        updateDetailsPlaybackPosition();
         Utils.postDelayed(mLineUpdateRunnable, isPlaying() ? barUpdateDelayMs(100, 1_000) : 1_000);
     }
 
@@ -7148,6 +7150,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         if (mWatchChapters != null) mWatchChapters.setChapters(mChapterVideos);
+        if (mWatchDetails != null) mWatchDetails.setTranscriptChapters(mChapterVideos);
         updateChapterMarks();
         mChapterButtonIndex = -1;
         updateChapterButton(mExoPlayerController != null ? mExoPlayerController.getPositionMs() : 0);
@@ -7249,7 +7252,7 @@ public class MobilePlaybackActivity extends MobileActivity
      * bar is dragged the whole row is faded aside, so it keeps what it showed.
      */
     private void updateChapterButton(long positionMs) {
-        if (mWatchChapters != null) mWatchChapters.setActive(chapterIndexAt(watchChapterPositionMs()));
+        updateDetailsPlaybackPosition();
         if (mChapterButton == null) {
             return;
         }
@@ -7410,6 +7413,12 @@ public class MobilePlaybackActivity extends MobileActivity
      * The Chapters list over the player. In portrait it stops at the bottom of the video, like the
      * comments panel, so the chapter being picked stays in view; fullscreen gets the usual sheet.
      */
+    private void updateDetailsPlaybackPosition() {
+        long position = watchChapterPositionMs();
+        if (mWatchChapters != null) mWatchChapters.setActive(chapterIndexAt(position));
+        if (mWatchDetails != null) mWatchDetails.updateTranscriptPosition(position);
+    }
+
     private long watchChapterPositionMs() {
         if (mCastSessionManager != null && mCastSessionManager.isConnected()) {
             return mCastSessionManager.getPositionMs();
@@ -8063,7 +8072,10 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void resetWatchHeader() {
-        if (mWatchDetails != null) mWatchDetails.close();
+        if (mWatchDetails != null) {
+            mWatchDetails.close();
+            mWatchDetails.resetTranscript();
+        }
         mWatchDescription = null;
         stopWatchLiveStatus();
         mWatchBroadcast = LiveBroadcast.UNKNOWN;
@@ -8311,6 +8323,19 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private boolean showsDislikeCount() {
         return PlayerTweaksData.instance(this).isReturnYouTubeDislikeEnabled();
+    }
+
+    @Override
+    public boolean supportsWatchTranscript() { return true; }
+
+    @Override
+    public void onWatchSubtitles(String videoId,
+            List<com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle> subtitles) {
+        runOnUiThread(() -> {
+            if (!isDestroyed() && TextUtils.equals(videoId, mWatchVideoId) && mWatchDetails != null) {
+                mWatchDetails.setTranscriptTracks(subtitles);
+            }
+        });
     }
 
     @Override
