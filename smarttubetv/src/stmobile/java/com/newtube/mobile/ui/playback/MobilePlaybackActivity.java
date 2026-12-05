@@ -269,6 +269,7 @@ public class MobilePlaybackActivity extends MobileActivity
     private TextView mWatchMeta;
     private View mWatchHeader;
     private WatchDetailsPanel mWatchDetails;
+    private WatchChaptersRail mWatchChapters;
     private MediaDescription mWatchDescription;
     private String mWatchViews;
     private boolean mWatchViewsLive;
@@ -1098,6 +1099,9 @@ public class MobilePlaybackActivity extends MobileActivity
         // The title and metadata form one description action, including their outer padding.
         mWatchDetails = new WatchDetailsPanel(this, findViewById(R.id.mobile_watch_details), mWatchScroll,
                 mWatchHeader, this::prepareWatchDetails, this::openCurrentChannel, mDescriptionActions);
+        mWatchChapters = findViewById(R.id.mobile_watch_details_chapters);
+        mWatchChapters.setActions(this::showChaptersSheet,
+                chapter -> seekFromList(chapter.startTimeMs, CHAPTER_SEEK_PARAMETERS));
 
         // Actions row. Like/Dislike/Subscribe go through the presenter's onButtonClicked vocabulary
         // (R.id.action_*); the controller flips the visual state back via setButtonState. Share fires
@@ -4709,7 +4713,8 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         if (mControlsVisible) {
             Utils.postDelayed(mProgressUpdateRunnable, 0);
-        } else if (mTimeBar != null && mTimeBar.isLineShownWhenHidden()) {
+        } else if ((mTimeBar != null && mTimeBar.isLineShownWhenHidden())
+                || (mWatchDetails != null && mWatchDetails.isOpen())) {
             Utils.postDelayed(mLineUpdateRunnable, 0);
         }
     }
@@ -4738,12 +4743,14 @@ public class MobilePlaybackActivity extends MobileActivity
      */
     private void onLineTick() {
         if (mIsStopped || mControlsVisible || mPlayer == null || mExoPlayerController == null
-                || !mTimeBar.isLineShownWhenHidden()) {
+                || (!mTimeBar.isLineShownWhenHidden() && (mWatchDetails == null || !mWatchDetails.isOpen()))) {
             return;
         }
         long duration = getDurationMs();
+        long position = Math.max(mExoPlayerController.getPositionMs(), 0);
         mTimeBar.setDuration(Math.max(duration, 0));
-        mTimeBar.setPosition(Math.max(mExoPlayerController.getPositionMs(), 0));
+        mTimeBar.setPosition(position);
+        if (mWatchChapters != null) mWatchChapters.setActive(chapterIndexAt(watchChapterPositionMs()));
         Utils.postDelayed(mLineUpdateRunnable, isPlaying() ? barUpdateDelayMs(100, 1_000) : 1_000);
     }
 
@@ -7136,6 +7143,7 @@ public class MobilePlaybackActivity extends MobileActivity
             mChapterVideos.addAll(chapters);
         }
 
+        if (mWatchChapters != null) mWatchChapters.setChapters(mChapterVideos);
         updateChapterMarks();
         mChapterButtonIndex = -1;
         updateChapterButton(mExoPlayerController != null ? mExoPlayerController.getPositionMs() : 0);
@@ -7237,6 +7245,7 @@ public class MobilePlaybackActivity extends MobileActivity
      * bar is dragged the whole row is faded aside, so it keeps what it showed.
      */
     private void updateChapterButton(long positionMs) {
+        if (mWatchChapters != null) mWatchChapters.setActive(chapterIndexAt(watchChapterPositionMs()));
         if (mChapterButton == null) {
             return;
         }
@@ -7397,6 +7406,13 @@ public class MobilePlaybackActivity extends MobileActivity
      * The Chapters list over the player. In portrait it stops at the bottom of the video, like the
      * comments panel, so the chapter being picked stays in view; fullscreen gets the usual sheet.
      */
+    private long watchChapterPositionMs() {
+        if (mCastSessionManager != null && mCastSessionManager.isConnected()) {
+            return mCastSessionManager.getPositionMs();
+        }
+        return mExoPlayerController != null ? mExoPlayerController.getPositionMs() : 0;
+    }
+
     private void showChaptersSheet() {
         if (mChapterVideos.isEmpty()) {
             return;
@@ -7414,7 +7430,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         releaseImageRequests("chapters-sheet"); // like the chat sheet: its frames are what's on screen now
-        long positionMs = mExoPlayerController != null ? mExoPlayerController.getPositionMs() : 0;
+        long positionMs = watchChapterPositionMs();
         BottomSheetDialog dialog = ChaptersSheet.create(this, mChapterVideos, chapterIndexAt(positionMs),
                 maxHeightPx, chapter -> seekFromList(chapter.startTimeMs, CHAPTER_SEEK_PARAMETERS));
         dialog.setOnDismissListener(d -> {
@@ -8321,7 +8337,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 || (mWatchBroadcast.state() == LiveBroadcast.State.UNKNOWN && mWatchLiveHint)
                 || (mWatchBroadcast.endTimeMs() == 0 && now < mWatchEndRefreshUntil);
         if (refresh && now >= mNextWatchBroadcastRefresh) refreshWatchBroadcast();
-        if (refresh || (status != null && mWatchBroadcast.endTimeMs() > 0)) {
+        if (refresh || (status != null && mWatchBroadcast.displayEndTimeMs(System.currentTimeMillis()) > 0)) {
             Utils.postDelayed(mWatchLiveTick, 10_000);
         }
     }
@@ -8349,6 +8365,10 @@ public class MobilePlaybackActivity extends MobileActivity
     private boolean prepareWatchDetails() {
         if (TextUtils.isEmpty(mWatchTitle.getText()) && mWatchDescription == null) return false;
         bindWatchDetails();
+        if (mWatchChapters != null && mExoPlayerController != null) {
+            mWatchChapters.setActive(chapterIndexAt(watchChapterPositionMs()));
+        }
+        mWatchScroll.post(this::startProgressUpdates);
         return true;
     }
 
@@ -8360,7 +8380,9 @@ public class MobilePlaybackActivity extends MobileActivity
         String likes = TextUtils.isEmpty(mWatchLikes) ? null
                 : getString(R.string.mobile_watch_likes_count, mWatchLikes);
         mWatchDetails.bind(mWatchVideoId, mWatchTitle.getText(), mWatchAuthor, mWatchChannelId,
-                mWatchAvatarUrl, likes, mWatchViews, mWatchLiveText != null ? mWatchLiveText : mWatchDate,
+                mWatchAvatarUrl, likes, mWatchViews, mWatchLiveText != null
+                        ? WatchLiveStatus.detailsDate(getResources(), mWatchBroadcast, System.currentTimeMillis())
+                        : mWatchDate,
                 mWatchDescription);
     }
 

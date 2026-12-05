@@ -6,14 +6,31 @@ import java.util.Date;
 import java.util.Locale;
 
 /** Lifecycle and wall-clock timestamps reported by YouTube's player response. */
-public record LiveBroadcast(State state, long startTimeMs, long endTimeMs) {
+public record LiveBroadcast(State state, long startTimeMs, long endTimeMs, long archivedDurationMs) {
     public enum State { UNKNOWN, UPCOMING, LIVE, ENDED }
+
+    public LiveBroadcast(State state, long startTimeMs, long endTimeMs) {
+        this(state, startTimeMs, endTimeMs, 0);
+    }
+
+    public long displayEndTimeMs(long now) {
+        if (state != State.ENDED) return 0;
+        if (endTimeMs > 0) return endTimeMs <= now ? endTimeMs : 0;
+        if (startTimeMs <= 0 || archivedDurationMs <= 0 || startTimeMs > now - archivedDurationMs) return 0;
+        return startTimeMs + archivedDurationMs;
+    }
 
     public static final LiveBroadcast UNKNOWN = new LiveBroadcast(State.UNKNOWN, 0, 0);
 
     public static LiveBroadcast fromPlayer(String start, String end, Boolean liveNow,
                                           Boolean live, boolean liveContent, boolean postLiveDvr, boolean upcoming,
                                           String playabilityStatus) {
+        return fromPlayer(start, end, liveNow, live, liveContent, postLiveDvr, upcoming, playabilityStatus, null);
+    }
+
+    public static LiveBroadcast fromPlayer(String start, String end, Boolean liveNow, Boolean live,
+                                          boolean liveContent, boolean postLiveDvr, boolean upcoming,
+                                          String playabilityStatus, String lengthSeconds) {
         long startMs = parseTimestamp(start);
         long endMs = parseTimestamp(end);
         long now = System.currentTimeMillis();
@@ -35,7 +52,20 @@ public record LiveBroadcast(State state, long startTimeMs, long endTimeMs) {
         } else {
             state = State.UNKNOWN;
         }
-        return new LiveBroadcast(state, startMs, endMs <= now ? endMs : 0);
+        long duration = 0;
+        if ((state == State.ENDED || state == State.UNKNOWN) && startMs > 0
+                && endMs == 0 && !postLiveDvr && !upcoming && !Boolean.TRUE.equals(liveNow) && !Boolean.TRUE.equals(live)
+                && "OK".equals(playabilityStatus)) {
+            try {
+                long seconds = Long.parseLong(lengthSeconds);
+                if (seconds > 0 && seconds <= 7 * 24 * 60 * 60 && seconds * 1000 <= now - startMs) {
+                    duration = seconds * 1000;
+                }
+            } catch (NumberFormatException ignored) {
+                // The player did not supply an archived length.
+            }
+        }
+        return new LiveBroadcast(state, startMs, endMs <= now ? endMs : 0, duration);
     }
 
     private static long parseTimestamp(String value) {

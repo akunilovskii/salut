@@ -565,4 +565,11 @@
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
     </plurals>
+    <string name="mobile_watch_stream_ended_date">Stream ended on %1$s</string>
+    <string name="mobile_watch_stream_ended_date_approx">Stream ended around %1$s</string>
+    <string name="mobile_watch_stream_ended_ago_approx">Stream ended about %1$s ago</string>
+    <string name="mobile_watch_stream_just_ended_approx">Stream ended less than a minute ago (estimated)</string>
+    <string name="mobile_watch_stream_compact_hours">%1$dh</string>
+    <string name="mobile_watch_stream_compact_minutes">%1$dm</string>
+    <string name="mobile_watch_stream_ago">Ago</string>
 </resources>

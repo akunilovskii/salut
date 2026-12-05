@@ -83,9 +83,10 @@
                 android:layout_marginTop="16dp"
                 android:background="@drawable/bg_watch_description"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:layout_marginHorizontal="4dp"
+                android:padding="12dp">
 
-                <TextView
+                <com.newtube.mobile.ui.playback.WatchDescriptionBody
                     android:id="@+id/mobile_watch_details_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -99,8 +100,8 @@
                     android:id="@+id/mobile_watch_details_toggle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:minHeight="52dp"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="41dp"
                     android:background="@drawable/bg_watch_description_disclosure"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
@@ -109,6 +110,13 @@
                     android:textSize="14sp"
                     android:visibility="gone" />
             </com.newtube.mobile.ui.playback.WatchDescriptionCard>
+
+            <com.newtube.mobile.ui.playback.WatchChaptersRail
+                android:id="@+id/mobile_watch_details_chapters"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:visibility="gone" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
@@ -118,7 +126,8 @@
         android:layout_height="48dp"
         android:layout_gravity="top|end"
         android:layout_marginEnd="@dimen/mobile_watch_content_padding"
-        android:background="@drawable/bg_toolbar_touch"
+        android:background="@drawable/bg_watch_details_close"
         android:contentDescription="@string/mobile_watch_collapse_description"
-        android:src="@drawable/ic_sheet_close" />
+        android:src="@drawable/ic_sheet_close"
+        android:tint="@android:color/white" />
 </FrameLayout>
