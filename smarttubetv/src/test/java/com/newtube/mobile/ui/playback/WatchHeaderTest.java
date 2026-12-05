@@ -211,8 +211,9 @@ public class WatchHeaderTest {
             String videoId = "zj4rg9i_ZVo";
             Video video = Video.from(videoId);
             video.title = "IXBT";
-            video.description = "*DonationAlerts:* https://donationalerts.com/r/creator\n"
-                    + "Boosty: https://boosty.to/ixbt\nOther links\nAnother paragraph\nFull description";
+            video.description = "*DonationAlerts:* https://donationalerts.com/r/creator\n\n"
+                    + "Boosty: https://boosty.to/ixbt\nPatreon: https://patreon.com/ixbt\n"
+                    + "Sponsor information\nMore links\nFull description";
             activity.setVideo(video);
             activity.onWatchBroadcast(videoId, LiveBroadcast.UNKNOWN);
             activity.onWatchMetadata(archiveMetadata(videoId, video.description));
@@ -255,9 +256,10 @@ public class WatchHeaderTest {
     }
 
     private static void layoutPlaybackRoot(View root) {
-        root.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+        int width = 411; // Pixel reference: 1080 px at 420 dpi, in the mdpi test configuration.
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(460, View.MeasureSpec.EXACTLY));
-        root.layout(0, 0, 320, 460);
+        root.layout(0, 0, width, 460);
     }
 
     private static MediaItemMetadata archiveMetadata(String videoId, String text) {
