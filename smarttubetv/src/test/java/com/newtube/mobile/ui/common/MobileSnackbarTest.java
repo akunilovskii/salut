@@ -365,7 +365,7 @@ public class MobileSnackbarTest {
         Snackbar notice = MobileSnackbar.showTransient(host,
                 host.getText(R.string.mobile_watch_later_added), host.getText(R.string.mobile_undo),
                 undos::incrementAndGet);
-        idle(400);
+        layoutNotice(notice);
         View bar = notice.getView();
         TextView text = bar.findViewById(com.google.android.material.R.id.snackbar_text);
         View action = bar.findViewById(com.google.android.material.R.id.snackbar_action);
@@ -376,7 +376,7 @@ public class MobileSnackbarTest {
 
         Snackbar stacked = MobileSnackbar.showTransient(host, "Готово",
                 "Вернуть видео в список просмотра", undos::incrementAndGet);
-        idle(400);
+        layoutNotice(stacked);
         TextView stackedText = stacked.getView().findViewById(com.google.android.material.R.id.snackbar_text);
         TextView stackedAction = stacked.getView().findViewById(com.google.android.material.R.id.snackbar_action);
         assertEquals(1, stackedText.getLineCount());
@@ -386,7 +386,7 @@ public class MobileSnackbarTest {
 
         Snackbar balanced = MobileSnackbar.showTransient(host,
                 "Режим подкаста. Ролики воспроизводятся без видео", null, null);
-        idle(400);
+        layoutNotice(balanced);
         View balancedBar = balanced.getView();
         TextView balancedText = balancedBar.findViewById(com.google.android.material.R.id.snackbar_text);
         assertEquals(2, balancedText.getLineCount());
@@ -396,6 +396,22 @@ public class MobileSnackbarTest {
         assertEquals("Режим подкаста. Ролики воспроизводятся без видео",
                 balancedText.getText().toString().replace('\n', ' '));
         balanced.dismiss();
+    }
+
+    private void layoutNotice(Snackbar notice) {
+        idle(400);
+        if (notice.getView().isLaidOut()) return;
+        // A native graphics sandbox can dispatch the snackbar before its first window traversal.
+        View decor = host.getWindow().getDecorView();
+        var metrics = host.getResources().getDisplayMetrics();
+        int width = View.MeasureSpec.makeMeasureSpec(metrics.widthPixels, View.MeasureSpec.EXACTLY);
+        int height = View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, View.MeasureSpec.EXACTLY);
+        decor.requestLayout();
+        decor.measure(width, height);
+        decor.layout(0, 0, metrics.widthPixels, metrics.heightPixels);
+        // The first layout can update the snackbar's content-sized margins.
+        decor.measure(width, height);
+        decor.layout(0, 0, metrics.widthPixels, metrics.heightPixels);
     }
 
     private void idle(long ms) {
