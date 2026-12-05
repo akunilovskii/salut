@@ -110,7 +110,8 @@ public class WatchHeaderTest {
                 new MediaDescription.Run(word, word + 8, MediaDescription.BOLD,
                         "https://www.youtube.com/redirect?q=https%3A%2F%2Ft.me%2Fcreator", null, null, -1)));
         panel.bind("abcdefghijk", "A long title that wraps onto multiple lines at phone width",
-                "Creator", null, null, "5 likes", null, "Dec 4, 2026", description);
+                "Creator", null, null, "111K", WatchDetailsPanel.viewsStat(mTheme.getResources(), "7,200,000 views", false),
+                WatchLiveStatus.uploadDetailsDate(mTheme.getResources(), "Nov 26, 2022"), description);
         layout(host);
         page.scrollTo(0, 90);
         header.performClick();
@@ -132,7 +133,11 @@ public class WatchHeaderTest {
         assertEquals(body.getWidth(), toggle.getWidth());
         assertEquals(40, toggle.getHeight());
         assertEquals(12, toggle.getTop() - body.getBottom());
-        assertEquals(View.GONE, details.findViewById(R.id.mobile_watch_details_views).getVisibility());
+        assertStat(details, R.id.mobile_watch_details_likes, "111K", "Likes");
+        assertStat(details, R.id.mobile_watch_details_views, "7.2M", "Views");
+        String localMonthDay = WatchLiveStatus.calendarDate(mTheme.getResources(),
+                java.util.Date.from(java.time.Instant.parse("2022-11-26T12:00:00Z")), true).split("\n")[0];
+        assertStat(details, R.id.mobile_watch_details_date, "2022", localMonthDay);
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.getImportantForAccessibility());
         assertEquals("Show more", toggle.getText().toString());
         assertFalse(body.getText().toString().endsWith("…"));
@@ -230,8 +235,9 @@ public class WatchHeaderTest {
             layoutPlaybackRoot(root);
             TextView body = activity.findViewById(R.id.mobile_watch_details_text);
             TextView toggle = activity.findViewById(R.id.mobile_watch_details_toggle);
-            TextView date = activity.findViewById(R.id.mobile_watch_details_date);
-            assertEquals("Stream ended", date.getText().toString());
+            assertStat(activity.findViewById(R.id.mobile_watch_details), R.id.mobile_watch_details_date, "Stream ended", "");
+            assertStat(root, R.id.mobile_watch_details_likes, "1,235", "Likes");
+            assertStat(root, R.id.mobile_watch_details_views, "63K", "Views");
             assertTrue(body.getText().toString().contains("Boosty"));
             assertFalse(body.getText().toString().contains("Full description"));
             assertEquals(View.VISIBLE, toggle.getVisibility());
@@ -246,16 +252,28 @@ public class WatchHeaderTest {
             layoutPlaybackRoot(root);
             assertTrue(body.getText().toString().contains("Late metadata update"));
             assertEquals(View.GONE, toggle.getVisibility());
-            assertEquals("Stream ended", date.getText().toString());
+            assertStat(root, R.id.mobile_watch_details_date, "Stream ended", "");
             activity.onWatchBroadcast(videoId, new LiveBroadcast(LiveBroadcast.State.ENDED, 0,
                     System.currentTimeMillis() - 45 * 60_000));
             activity.onWatchMetadata(archiveMetadata(videoId, video.description));
-            assertEquals("45m\nAgo", date.getText().toString());
+            assertStat(root, R.id.mobile_watch_details_date, "45m", "Ago");
+            assertStat(root, R.id.mobile_watch_details_likes, "1,235", "Likes");
+            assertStat(root, R.id.mobile_watch_details_views, "63K", "Views");
             assertTrue(subtitle.getText().toString().contains("Stream ended 45 minutes ago"));
         } finally {
             controller.pause().stop().destroy();
             ShadowChoreographer.setPaused(false);
         }
+    }
+
+    private static void assertStat(View root, int id, String value, String caption) {
+        View stat = root.findViewById(id);
+        TextView valueView = stat.findViewById(R.id.mobile_watch_details_stat_value);
+        TextView captionView = stat.findViewById(R.id.mobile_watch_details_stat_caption);
+        assertEquals(value, valueView.getText().toString());
+        assertEquals(caption, captionView.getText().toString());
+        assertEquals(caption.isEmpty() ? View.GONE : View.VISIBLE, captionView.getVisibility());
+        assertEquals(caption.isEmpty() ? value : value + "\n" + caption, stat.getContentDescription().toString());
     }
 
     private static void layoutPlaybackRoot(View root) {
@@ -269,6 +287,9 @@ public class WatchHeaderTest {
         YouTubeMediaItemMetadata metadata = new YouTubeMediaItemMetadata() {
             @Override public String getPublishedDate() { return "Streamed live 3 hours ago"; }
             @Override public String getRelativePublishedDate() { return "3 hours ago"; }
+            @Override public String getLikeCount() { return "1.2K"; }
+            @Override public long getExactLikeCount() { return 1_235; }
+            @Override public String getViewCount() { return "63K views"; }
             @Override public MediaDescription getStructuredDescription() {
                 return new MediaDescription(text, List.of());
             }

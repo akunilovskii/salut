@@ -1,6 +1,8 @@
 package com.newtube.mobile.ui.playback;
 
+import android.content.res.Resources;
 import android.icu.text.BreakIterator;
+import android.icu.text.CompactDecimalFormat;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -23,8 +25,13 @@ import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.ui.common.ChannelAvatar;
 
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 
 final class WatchDetailsPanel {
+    private static final Pattern VIEW_COUNT_LABEL = Pattern.compile(
+            "(?iu)^(.+?)[\\s\\p{Zs}]+(?:views?|watching(?: now)?|просмотр(?:а|ов)?|смотр(?:ит|ят))$");
+    private static final Pattern WHOLE_COUNT = Pattern.compile(
+            "[\\p{Nd}]{1,3}(?:[\\p{Zs},.'’٬]\\p{Nd}{3})+|\\p{Nd}+");
     private static final int MIN_PREVIEW_LINES = 5;
     private static final int MAX_PREVIEW_LINES = 7;
 
@@ -36,9 +43,9 @@ final class WatchDetailsPanel {
     private final TextView mAuthor;
     private final ChannelAvatar mAvatar;
     private final View mStats;
-    private final TextView mLikes;
-    private final TextView mViews;
-    private final TextView mDate;
+    private final View mLikes;
+    private final View mViews;
+    private final View mDate;
     private final WatchDescriptionCard mCard;
     private final WatchDescriptionBody mBody;
     private final TextView mToggle;
@@ -102,7 +109,8 @@ final class WatchDetailsPanel {
         mAvatar.bind(channelId, avatarUrl);
         mAvatar.loadProfileIfMissing();
 
-        boolean hasLikes = setStat(mLikes, likes);
+        boolean hasLikes = setStat(mLikes, TextUtils.isEmpty(likes) ? null : likes + "\n"
+                + mRoot.getResources().getString(R.string.mobile_watch_stat_likes));
         boolean hasViews = setStat(mViews, views);
         boolean hasDate = setStat(mDate, date);
         mStats.setVisibility(hasLikes || hasViews || hasDate ? View.VISIBLE : View.GONE);
@@ -113,10 +121,38 @@ final class WatchDetailsPanel {
         refreshText();
     }
 
-    private static boolean setStat(TextView view, String text) {
+    static String viewsStat(Resources resources, String source, boolean live) {
+        if (TextUtils.isEmpty(source)) return null;
+        source = source.trim();
+        if (source.isEmpty()) return null;
+        var label = VIEW_COUNT_LABEL.matcher(source);
+        boolean hasLabel = label.matches();
+        if (!hasLabel && !Character.isDigit(source.codePointAt(0))) return source;
+        String value = hasLabel ? label.group(1) : source;
+        if (!hasLabel && value.contains(" ") && !WHOLE_COUNT.matcher(value).matches()) return source;
+        if (!live && WHOLE_COUNT.matcher(value).matches()) {
+            String digits = value.replaceAll("[^\\p{Nd}]", "");
+            if (digits.length() >= 5 && digits.length() <= 18) {
+                value = CompactDecimalFormat.getInstance(resources.getConfiguration().getLocales().get(0),
+                        CompactDecimalFormat.CompactStyle.SHORT).format(Long.parseLong(digits));
+            }
+        }
+        return value + "\n" + resources.getString(live
+                ? R.string.mobile_watch_stat_watching : R.string.mobile_watch_stat_views);
+    }
+
+    private static boolean setStat(View view, String text) {
         boolean available = !TextUtils.isEmpty(text);
         view.setVisibility(available ? View.VISIBLE : View.GONE);
-        view.setText(text);
+        view.setContentDescription(text);
+        ViewCompat.setScreenReaderFocusable(view, available);
+        TextView value = view.findViewById(R.id.mobile_watch_details_stat_value);
+        TextView caption = view.findViewById(R.id.mobile_watch_details_stat_caption);
+        int separator = available ? text.indexOf('\n') : -1;
+        value.setMaxLines(separator < 0 ? 2 : 1);
+        value.setText(separator < 0 ? text : text.substring(0, separator));
+        caption.setText(separator < 0 ? null : text.substring(separator + 1));
+        caption.setVisibility(separator < 0 ? View.GONE : View.VISIBLE);
         return available;
     }
 

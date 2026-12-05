@@ -305,6 +305,7 @@ public class MobilePlaybackActivity extends MobileActivity
     private String mWatchAuthor;
     private String mWatchMetaDetails;
     private String mWatchLikes;
+    private long mWatchExactLikes = -1;
     private String mWatchDislikes;
     private boolean mWatchDownloadOffered;
     private List<NotificationState> mWatchNotificationStates;
@@ -8083,6 +8084,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchHandle = null;
         mWatchMetaDetails = null;
         mWatchLikes = null;
+        mWatchExactLikes = -1;
         mWatchDislikes = null;
         mWatchNotificationStates = null;
         mWatchSubscription.reset();
@@ -8240,6 +8242,8 @@ public class MobilePlaybackActivity extends MobileActivity
             if (!TextUtils.isEmpty(metadata.getAuthorImageUrl())) mWatchAvatarUrl = metadata.getAuthorImageUrl();
 
             // Counts: prefer the real values already synced onto the Video; fall back to metadata.
+            long exactLikes = metadata.getExactLikeCount();
+            if (exactLikes >= 0) mWatchExactLikes = exactLikes;
             if (TextUtils.isEmpty(mWatchLikes) && !TextUtils.isEmpty(metadata.getLikeCount())) {
                 mWatchLikes = metadata.getLikeCount();
             }
@@ -8417,18 +8421,22 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void bindWatchDetails() {
-        String likes = TextUtils.isEmpty(mWatchLikes) ? null
-                : getString(R.string.mobile_watch_likes_count, mWatchLikes);
         long now = System.currentTimeMillis();
-        String date = mWatchDate;
+        String date;
         if (useWatchArchiveDate(now)) {
             date = WatchLiveStatus.calendarDate(getResources(), mWatchArchiveDate, true);
         } else if (mWatchLiveText != null) {
             date = WatchLiveStatus.detailsDate(getResources(), mWatchBroadcast, now);
+        } else {
+            date = WatchLiveStatus.uploadDetailsDate(getResources(), mWatchDate);
         }
+        String likes = mWatchExactLikes >= 0 && mWatchExactLikes < 10_000
+                ? java.text.NumberFormat.getIntegerInstance(getResources().getConfiguration().getLocales().get(0))
+                        .format(mWatchExactLikes)
+                : mWatchLikes;
+        String views = WatchDetailsPanel.viewsStat(getResources(), mWatchViews, mWatchViewsLive);
         mWatchDetails.bind(mWatchVideoId, mWatchTitle.getText(), mWatchAuthor, mWatchChannelId,
-                mWatchAvatarUrl, likes, mWatchViews, date,
-                mWatchDescription);
+                mWatchAvatarUrl, likes, views, date, mWatchDescription);
     }
 
     private final WatchDescriptionText.Actions mDescriptionActions = new WatchDescriptionText.Actions() {

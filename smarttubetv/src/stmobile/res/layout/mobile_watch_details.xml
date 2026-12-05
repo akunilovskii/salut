@@ -65,15 +65,15 @@
                 android:layout_marginTop="8dp"
                 android:baselineAligned="false">
 
-                <TextView
+                <include
                     android:id="@+id/mobile_watch_details_likes"
-                    style="@style/NewTubeWatchDetailsStat" />
-                <TextView
+                    layout="@layout/mobile_watch_details_stat" />
+                <include
                     android:id="@+id/mobile_watch_details_views"
-                    style="@style/NewTubeWatchDetailsStat" />
-                <TextView
+                    layout="@layout/mobile_watch_details_stat" />
+                <include
                     android:id="@+id/mobile_watch_details_date"
-                    style="@style/NewTubeWatchDetailsStat" />
+                    layout="@layout/mobile_watch_details_stat" />
             </LinearLayout>
 
             <com.newtube.mobile.ui.playback.WatchDescriptionCard

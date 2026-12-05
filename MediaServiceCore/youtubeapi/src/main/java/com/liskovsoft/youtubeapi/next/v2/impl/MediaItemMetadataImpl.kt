@@ -335,6 +335,8 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
         return likeCountItem
     }
 
+    override fun getExactLikeCount(): Long = videoMetadata?.getLikeCountInt()?.toLong() ?: -1L
+
     override fun getDislikeCount(): String? {
         return dislikeCountItem
     }
