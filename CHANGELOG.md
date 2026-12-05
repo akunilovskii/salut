@@ -4,6 +4,8 @@
 
 - **Phone video descriptions:** Open a scrollable details panel beneath the video to see the channel, available stats, and description while playback continues. Long descriptions start with a preview that adapts to line wrapping and paragraph breaks, with YouTube emphasis, links, and timestamps preserved in both views. Close the panel to return to the same spot on the watch page. Shortened descriptions fade into the card above the disclosure. Expanded descriptions keep the same wrapping, and the chapter rail opens the chapter list or seeks directly. When the playback response omits broadcast times, the phone checks YouTube’s watch page in the background. Completed broadcasts switch from relative time to a calendar date after 24 hours and label an end estimated from the archived duration.
 
+- **Phone transcripts:** Open the transcript below Chapters when readable captions are available. Search cues, tap a timestamp to seek, or follow playback with the current cue highlighted. The transcript language is independent of player subtitles. Back returns to the same place in the description.
+
 - **Watch later on phones:** Dragged rows use a solid background that matches the list in light and dark themes, including while the row settles into place.
 
 - **Phone Browse:** The pull-to-refresh spinner follows the drag below the visible header and retreats when released early. During a refresh, the current cards stay visible until the new feed is ready to draw.

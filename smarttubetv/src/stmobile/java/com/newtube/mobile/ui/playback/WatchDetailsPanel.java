@@ -51,9 +51,15 @@ final class WatchDetailsPanel {
     private final TextView mToggle;
     private final WatchDescriptionText.Actions mActions;
     private final OnBackPressedCallback mBack = new OnBackPressedCallback(false) {
-        @Override public void handleOnBackPressed() { close(); }
+        @Override public void handleOnBackPressed() {
+            if (mTranscriptOpen) backFromTranscript();
+            else close();
+        }
     };
     private boolean mOpen;
+    private final View mClose;
+    private WatchTranscriptPanel mTranscript;
+    private boolean mTranscriptOpen;
     private boolean mSuspended;
     private boolean mExpanded;
     private int mPageAccessibility;
@@ -81,7 +87,8 @@ final class WatchDetailsPanel {
         mCard = root.findViewById(R.id.mobile_watch_details_card);
         mBody = root.findViewById(R.id.mobile_watch_details_text);
         mToggle = root.findViewById(R.id.mobile_watch_details_toggle);
-        root.findViewById(R.id.mobile_watch_details_close).setOnClickListener(view -> close());
+        mClose = root.findViewById(R.id.mobile_watch_details_close);
+        mClose.setOnClickListener(view -> close());
         activity.getOnBackPressedDispatcher().addCallback(activity, mBack);
         header.setOnClickListener(view -> {
             if (prepare.getAsBoolean()) open();
@@ -156,6 +163,41 @@ final class WatchDetailsPanel {
         return available;
     }
 
+    void attachTranscript(WatchTranscriptPanel.CueLoader loader, java.util.function.LongConsumer seek) {
+        mTranscript = new WatchTranscriptPanel(mRoot, loader, seek, this::openTranscript, this::backFromTranscript);
+    }
+
+    void setTranscriptTracks(java.util.List<com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle> tracks) {
+        if (mTranscript != null) mTranscript.setTracks(tracks);
+    }
+
+    void setTranscriptChapters(java.util.List<com.liskovsoft.smartyoutubetv2.common.app.models.data.Video> chapters) {
+        if (mTranscript != null) mTranscript.setChapters(chapters);
+    }
+
+    void updateTranscriptPosition(long positionMs) {
+        if (mTranscript != null) mTranscript.updatePosition(positionMs);
+    }
+
+    void resetTranscript() {
+        if (mTranscript != null) mTranscript.reset();
+    }
+
+    private void openTranscript() {
+        if (!mOpen || mTranscriptOpen || !mTranscript.show()) return;
+        mTranscriptOpen = true;
+        mScroll.setVisibility(View.INVISIBLE);
+        mClose.setContentDescription(mRoot.getResources().getString(R.string.mobile_watch_transcript_close));
+    }
+
+    private void backFromTranscript() {
+        if (!mTranscriptOpen) return;
+        mTranscriptOpen = false;
+        mTranscript.hide();
+        mScroll.setVisibility(View.VISIBLE);
+        mClose.setContentDescription(mRoot.getResources().getString(R.string.mobile_watch_collapse_description));
+    }
+
     private void open() {
         if (mOpen) return;
         mExpanded = false;
@@ -168,6 +210,7 @@ final class WatchDetailsPanel {
     void close() {
         if (!mOpen) return;
         mOpen = false;
+        backFromTranscript();
         updateVisibility();
     }
 
@@ -183,6 +226,7 @@ final class WatchDetailsPanel {
     private void updateVisibility() {
         boolean visible = mOpen && !mSuspended;
         mBack.setEnabled(visible);
+        if (mTranscript != null) mTranscript.setDescriptionVisible(visible);
         // Keep the existing page laid out so closing details leaves its exact scroll position.
         if (visible == (mRoot.getVisibility() == View.VISIBLE)) return;
         if (visible) mPageAccessibility = mPage.getImportantForAccessibility();
@@ -197,6 +241,7 @@ final class WatchDetailsPanel {
 
     void release() {
         mAvatar.cancel();
+        resetTranscript();
     }
 
     void refreshText() {

@@ -537,6 +537,9 @@ public class VideoLoaderController extends BasePlayerController {
 
         getVideo().sync(formatInfo);
         if (requestedId != null && requestedId.equals(getVideo().videoId)) {
+            if (player.supportsWatchTranscript() && !formatInfo.isUnplayable()) {
+                player.onWatchSubtitles(requestedId, formatInfo.getSubtitles());
+            }
             LiveBroadcast broadcast = formatInfo.getLiveBroadcast();
             if (broadcast != null && (broadcast.state() != LiveBroadcast.State.UNKNOWN || broadcast.archivedDurationMs() > 0)) {
                 player.onWatchBroadcast(requestedId, broadcast);

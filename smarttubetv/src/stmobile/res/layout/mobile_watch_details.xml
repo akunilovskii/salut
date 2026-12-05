@@ -117,8 +117,12 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:visibility="gone" />
+
+            <include layout="@layout/mobile_watch_transcript_entry" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+
+    <include layout="@layout/mobile_watch_transcript_panel" />
 
     <ImageButton
         android:id="@+id/mobile_watch_details_close"

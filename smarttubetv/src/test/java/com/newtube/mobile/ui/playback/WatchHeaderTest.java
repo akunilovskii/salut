@@ -205,6 +205,96 @@ public class WatchHeaderTest {
         }
     }
 
+    @Test public void transcriptFiltersCuesSeeksAndReturnsToDescriptionScroll() {
+        FrameLayout parent = new FrameLayout(mTheme);
+        View host = LayoutInflater.from(mTheme).inflate(R.layout.activity_mobile_playback, parent, false);
+        mActivity.setContentView(host);
+        View details = host.findViewById(R.id.mobile_watch_details);
+        View header = host.findViewById(R.id.mobile_watch_header);
+        NestedScrollView page = host.findViewById(R.id.mobile_watch_scroll);
+        long[] seek = {-1};
+        var english = transcriptTrack("en");
+        var russian = transcriptTrack("ru");
+        assertEquals(russian, WatchTranscriptPanel.orderedTracks(List.of(english, russian),
+                Locale.forLanguageTag("ru-RU")).get(0));
+        WatchDetailsPanel panel = new WatchDetailsPanel(mActivity, details, page, header,
+                () -> true, () -> {}, new WatchDescriptionText.Actions() {
+            @Override public void seek(long value) {}
+            @Override public void openVideo(String id, int seconds) {}
+            @Override public void openChannel(String id) {}
+            @Override public void openUrl(Uri url) {}
+        });
+        var cues = List.of(new com.newtube.mobile.player.Media3SourceFactory.TranscriptCue(
+                27_000, 29_000, "Good morning. How are you?"),
+                new com.newtube.mobile.player.Media3SourceFactory.TranscriptCue(30_000, 32_000, "Welcome."));
+        var chapter = Video.from("iG9CE55wbtY");
+        chapter.title = "Introduction";
+        panel.attachTranscript(track -> cues, position -> seek[0] = position);
+        panel.setTranscriptChapters(List.of(chapter));
+        panel.setTranscriptTracks(List.of(english));
+        panel.bind("iG9CE55wbtY", "TED", "TED", null, null, null, null, null,
+                new MediaDescription("Description line\n".repeat(40), List.of()));
+        View entry = details.findViewById(R.id.mobile_watch_transcript_entry);
+        assertEquals(View.GONE, entry.getVisibility());
+        io.reactivex.rxjava3.plugins.RxJavaPlugins.setIoSchedulerHandler(
+                scheduler -> io.reactivex.rxjava3.schedulers.Schedulers.trampoline());
+        ShadowChoreographer.setPaused(true);
+        try {
+            header.performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            layout(host);
+            assertEquals(View.VISIBLE, entry.getVisibility());
+            details.findViewById(R.id.mobile_watch_details_toggle).performClick();
+            layout(host);
+            NestedScrollView description = details.findViewById(R.id.mobile_watch_details_scroll);
+            description.scrollTo(0, 70);
+            int scroll = description.getScrollY();
+            assertTrue(scroll > 0);
+            entry.findViewById(R.id.mobile_watch_transcript_show).performClick();
+            layout(host);
+            var transcript = details.findViewById(R.id.mobile_watch_transcript_panel);
+            var list = (androidx.recyclerview.widget.RecyclerView) transcript.findViewById(R.id.mobile_watch_transcript_cues);
+            assertEquals(View.VISIBLE, transcript.getVisibility());
+            assertEquals(3, list.getAdapter().getItemCount());
+            panel.updateTranscriptPosition(27_500);
+            assertEquals(0, WatchTranscriptPanel.activeCue(cues, 27_500));
+            assertEquals(-1, WatchTranscriptPanel.activeCue(cues, 29_500));
+            transcript.findViewById(R.id.mobile_watch_transcript_search).performClick();
+            var search = (android.widget.EditText) transcript.findViewById(R.id.mobile_watch_transcript_query);
+            assertEquals(View.VISIBLE, search.getVisibility());
+            search.setText("WELCOME");
+            layout(host);
+            assertEquals(2, list.getAdapter().getItemCount());
+            androidx.recyclerview.widget.RecyclerView.ViewHolder cue = list.findViewHolderForAdapterPosition(1);
+            org.junit.Assert.assertNotNull(cue);
+            cue.itemView.performClick();
+            assertEquals(30_000, seek[0]);
+            mActivity.getOnBackPressedDispatcher().onBackPressed();
+            assertEquals(View.GONE, transcript.getVisibility());
+            assertEquals(View.VISIBLE, description.getVisibility());
+            assertEquals(scroll, description.getScrollY());
+            panel.close();
+            panel.resetTranscript();
+            assertEquals(View.GONE, entry.getVisibility());
+        } finally {
+            ShadowChoreographer.setPaused(false);
+            io.reactivex.rxjava3.plugins.RxJavaPlugins.reset();
+        }
+    }
+
+    private static com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle transcriptTrack(String language) {
+        return new com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle() {
+            @Override public String getBaseUrl() { return "https://www.youtube.com/api/timedtext?lang=" + language; }
+            @Override public boolean isTranslatable() { return false; }
+            @Override public String getLanguageCode() { return language; }
+            @Override public String getVssId() { return language; }
+            @Override public String getName() { return language; }
+            @Override public String getMimeType() { return "text/vtt"; }
+            @Override public String getCodecs() { return "wvtt"; }
+            @Override public String getType() { return null; }
+        };
+    }
+
     @Config(sdk = 33)
     @Test public void playbackActivityShowsArchiveAndDisclosureAfterSameWidthRebinds() {
         var controller = Robolectric.buildActivity(MobilePlaybackActivity.class);

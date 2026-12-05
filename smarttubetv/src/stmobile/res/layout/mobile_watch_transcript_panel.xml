@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mobile_watch_transcript_panel"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="60dp"
+        android:gravity="center_vertical">
+
+        <ImageButton
+            android:id="@+id/mobile_watch_transcript_back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/mobile_watch_transcript_back"
+            android:src="@drawable/ic_mobile_back_arrow"
+            android:tint="@color/mobile_color_on_surface" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/mobile_watch_transcript"
+            android:textColor="@color/mobile_color_on_surface"
+            android:textSize="18sp" />
+
+        <ImageButton
+            android:id="@+id/mobile_watch_transcript_search"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/mobile_watch_transcript_search"
+            android:src="@drawable/ic_mobile_search"
+            android:tint="@color/mobile_color_on_surface" />
+
+        <ImageButton
+            android:id="@+id/mobile_watch_transcript_menu"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/mobile_watch_transcript_menu"
+            android:src="@drawable/ic_mobile_more_vert"
+            android:tint="@color/mobile_color_on_surface" />
+    </LinearLayout>
+
+    <EditText
+        android:id="@+id/mobile_watch_transcript_query"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="12dp"
+        android:hint="@string/mobile_watch_transcript_search"
+        android:imeOptions="actionDone"
+        android:inputType="text"
+        android:maxLines="1"
+        android:minHeight="48dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/mobile_watch_transcript_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:textColor="@color/mobile_color_on_surface_secondary"
+        android:visibility="gone" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/mobile_watch_transcript_cues"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <TextView
+        android:id="@+id/mobile_watch_transcript_language"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="8dp"
+        android:textColor="@color/mobile_color_on_surface_secondary"
+        android:textSize="12sp" />
+</LinearLayout>

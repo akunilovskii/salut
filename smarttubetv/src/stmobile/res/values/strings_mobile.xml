@@ -573,4 +573,16 @@
     <string name="mobile_watch_stream_compact_hours">%1$dh</string>
     <string name="mobile_watch_stream_compact_minutes">%1$dm</string>
     <string name="mobile_watch_stream_ago">Ago</string>
+    <string name="mobile_watch_transcript">Transcript</string>
+    <string name="mobile_watch_transcript_intro">Follow along using the transcript</string>
+    <string name="mobile_watch_transcript_show">Show transcript</string>
+    <string name="mobile_watch_transcript_back">Back to description</string>
+    <string name="mobile_watch_transcript_search">Search transcript</string>
+    <string name="mobile_watch_transcript_menu">Transcript options</string>
+    <string name="mobile_watch_transcript_language">Transcript language</string>
+    <string name="mobile_watch_transcript_follow">Follow playback</string>
+    <string name="mobile_watch_transcript_loading">Loading transcript…</string>
+    <string name="mobile_watch_transcript_unavailable">Transcript unavailable in this language</string>
+    <string name="mobile_watch_transcript_no_matches">No matching cues</string>
+    <string name="mobile_watch_transcript_close">Close transcript</string>
 </resources>

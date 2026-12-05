@@ -449,4 +449,16 @@
     <string name="mobile_watch_stream_compact_hours">%1$d ч</string>
     <string name="mobile_watch_stream_compact_minutes">%1$d мин</string>
     <string name="mobile_watch_stream_ago">назад</string>
+    <string name="mobile_watch_transcript">Расшифровка</string>
+    <string name="mobile_watch_transcript_intro">Следите за видео по расшифровке</string>
+    <string name="mobile_watch_transcript_show">Показать расшифровку</string>
+    <string name="mobile_watch_transcript_back">Назад к описанию</string>
+    <string name="mobile_watch_transcript_search">Поиск по расшифровке</string>
+    <string name="mobile_watch_transcript_menu">Настройки расшифровки</string>
+    <string name="mobile_watch_transcript_language">Язык расшифровки</string>
+    <string name="mobile_watch_transcript_follow">Следить за воспроизведением</string>
+    <string name="mobile_watch_transcript_loading">Загрузка расшифровки…</string>
+    <string name="mobile_watch_transcript_unavailable">Расшифровка на этом языке недоступна</string>
+    <string name="mobile_watch_transcript_no_matches">Совпадений нет</string>
+    <string name="mobile_watch_transcript_close">Закрыть расшифровку</string>
 </resources>
