@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Phone video descriptions:** Open a scrollable details panel beneath the video to see the channel, available stats, and description while playback continues. Long descriptions start with a four-line preview, with YouTube emphasis, links, and timestamps preserved in both views. Close the panel to return to the same spot on the watch page. Live and completed streams show their timed status in the watch subtitle and details when YouTube supplies the broadcast timestamps.
+- **Phone video descriptions:** Open a scrollable details panel beneath the video to see the channel, available stats, and description while playback continues. Long descriptions start with a four-line preview, with YouTube emphasis, links, and timestamps preserved in both views. Close the panel to return to the same spot on the watch page. Shortened descriptions fade into the card above the disclosure. Expanded descriptions keep the same wrapping, and the chapter rail opens the chapter list or seeks directly. Completed broadcasts switch from relative time to a calendar date after 24 hours and label an end estimated from the archived duration.
 
 - **Watch later on phones:** Dragged rows use a solid background that matches the list in light and dark themes, including while the row settles into place.
 

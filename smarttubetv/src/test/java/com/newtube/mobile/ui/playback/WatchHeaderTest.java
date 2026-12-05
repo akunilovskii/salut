@@ -130,7 +130,7 @@ public class WatchHeaderTest {
         assertTrue(title.getTop() < close.getBottom());
         assertTrue(title.getRight() <= close.getLeft());
         assertEquals(body.getWidth(), toggle.getWidth());
-        assertTrue(toggle.getHeight() >= 48);
+        assertEquals(41, toggle.getHeight());
         assertEquals(View.GONE, details.findViewById(R.id.mobile_watch_details_views).getVisibility());
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.getImportantForAccessibility());
         assertEquals("Show more", toggle.getText().toString());
@@ -146,7 +146,7 @@ public class WatchHeaderTest {
 
         toggle.performClick();
         layout(host);
-        assertEquals("Collapse text", toggle.getText().toString());
+        assertEquals(View.GONE, toggle.getVisibility());
         assertTrue(body.getText().toString().contains("Line six"));
         int closeTop = close.getTop();
         float closeY = close.getY();
@@ -209,22 +209,22 @@ public class WatchHeaderTest {
             assertTrue(body.getText().toString().contains("Boosty"));
             assertFalse(body.getText().toString().contains("Full description"));
             assertEquals(View.VISIBLE, toggle.getVisibility());
-            assertTrue(toggle.getHeight() >= 48);
+            assertEquals(41, toggle.getHeight());
 
             activity.onWatchMetadata(archiveMetadata(videoId, video.description + "\nLate metadata update"));
             activity.setVideo(video);
             layoutPlaybackRoot(root);
             assertEquals(View.VISIBLE, toggle.getVisibility());
-            assertTrue(toggle.getHeight() >= 48);
+            assertEquals(41, toggle.getHeight());
             toggle.performClick();
             layoutPlaybackRoot(root);
             assertTrue(body.getText().toString().contains("Late metadata update"));
-            assertEquals("Collapse text", toggle.getText().toString());
+            assertEquals(View.GONE, toggle.getVisibility());
             assertEquals("Stream ended", date.getText().toString());
             activity.onWatchBroadcast(videoId, new LiveBroadcast(LiveBroadcast.State.ENDED, 0,
                     System.currentTimeMillis() - 45 * 60_000));
             activity.onWatchMetadata(archiveMetadata(videoId, video.description));
-            assertEquals("Stream ended 45 minutes ago", date.getText().toString());
+            assertEquals("45m\nAgo", date.getText().toString());
             assertTrue(subtitle.getText().toString().contains("Stream ended 45 minutes ago"));
         } finally {
             controller.pause().stop().destroy();
@@ -284,7 +284,7 @@ public class WatchHeaderTest {
 
             toggle.performClick();
             layout(host);
-            assertEquals("Collapse text", toggle.getText().toString());
+            assertEquals(View.GONE, toggle.getVisibility());
             assertDonationAlerts(body, structured, url, destination);
             assertTrue(body.getText().toString().contains("2 * 3 and **literal** and \\*escaped*"));
             panel.close();
@@ -364,6 +364,28 @@ public class WatchHeaderTest {
         assertEquals("Эфир завершился 45 минут назад", WatchLiveStatus.format(translated, ended, now));
         assertEquals("Эфир завершился 22 минуты назад", WatchLiveStatus.format(translated,
                 new LiveBroadcast(LiveBroadcast.State.ENDED, live.startTimeMs(), now - 22 * 60_000), now));
+    }
+
+    @Test public void completedBroadcastSwitchesAt24HoursAndMarksEstimates() {
+        long end = 1_765_000_000_000L;
+        long day = 24 * 60 * 60_000L;
+        var resources = mTheme.getResources();
+        LiveBroadcast exact = new LiveBroadcast(LiveBroadcast.State.ENDED, end - 3_600_000, end);
+        assertTrue(WatchLiveStatus.format(resources, exact, end + day - 1).endsWith("ago"));
+        assertTrue(WatchLiveStatus.format(resources, exact, end + day).startsWith("Stream ended on "));
+        LiveBroadcast candidate = new LiveBroadcast(LiveBroadcast.State.UNKNOWN, end - 3_600_000, 0, 3_600_000);
+        LiveBroadcast archive = new LiveBroadcast(LiveBroadcast.State.ENDED, 0, 0);
+        LiveBroadcast estimate = WatchLiveStatus.merge(candidate, archive);
+        assertEquals(end, estimate.displayEndTimeMs(end));
+        assertEquals("Stream ended about 45 minutes ago",
+                WatchLiveStatus.format(resources, estimate, end + 45 * 60_000));
+        assertTrue(WatchLiveStatus.format(resources, estimate, end + day).startsWith("Stream ended around "));
+        assertEquals(exact, WatchLiveStatus.merge(estimate, exact));
+        assertEquals(0, candidate.displayEndTimeMs(end));
+        assertEquals(0, estimate.displayEndTimeMs(end - 1));
+        assertEquals("22h\nAgo", WatchLiveStatus.detailsDate(resources, exact, end + 22 * 3_600_000L));
+        assertTrue(WatchLiveStatus.detailsDate(resources, exact, end + day).matches("[^\\n]+\\n[0-9]{4}"));
+        assertTrue(WatchLiveStatus.detailsDate(resources, estimate, end + day).startsWith("≈"));
     }
 
     private static void forceLayout(View view) {

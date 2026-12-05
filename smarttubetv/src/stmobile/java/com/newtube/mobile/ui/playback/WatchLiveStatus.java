@@ -2,6 +2,11 @@ package com.newtube.mobile.ui.playback;
 
 import android.content.res.Resources;
 
+import java.text.DateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.text.SimpleDateFormat;
+
 import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 
@@ -17,23 +22,65 @@ final class WatchLiveStatus {
                 yield resources.getString(R.string.mobile_watch_stream_for, duration(resources, now - start, true));
             }
             case ENDED -> {
-                long end = broadcast.endTimeMs();
+                long end = broadcast.displayEndTimeMs(now);
                 if (end <= 0 || end > now) yield resources.getString(R.string.mobile_watch_stream_ended);
-                if (now - end < 60_000) yield resources.getString(R.string.mobile_watch_stream_just_ended);
-                yield resources.getString(R.string.mobile_watch_stream_ended_ago, duration(resources, now - end, false));
+                boolean approximate = broadcast.endTimeMs() == 0;
+                long elapsed = now - end;
+                if (elapsed >= 24 * 60 * 60_000L) {
+                    String date = DateFormat.getDateInstance(DateFormat.MEDIUM,
+                            resources.getConfiguration().getLocales().get(0)).format(new Date(end));
+                    yield resources.getString(approximate ? R.string.mobile_watch_stream_ended_date_approx
+                            : R.string.mobile_watch_stream_ended_date, date);
+                }
+                if (elapsed < 60_000) yield resources.getString(approximate
+                        ? R.string.mobile_watch_stream_just_ended_approx : R.string.mobile_watch_stream_just_ended);
+                yield resources.getString(approximate ? R.string.mobile_watch_stream_ended_ago_approx
+                        : R.string.mobile_watch_stream_ended_ago, duration(resources, elapsed, false));
             }
             case UPCOMING, UNKNOWN -> null;
         };
     }
 
+    static String detailsDate(Resources resources, LiveBroadcast broadcast, long now) {
+        long end = broadcast.displayEndTimeMs(now);
+        if (end == 0) return format(resources, broadcast, now);
+        boolean approximate = broadcast.endTimeMs() == 0;
+        String prefix = approximate ? "≈" : "";
+        long elapsed = now - end;
+        if (elapsed >= 24 * 60 * 60_000L) {
+            Locale locale = resources.getConfiguration().getLocales().get(0);
+            Date date = new Date(end);
+            String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMd");
+            String yearPattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "y");
+            return prefix + new SimpleDateFormat(pattern, locale).format(date) + "\n"
+                    + new SimpleDateFormat(yearPattern, locale).format(date);
+        }
+        if (elapsed < 60_000) return format(resources, broadcast, now);
+        int minutes = (int) (elapsed / 60_000);
+        String count = minutes >= 60
+                ? resources.getString(R.string.mobile_watch_stream_compact_hours, minutes / 60)
+                : resources.getString(R.string.mobile_watch_stream_compact_minutes, minutes);
+        return prefix + count + "\n" + resources.getString(R.string.mobile_watch_stream_ago);
+    }
+
     static LiveBroadcast merge(LiveBroadcast previous, LiveBroadcast incoming) {
-        if (incoming.state() == LiveBroadcast.State.UNKNOWN) return previous;
+        if (incoming.state() == LiveBroadcast.State.UNKNOWN) {
+            if (incoming.archivedDurationMs() == 0 || previous.state() == LiveBroadcast.State.LIVE
+                    || previous.state() == LiveBroadcast.State.UPCOMING || previous.endTimeMs() > 0) return previous;
+            return new LiveBroadcast(previous.state(), incoming.startTimeMs(), 0, incoming.archivedDurationMs());
+        }
         if (previous.state() == LiveBroadcast.State.ENDED
                 && (incoming.state() != LiveBroadcast.State.ENDED || previous.endTimeMs() > 0)) return previous;
         if (previous.state() == LiveBroadcast.State.LIVE && incoming.state() == LiveBroadcast.State.UPCOMING) return previous;
         long start = incoming.startTimeMs();
+        long archived = incoming.archivedDurationMs();
         if (start <= 0 && previous.state() == LiveBroadcast.State.LIVE) start = previous.startTimeMs();
-        return new LiveBroadcast(incoming.state(), start, incoming.endTimeMs());
+        if (incoming.state() == LiveBroadcast.State.ENDED && archived == 0
+                && previous.archivedDurationMs() > 0 && (start == 0 || start == previous.startTimeMs())) {
+            start = previous.startTimeMs();
+            archived = previous.archivedDurationMs();
+        }
+        return new LiveBroadcast(incoming.state(), start, incoming.endTimeMs(), archived);
     }
 
     private static String duration(Resources resources, long elapsed, boolean compact) {

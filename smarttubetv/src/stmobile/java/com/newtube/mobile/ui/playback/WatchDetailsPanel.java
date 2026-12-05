@@ -39,7 +39,7 @@ final class WatchDetailsPanel {
     private final TextView mViews;
     private final TextView mDate;
     private final WatchDescriptionCard mCard;
-    private final TextView mBody;
+    private final WatchDescriptionBody mBody;
     private final TextView mToggle;
     private final WatchDescriptionText.Actions mActions;
     private final OnBackPressedCallback mBack = new OnBackPressedCallback(false) {
@@ -180,9 +180,9 @@ final class WatchDetailsPanel {
         mBody.setMaxLines(mExpanded ? Integer.MAX_VALUE : PREVIEW_LINES);
         mBody.setEllipsize(mExpanded ? null : TextUtils.TruncateAt.END);
         mBody.setText(!longText || mExpanded ? mBodyText : mPreview);
-        mToggle.setVisibility(longText ? View.VISIBLE : View.GONE);
-        mToggle.setText(mExpanded ? R.string.mobile_watch_description_collapse_text
-                : R.string.mobile_watch_description_more);
+        mBody.setFadePreview(longText && !mExpanded);
+        mToggle.setVisibility(longText && !mExpanded ? View.VISIBLE : View.GONE);
+        mToggle.setText(R.string.mobile_watch_description_more);
     }
 
     private static CharSequence preview(Spanned text, TextView view, int width) {

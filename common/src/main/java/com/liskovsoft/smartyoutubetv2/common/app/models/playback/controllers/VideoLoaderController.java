@@ -538,7 +538,7 @@ public class VideoLoaderController extends BasePlayerController {
         getVideo().sync(formatInfo);
         if (requestedId != null && requestedId.equals(getVideo().videoId)) {
             LiveBroadcast broadcast = formatInfo.getLiveBroadcast();
-            if (broadcast != null && broadcast.state() != LiveBroadcast.State.UNKNOWN) {
+            if (broadcast != null && (broadcast.state() != LiveBroadcast.State.UNKNOWN || broadcast.archivedDurationMs() > 0)) {
                 player.onWatchBroadcast(requestedId, broadcast);
             }
         }
