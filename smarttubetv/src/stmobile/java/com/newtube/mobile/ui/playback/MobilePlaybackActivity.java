@@ -8192,7 +8192,7 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             String meta;
             if (!TextUtils.isEmpty(views) && !TextUtils.isEmpty(date)) {
-                meta = views + com.newtube.mobile.ui.common.MetaSeparator.DOT + date;
+                meta = views + " " + date;
             } else if (!TextUtils.isEmpty(views)) {
                 meta = views;
             } else {
@@ -8483,6 +8483,12 @@ public class MobilePlaybackActivity extends MobileActivity
             channel.channelId = channelId;
             MiniPlayerBridge.prepareNavigation(MobilePlaybackActivity.this);
             ChannelPresenter.instance(MobilePlaybackActivity.this).openChannel(channel);
+        }
+
+        @Override public void searchHashtag(String tag) {
+            MiniPlayerBridge.prepareNavigation(MobilePlaybackActivity.this);
+            com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter
+                    .instance(MobilePlaybackActivity.this).startSearch(tag);
         }
 
         @Override public void openUrl(Uri url) {

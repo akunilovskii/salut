@@ -4,12 +4,13 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
+    android:focusableInTouchMode="true"
     android:visibility="gone">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="60dp"
+        android:layout_marginEnd="48dp"
         android:gravity="center_vertical">
 
         <ImageButton
@@ -25,20 +26,12 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:layout_marginStart="22dp"
             android:accessibilityHeading="true"
             android:fontFamily="sans-serif-medium"
             android:text="@string/mobile_watch_transcript"
             android:textColor="@color/mobile_color_on_surface"
             android:textSize="18sp" />
-
-        <ImageButton
-            android:id="@+id/mobile_watch_transcript_search"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/mobile_watch_transcript_search"
-            android:src="@drawable/ic_mobile_search"
-            android:tint="@color/mobile_color_on_surface" />
 
         <ImageButton
             android:id="@+id/mobile_watch_transcript_menu"
@@ -50,17 +43,40 @@
             android:tint="@color/mobile_color_on_surface" />
     </LinearLayout>
 
-    <EditText
-        android:id="@+id/mobile_watch_transcript_query"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="12dp"
-        android:hint="@string/mobile_watch_transcript_search"
-        android:imeOptions="actionDone"
-        android:inputType="text"
-        android:maxLines="1"
-        android:minHeight="48dp"
-        android:visibility="gone" />
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_watch_transcript_pill">
+
+        <EditText
+            android:id="@+id/mobile_watch_transcript_query"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@null"
+            android:hint="@string/mobile_watch_transcript_search"
+            android:imeOptions="actionDone"
+            android:inputType="text"
+            android:maxLines="1"
+            android:minHeight="44dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="48dp"
+            android:textColor="@color/mobile_color_on_surface"
+            android:textColorHint="@color/mobile_color_on_surface_secondary"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/mobile_watch_transcript_clear"
+            android:layout_width="44dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end|center_vertical"
+            android:background="@drawable/bg_search_touch"
+            android:contentDescription="@string/mobile_search_clear"
+            android:src="@drawable/ic_search_clear"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/mobile_watch_transcript_status"

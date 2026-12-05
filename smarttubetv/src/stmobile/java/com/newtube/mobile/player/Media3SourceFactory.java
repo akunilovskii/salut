@@ -1100,7 +1100,11 @@ public class Media3SourceFactory {
         } finally {
             source.close();
         }
-        return parseTranscript(subtitleFormat(track), contents.toByteArray());
+        java.util.List<TranscriptCue> cues = parseTranscript(subtitleFormat(track), contents.toByteArray());
+        Uri trackUri = Uri.parse(track.getBaseUrl());
+        boolean automatic = "asr".equals(trackUri.getQueryParameter("kind"))
+                || ("asr".equals(track.getType()) && trackUri.getQueryParameter("tlang") == null);
+        return automatic ? TranscriptCueNormalizer.normalize(cues) : cues;
     }
 
     static java.util.List<TranscriptCue> parseTranscript(androidx.media3.common.Format format, byte[] data) {
