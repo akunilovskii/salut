@@ -63,6 +63,9 @@
     <!-- Watch page (portrait content area under the video) -->
     <string name="mobile_watch_like">Like</string>
     <string name="mobile_watch_dislike">Dislike</string>
+    <string name="mobile_watch_stat_likes">Likes</string>
+    <string name="mobile_watch_stat_views">Views</string>
+    <string name="mobile_watch_stat_watching">Watching</string>
     <string name="mobile_watch_likes_count">%1$s likes</string>
     <string name="mobile_watch_dislikes_count">%1$s dislikes</string>
     <string name="mobile_watch_share">Share</string>

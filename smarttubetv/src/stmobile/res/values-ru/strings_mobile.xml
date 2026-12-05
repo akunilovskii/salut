@@ -40,6 +40,9 @@
     <string name="mobile_playback_channel_desc">Медиа-элементы управления для фонового воспроизведения</string>
     <string name="mobile_watch_like">Нравится</string>
     <string name="mobile_watch_dislike">Не нравится</string>
+    <string name="mobile_watch_stat_likes">Лайки</string>
+    <string name="mobile_watch_stat_views">Просмотры</string>
+    <string name="mobile_watch_stat_watching">Смотрят</string>
     <string name="mobile_watch_likes_count">%1$s лайков</string>
     <string name="mobile_watch_dislikes_count">%1$s дизлайков</string>
     <string name="mobile_watch_share">Поделиться</string>

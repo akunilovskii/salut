@@ -75,15 +75,33 @@ final class WatchLiveStatus {
         yesterday.set(Calendar.MINUTE, 0);
         yesterday.set(Calendar.SECOND, 0);
         yesterday.set(Calendar.MILLISECOND, 0);
+        Date date = parseCalendarDate(resources, value);
+        return date != null && date.before(yesterday.getTime()) ? date : null;
+    }
+
+    static String uploadDetailsDate(Resources resources, String source) {
+        if (source == null) return null;
+        String value = source.replaceFirst("(?i)^(?:published|premiered)\\s+(?:on\\s+)?", "").trim();
+        Date date = parseCalendarDate(resources, value);
+        if (date == null) return source;
+        Locale locale = resources.getConfiguration().getLocales().get(0);
+        String monthDay = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMd");
+        String year = android.text.format.DateFormat.getBestDateTimePattern(locale, "y");
+        return new SimpleDateFormat(year, locale).format(date) + "\n"
+                + new SimpleDateFormat(monthDay, locale).format(date);
+    }
+
+    private static Date parseCalendarDate(Resources resources, String value) {
         Locale locale = resources.getConfiguration().getLocales().get(0);
         for (Locale candidate : new Locale[] {locale, Locale.US, Locale.forLanguageTag("ru")}) {
             String pattern = android.text.format.DateFormat.getBestDateTimePattern(candidate, "yMMMd");
             for (DateFormat format : new DateFormat[] {
-                    new SimpleDateFormat(pattern, candidate), DateFormat.getDateInstance(DateFormat.LONG, candidate)}) {
+                    new SimpleDateFormat(pattern, candidate), DateFormat.getDateInstance(DateFormat.LONG, candidate),
+                    new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)}) {
                 format.setLenient(false);
                 ParsePosition position = new ParsePosition(0);
                 Date date = format.parse(value, position);
-                if (date != null && position.getIndex() == value.length() && date.before(yesterday.getTime())) {
+                if (date != null && position.getIndex() == value.length()) {
                     return date;
                 }
             }
