@@ -5,11 +5,13 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.app.Application;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.TextView;
 
 import com.liskovsoft.smartyoutubetv2.tv.R;
@@ -30,6 +32,7 @@ import org.robolectric.shadows.ShadowToast;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -366,6 +369,25 @@ public class MobileSnackbarTest {
         Class<?> manager = Class.forName("com.google.android.material.snackbar.SnackbarManager");
         ReflectionHelpers.setStaticField(manager, "snackbarManager", null);
         assertEquals("ru-RU", host.getResources().getConfiguration().getLocales().get(0).toLanguageTag());
+        // Material bypasses transition animations for spoken accessibility services.
+        // Geometry and Undo work through the real snackbar window and queue.
+        var accessibilityManager = host.getSystemService(AccessibilityManager.class);
+        var accessibility = shadowOf(accessibilityManager);
+        var service = new AccessibilityServiceInfo();
+        service.feedbackType = AccessibilityServiceInfo.FEEDBACK_SPOKEN;
+        var previousServices = accessibilityManager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
+        boolean previouslyEnabled = accessibilityManager.isEnabled();
+        accessibility.setEnabled(true);
+        accessibility.setEnabledAccessibilityServiceList(List.of(service));
+        try {
+            checkRussianNoticeGeometry();
+        } finally {
+            accessibility.setEnabledAccessibilityServiceList(previousServices);
+            accessibility.setEnabled(previouslyEnabled);
+        }
+    }
+
+    private void checkRussianNoticeGeometry() {
         sCallbacks.onActivityResumed(host);
         AtomicInteger undos = new AtomicInteger();
         Snackbar notice = MobileSnackbar.showTransient(host,
@@ -385,6 +407,7 @@ public class MobileSnackbarTest {
         assertTrue(bar.getWidth() < 256);
         assertTrue(action.performClick());
         assertEquals(1, undos.get());
+        finishNoticeTransition(notice);
 
         Snackbar stacked = MobileSnackbar.showTransient(host, "Готово",
                 "Вернуть видео в список просмотра", undos::incrementAndGet);
@@ -395,6 +418,7 @@ public class MobileSnackbarTest {
         assertEquals(0, stackedAction.getLayout().getEllipsisCount(stackedAction.getLineCount() - 1));
         assertTrue(stackedAction.getTop() >= stackedText.getBottom());
         stacked.dismiss();
+        finishNoticeTransition(stacked);
 
         Snackbar balanced = MobileSnackbar.showTransient(host,
                 "Режим подкаста. Ролики воспроизводятся без видео", null, null);
@@ -408,26 +432,40 @@ public class MobileSnackbarTest {
         assertEquals("Режим подкаста. Ролики воспроизводятся без видео",
                 balancedText.getText().toString().replace('\n', ' '));
         balanced.dismiss();
+        finishNoticeTransition(balanced);
     }
 
     private void layoutNotice(Snackbar notice) {
-        idle(400);
         View bar = notice.getView();
         TextView message = bar.findViewById(com.google.android.material.R.id.snackbar_text);
-        assertTrue("Snackbar attached to the test window before measuring", bar.isAttachedToWindow());
-        if (message.getLayout() != null && message.getLineCount() > 0) return;
-        // The bar can be laid out even when the message's pending layout has not run.
+        // Drain the real show callback, then measure the attached window until the message
+        // and its content-sized margins have both been laid out.
+        for (int frame = 0; frame < 20; frame++) {
+            idle(16);
+            if (bar.isAttachedToWindow() && message.getLayout() != null && message.getLineCount() > 0
+                    && !bar.isLayoutRequested() && !message.isLayoutRequested()) return;
+            layoutTestWindow();
+        }
+        assertTrue("Attached notice for " + message.getText(), bar.isAttachedToWindow());
+        org.junit.Assert.assertNotNull("Text layout for " + message.getText(), message.getLayout());
+    }
+
+    private void finishNoticeTransition(Snackbar notice) {
+        for (int frame = 0; frame < 20 && (notice.isShownOrQueued() || notice.getView().isAttachedToWindow()); frame++) {
+            idle(16);
+            layoutTestWindow();
+        }
+        assertTrue("Previous notice released the queue", !notice.isShownOrQueued());
+        assertTrue("Previous notice detached", !notice.getView().isAttachedToWindow());
+    }
+
+    private void layoutTestWindow() {
         View decor = host.getWindow().getDecorView();
         var metrics = host.getResources().getDisplayMetrics();
         int width = View.MeasureSpec.makeMeasureSpec(metrics.widthPixels, View.MeasureSpec.EXACTLY);
         int height = View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, View.MeasureSpec.EXACTLY);
-        message.requestLayout();
         decor.measure(width, height);
         decor.layout(0, 0, metrics.widthPixels, metrics.heightPixels);
-        // The first layout can update the snackbar's content-sized margins.
-        decor.measure(width, height);
-        decor.layout(0, 0, metrics.widthPixels, metrics.heightPixels);
-        org.junit.Assert.assertNotNull("Snackbar message finished layout", message.getLayout());
     }
 
     private void idle(long ms) {
