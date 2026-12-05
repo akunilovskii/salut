@@ -450,6 +450,15 @@ public final class MobileSnackbar {
         if (root == null) {
             return null;
         }
+        Snackbar snackbar = configureNotice(activity, root, text, action, onAction, durationMs, anchor);
+        sLast = new WeakReference<>(snackbar);
+        sLastText = text;
+        snackbar.show();
+        return snackbar;
+    }
+
+    static Snackbar configureNotice(Activity activity, View root, CharSequence text, @Nullable CharSequence action,
+                                    @Nullable Runnable onAction, int durationMs, @Nullable Anchor anchor) {
         Snackbar snackbar = Snackbar.make(root, text,
                 durationMs == Snackbar.LENGTH_INDEFINITE || durationMs > 0 ? durationMs : action != null ? ACTION_DURATION_MS : PLAIN_DURATION_MS);
         if (snackbar.getView().getBackground() != null) {
@@ -459,8 +468,6 @@ public final class MobileSnackbar {
         if (action != null && onAction != null) {
             snackbar.setAction(action, v -> withAnchor(anchor, onAction));
         }
-        sLast = new WeakReference<>(snackbar);
-        sLastText = text;
         View bar = snackbar.getView();
         TextView message = bar.findViewById(
                 com.google.android.material.R.id.snackbar_text);
@@ -497,7 +504,6 @@ public final class MobileSnackbar {
             }
         });
         geometry.run();
-        snackbar.show();
         return snackbar;
     }
 

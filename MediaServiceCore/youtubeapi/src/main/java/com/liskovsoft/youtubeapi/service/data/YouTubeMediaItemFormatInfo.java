@@ -1,5 +1,7 @@
 package com.liskovsoft.youtubeapi.service.data;
 
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
+
 import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemStoryboard;
@@ -52,6 +54,7 @@ public class YouTubeMediaItemFormatInfo implements MediaItemFormatInfo {
     private boolean mIsUnplayable;
     private String mPlayabilityStatus;
     private String mStartTimestamp;
+    private LiveBroadcast mLiveBroadcast = LiveBroadcast.UNKNOWN;
     private String mUploadDate;
     private long mStartTimeMs;
     private int mStartSegmentNum;
@@ -153,6 +156,7 @@ public class YouTubeMediaItemFormatInfo implements MediaItemFormatInfo {
         formatInfo.mPlayabilityStatus = videoInfo.getPlayabilityStatus();
         formatInfo.mIsStreamSeekable = videoInfo.isHfr() || videoInfo.isStreamSeekable();
         formatInfo.mStartTimestamp = videoInfo.getStartTimestamp();
+        formatInfo.mLiveBroadcast = videoInfo.getLiveBroadcast();
         formatInfo.mUploadDate = videoInfo.getUploadDate();
         formatInfo.mStartTimeMs = videoInfo.getStartTimeMs();
         formatInfo.mStartSegmentNum = videoInfo.getStartSegmentNum();
@@ -431,6 +435,9 @@ public class YouTubeMediaItemFormatInfo implements MediaItemFormatInfo {
     public boolean isStreamSeekable() {
         return mIsStreamSeekable;
     }
+
+    @Override
+    public LiveBroadcast getLiveBroadcast() { return mLiveBroadcast; }
 
     @Override
     public String getStartTimestamp() {

@@ -11,6 +11,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.FeedbackReasons;
 import com.liskovsoft.mediaserviceinterfaces.data.FeedbackResult;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemStoryboard;
 import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
@@ -37,6 +38,7 @@ import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItemFormatInfo;
 import com.liskovsoft.youtubeapi.service.data.YouTubeSponsorSegment;
 import com.liskovsoft.youtubeapi.track.TrackingService;
 import com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService;
+import com.liskovsoft.youtubeapi.innertube.initialresponse.InitialResponseService;
 import com.liskovsoft.youtubeapi.videoinfo.models.VideoInfo;
 import io.reactivex.rxjava3.core.Observable;
 
@@ -488,6 +490,30 @@ public class YouTubeMediaItemService implements MediaItemService {
     public MediaItemStoryboard getStoryboard(String videoId) {
         MediaItemFormatInfo format = getFormatInfo(videoId);
         return format != null ? format.createStoryboard() : null;
+    }
+
+    @Override
+    public Observable<LiveBroadcast> getWatchPageBroadcastObserve(String videoId) {
+        return RxHelper.create(emitter -> {
+            LiveBroadcast broadcast = InitialResponseService.getLiveBroadcast(videoId);
+            if (emitter.isDisposed()) return;
+            if (broadcast != null && (broadcast.endTimeMs() > 0
+                    || (broadcast.state() == LiveBroadcast.State.LIVE && broadcast.startTimeMs() > 0))) {
+                emitter.onNext(broadcast);
+            }
+            emitter.onComplete();
+        });
+    }
+
+    @Override
+    public Observable<LiveBroadcast> getLiveBroadcastObserve(String videoId) {
+        return RxHelper.create(emitter -> {
+            checkSigned();
+            VideoInfo info = getVideoInfoService().getVideoInfo(videoId, null, emitter::isDisposed,
+                    VideoInfoService.WalkRole.SPECULATIVE);
+            if (!emitter.isDisposed() && info != null) emitter.onNext(info.getLiveBroadcast());
+            if (!emitter.isDisposed()) emitter.onComplete();
+        });
     }
 
     @Override

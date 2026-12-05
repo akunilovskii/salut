@@ -360,13 +360,10 @@ public class MobileSnackbarTest {
     @Config(qualifiers = "ru-rRU-w320dp-h800dp-mdpi")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     public void compactWatchLaterAndBalancedRussianNoticeFitTheSurface() {
-        sCallbacks.onActivityResumed(host);
+        assertEquals("ru-RU", host.getResources().getConfiguration().getLocales().get(0).toLanguageTag());
         AtomicInteger undos = new AtomicInteger();
-        Snackbar notice = MobileSnackbar.showTransient(host,
-                host.getText(R.string.mobile_watch_later_added), host.getText(R.string.mobile_undo),
-                undos::incrementAndGet);
-        idle(400);
-        View bar = notice.getView();
+        View bar = measureNotice(host.getText(R.string.mobile_watch_later_added),
+                host.getText(R.string.mobile_undo), undos::incrementAndGet);
         TextView text = bar.findViewById(com.google.android.material.R.id.snackbar_text);
         View action = bar.findViewById(com.google.android.material.R.id.snackbar_action);
         assertEquals(1, text.getLineCount());
@@ -374,20 +371,14 @@ public class MobileSnackbarTest {
         assertTrue(action.performClick());
         assertEquals(1, undos.get());
 
-        Snackbar stacked = MobileSnackbar.showTransient(host, "Готово",
-                "Вернуть видео в список просмотра", undos::incrementAndGet);
-        idle(400);
-        TextView stackedText = stacked.getView().findViewById(com.google.android.material.R.id.snackbar_text);
-        TextView stackedAction = stacked.getView().findViewById(com.google.android.material.R.id.snackbar_action);
+        View stacked = measureNotice("Готово", "Вернуть видео в список просмотра", undos::incrementAndGet);
+        TextView stackedText = stacked.findViewById(com.google.android.material.R.id.snackbar_text);
+        TextView stackedAction = stacked.findViewById(com.google.android.material.R.id.snackbar_action);
         assertEquals(1, stackedText.getLineCount());
         assertEquals(0, stackedAction.getLayout().getEllipsisCount(stackedAction.getLineCount() - 1));
         assertTrue(stackedAction.getTop() >= stackedText.getBottom());
-        stacked.dismiss();
 
-        Snackbar balanced = MobileSnackbar.showTransient(host,
-                "Режим подкаста. Ролики воспроизводятся без видео", null, null);
-        idle(400);
-        View balancedBar = balanced.getView();
+        View balancedBar = measureNotice("Режим подкаста. Ролики воспроизводятся без видео", null, null);
         TextView balancedText = balancedBar.findViewById(com.google.android.material.R.id.snackbar_text);
         assertEquals(2, balancedText.getLineCount());
         assertTrue(balancedBar.getWidth() < 256);
@@ -395,7 +386,31 @@ public class MobileSnackbarTest {
         assertTrue(Math.abs(layout.getLineWidth(0) - layout.getLineWidth(1)) < 55);
         assertEquals("Режим подкаста. Ролики воспроизводятся без видео",
                 balancedText.getText().toString().replace('\n', ' '));
-        balanced.dismiss();
+        ((ViewGroup) balancedBar.getParent()).removeView(balancedBar);
+    }
+
+    private View measureNotice(CharSequence text, CharSequence action, Runnable onAction) {
+        ViewGroup content = host.findViewById(android.R.id.content);
+        content.removeAllViews();
+        // Match the Russian fixture's 320 dp mdpi window before configuring the production view.
+        int width = View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY);
+        int height = View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY);
+        content.measure(width, height);
+        content.layout(0, 0, 320, 800);
+
+        Snackbar snackbar = MobileSnackbar.configureNotice(host, content, text, action, onAction,
+                Snackbar.LENGTH_INDEFINITE, null);
+        View bar = snackbar.getView();
+        content.addView(bar);
+        content.measure(width, height);
+        content.layout(0, 0, 320, 800);
+        if (bar.isLayoutRequested()) {
+            content.measure(width, height);
+            content.layout(0, 0, 320, 800);
+        }
+        assertEquals(content, bar.getParent());
+        assertTrue(bar.getWidth() > 0);
+        return bar;
     }
 
     private void idle(long ms) {

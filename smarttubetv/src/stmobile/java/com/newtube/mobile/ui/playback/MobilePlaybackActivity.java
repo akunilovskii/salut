@@ -13,6 +13,8 @@ import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import android.net.Uri;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
@@ -57,7 +59,6 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.NestedScrollView;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -72,6 +73,7 @@ import com.google.android.material.button.MaterialButton;
 import com.liskovsoft.smartyoutubetv2.tv.BuildConfig;
 import com.liskovsoft.mediaserviceinterfaces.LiveChatService;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaDescription;
 import com.liskovsoft.mediaserviceinterfaces.data.NotificationState;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
@@ -90,6 +92,7 @@ import androidx.media3.exoplayer.SeekParameters;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.ui.TimeBar;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.mediaserviceinterfaces.data.ChatItem;
 import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
@@ -125,6 +128,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil;
+import com.liskovsoft.smartyoutubetv2.common.utils.IntentExtractor;
 import com.liskovsoft.smartyoutubetv2.common.utils.ClickbaitRemover;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.SuggestionsController;
@@ -264,8 +268,25 @@ public class MobilePlaybackActivity extends MobileActivity
     private TextView mWatchTitle;
     private TextView mWatchMeta;
     private View mWatchHeader;
-    private TextView mWatchExpand;
-    private TextView mWatchDescription;
+    private WatchDetailsPanel mWatchDetails;
+    private WatchChaptersRail mWatchChapters;
+    private MediaDescription mWatchDescription;
+    private String mWatchViews;
+    private boolean mWatchViewsLive;
+    private boolean mWatchTimelineWasDynamic;
+    private boolean mWatchLiveHint;
+    private LiveBroadcast mWatchBroadcast = LiveBroadcast.UNKNOWN;
+    private java.util.Date mWatchArchiveDate;
+    private String mWatchLiveText;
+    private long mNextWatchBroadcastRefresh;
+    private long mWatchEndRefreshUntil;
+    private Disposable mWatchBroadcastAction;
+    private Disposable mWatchPageBroadcastAction;
+    private LiveBroadcast.State mWatchPageBroadcastRequested = LiveBroadcast.State.UNKNOWN;
+    private final Runnable mWatchLiveTick = this::tickWatchLiveStatus;
+    private String mWatchDate;
+    private String mWatchChannelId;
+    private String mWatchAvatarUrl;
     private View mWatchActionsRow;
     private View mWatchChannelControls;
     private View mWatchLike;
@@ -284,6 +305,7 @@ public class MobilePlaybackActivity extends MobileActivity
     private String mWatchAuthor;
     private String mWatchMetaDetails;
     private String mWatchLikes;
+    private long mWatchExactLikes = -1;
     private String mWatchDislikes;
     private boolean mWatchDownloadOffered;
     private List<NotificationState> mWatchNotificationStates;
@@ -371,7 +393,6 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private Video mWatchVideo;
     private String mWatchVideoId;
-    private boolean mDescriptionExpanded;
 
     /**
      * Keep the portrait video box tied to the width the watch page actually receives. Display
@@ -752,8 +773,6 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchTitle = findViewById(R.id.mobile_watch_title);
         mWatchMeta = findViewById(R.id.mobile_watch_meta);
         mWatchHeader = findViewById(R.id.mobile_watch_header);
-        mWatchExpand = findViewById(R.id.mobile_watch_expand);
-        mWatchDescription = findViewById(R.id.mobile_watch_description);
         mWatchActionsRow = findViewById(R.id.mobile_watch_actions_row);
         mWatchChannelControls = findViewById(R.id.mobile_watch_channel_controls);
         mWatchLike = findViewById(R.id.mobile_watch_like);
@@ -1082,10 +1101,13 @@ public class MobilePlaybackActivity extends MobileActivity
         mQueueHeader.setOnClickListener(v -> toggleQueueExpanded());
 
         // The title and metadata form one description action, including their outer padding.
-        mWatchHeader.setOnClickListener(v -> toggleDescription());
-        ViewCompat.replaceAccessibilityAction(mWatchHeader,
-                AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
-                getString(R.string.mobile_watch_description), (view, arguments) -> view.performClick());
+        mWatchDetails = new WatchDetailsPanel(this, findViewById(R.id.mobile_watch_details), mWatchScroll,
+                mWatchHeader, this::prepareWatchDetails, this::openCurrentChannel, mDescriptionActions);
+        mWatchDetails.attachTranscript(track -> mExoPlayerController.getMediaSourceFactory().loadTranscript(track),
+                position -> seekFromList(position, SeekParameters.EXACT));
+        mWatchChapters = findViewById(R.id.mobile_watch_details_chapters);
+        mWatchChapters.setActions(this::showChaptersSheet,
+                chapter -> seekFromList(chapter.startTimeMs, CHAPTER_SEEK_PARAMETERS));
 
         // Actions row. Like/Dislike/Subscribe go through the presenter's onButtonClicked vocabulary
         // (R.id.action_*); the controller flips the visual state back via setButtonState. Share fires
@@ -1184,6 +1206,7 @@ public class MobilePlaybackActivity extends MobileActivity
             if (mWatchScroll != null) {
                 mWatchScroll.setVisibility(View.GONE);
             }
+            if (mWatchDetails != null) mWatchDetails.setSuspended(true);
             // Fullscreen hides an open comments panel and keeps its place for portrait.
             if (mCommentsPanel != null) {
                 mCommentsPanel.setSuspended(true);
@@ -1211,6 +1234,7 @@ public class MobilePlaybackActivity extends MobileActivity
             if (mCommentsPanel != null) {
                 mCommentsPanel.setSuspended(false);
             }
+            if (mWatchDetails != null) mWatchDetails.setSuspended(false);
             // Portrait already presents the complete title immediately below the video. Repeating
             // it in the overlay squeezes five useful controls into half the top bar and makes the
             // player look crowded, especially for two-line titles.
@@ -1515,6 +1539,7 @@ public class MobilePlaybackActivity extends MobileActivity
     protected void onStart() {
         super.onStart();
         mIsStopped = false;
+        tickWatchLiveStatus();
         applyKeepScreenOn(isActivelyPlaying());
         startProgressUpdates();
         if (mControlsVisible) {
@@ -1703,6 +1728,7 @@ public class MobilePlaybackActivity extends MobileActivity
         SwitchAudioButton.clearVolumeController(this);
 
         mIsStopped = true;
+        stopWatchLiveStatus();
         MobileSheets.setPlayerShown(false, false); // onResume's bars pass sets it again
         applyKeepScreenOn(false); // a hidden window must not hold the screen; onStart re-applies
         stopProgressUpdates();
@@ -1747,6 +1773,7 @@ public class MobilePlaybackActivity extends MobileActivity
             if (mCommentsPanel != null) {
                 mCommentsPanel.closeImmediately();
             }
+            if (mWatchDetails != null) mWatchDetails.close();
         }
         Utils.removeCallbacks(mPrefetchComments);
     }
@@ -1793,6 +1820,8 @@ public class MobilePlaybackActivity extends MobileActivity
         mPodcastPreferences.unregisterOnSharedPreferenceChangeListener(mPodcastListener);
         if (mWatchSubscription != null) mWatchSubscription.cancel();
         if (mChannelAvatar != null) mChannelAvatar.cancel();
+        if (mWatchDetails != null) mWatchDetails.release();
+        stopWatchLiveStatus();
         DownloadRegistry.instance(this).removeListener(mDownloadsListener);
         MobileSheets.setPlayerShown(false, false);
         cancelAutoHide();
@@ -1995,6 +2024,7 @@ public class MobilePlaybackActivity extends MobileActivity
         View freshArea = fresh.findViewById(R.id.mobile_watch_area);
         List<RecyclerView> lists = new ArrayList<>();
         int skipped = freshArea != null ? ThemeRefresh.copyColors(liveArea, freshArea, lists) : 1;
+        if (mWatchDetails != null) mWatchDetails.refreshText();
         if (mCommentsPanel != null) {
             mCommentsPanel.onThemeChanged(); // before its rows are rebound
         }
@@ -2168,6 +2198,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mTimeBar != null) {
             mTimeBar.setAlpha(content);
         }
+        if (mWatchDetails != null) mWatchDetails.setMorphAlpha(content);
         if (mCommentsPanel != null) {
             mCommentsPanel.setMorphAlpha(content);
         }
@@ -2703,6 +2734,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mWatchScroll != null) {
             mWatchScroll.setVisibility(View.GONE);
         }
+        if (mWatchDetails != null) mWatchDetails.setSuspended(true);
         if (mCommentsPanel != null) {
             mCommentsPanel.setSuspended(true);
         }
@@ -4687,7 +4719,8 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         if (mControlsVisible) {
             Utils.postDelayed(mProgressUpdateRunnable, 0);
-        } else if (mTimeBar != null && mTimeBar.isLineShownWhenHidden()) {
+        } else if ((mTimeBar != null && mTimeBar.isLineShownWhenHidden())
+                || (mWatchDetails != null && mWatchDetails.isOpen())) {
             Utils.postDelayed(mLineUpdateRunnable, 0);
         }
     }
@@ -4716,12 +4749,14 @@ public class MobilePlaybackActivity extends MobileActivity
      */
     private void onLineTick() {
         if (mIsStopped || mControlsVisible || mPlayer == null || mExoPlayerController == null
-                || !mTimeBar.isLineShownWhenHidden()) {
+                || (!mTimeBar.isLineShownWhenHidden() && (mWatchDetails == null || !mWatchDetails.isOpen()))) {
             return;
         }
         long duration = getDurationMs();
+        long position = Math.max(mExoPlayerController.getPositionMs(), 0);
         mTimeBar.setDuration(Math.max(duration, 0));
-        mTimeBar.setPosition(Math.max(mExoPlayerController.getPositionMs(), 0));
+        mTimeBar.setPosition(position);
+        updateDetailsPlaybackPosition();
         Utils.postDelayed(mLineUpdateRunnable, isPlaying() ? barUpdateDelayMs(100, 1_000) : 1_000);
     }
 
@@ -4827,7 +4862,20 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         @Override
+        public void onTimelineChanged(androidx.media3.common.Timeline timeline, int reason) {
+            boolean dynamic = !timeline.isEmpty() && mPlayer != null && mPlayer.isCurrentMediaItemDynamic();
+            if (!timeline.isEmpty() && reason == Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE
+                    && mWatchTimelineWasDynamic && !dynamic && mWatchBroadcast.state() == LiveBroadcast.State.LIVE) {
+                refreshWatchBroadcast();
+            }
+            mWatchTimelineWasDynamic = dynamic;
+        }
+
+        @Override
         public void onPlaybackStateChanged(int playbackState) {
+            if (playbackState == Player.STATE_ENDED && mWatchBroadcast.state() == LiveBroadcast.State.LIVE) {
+                refreshWatchBroadcast();
+            }
             handleUiStateChange(mPlayer != null && mPlayer.getPlayWhenReady(), playbackState);
         }
 
@@ -5998,6 +6046,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mTimeBar != null) {
             mTimeBar.setAlpha(contentAlpha); // outside the controls since NEWTUBE(seek bar): fade it too
         }
+        if (mWatchDetails != null) mWatchDetails.setMorphAlpha(contentAlpha);
         if (mCommentsPanel != null) {
             mCommentsPanel.setMorphAlpha(contentAlpha);
         }
@@ -6090,6 +6139,7 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mTimeBar != null) {
             mTimeBar.setAlpha(1f);
         }
+        if (mWatchDetails != null) mWatchDetails.setMorphAlpha(1f);
         if (mCommentsPanel != null) {
             mCommentsPanel.setMorphAlpha(1f);
         }
@@ -7099,6 +7149,8 @@ public class MobilePlaybackActivity extends MobileActivity
             mChapterVideos.addAll(chapters);
         }
 
+        if (mWatchChapters != null) mWatchChapters.setChapters(mChapterVideos);
+        if (mWatchDetails != null) mWatchDetails.setTranscriptChapters(mChapterVideos);
         updateChapterMarks();
         mChapterButtonIndex = -1;
         updateChapterButton(mExoPlayerController != null ? mExoPlayerController.getPositionMs() : 0);
@@ -7200,6 +7252,7 @@ public class MobilePlaybackActivity extends MobileActivity
      * bar is dragged the whole row is faded aside, so it keeps what it showed.
      */
     private void updateChapterButton(long positionMs) {
+        updateDetailsPlaybackPosition();
         if (mChapterButton == null) {
             return;
         }
@@ -7360,6 +7413,19 @@ public class MobilePlaybackActivity extends MobileActivity
      * The Chapters list over the player. In portrait it stops at the bottom of the video, like the
      * comments panel, so the chapter being picked stays in view; fullscreen gets the usual sheet.
      */
+    private void updateDetailsPlaybackPosition() {
+        long position = watchChapterPositionMs();
+        if (mWatchChapters != null) mWatchChapters.setActive(chapterIndexAt(position));
+        if (mWatchDetails != null) mWatchDetails.updateTranscriptPosition(position);
+    }
+
+    private long watchChapterPositionMs() {
+        if (mCastSessionManager != null && mCastSessionManager.isConnected()) {
+            return mCastSessionManager.getPositionMs();
+        }
+        return mExoPlayerController != null ? mExoPlayerController.getPositionMs() : 0;
+    }
+
     private void showChaptersSheet() {
         if (mChapterVideos.isEmpty()) {
             return;
@@ -7377,7 +7443,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         releaseImageRequests("chapters-sheet"); // like the chat sheet: its frames are what's on screen now
-        long positionMs = mExoPlayerController != null ? mExoPlayerController.getPositionMs() : 0;
+        long positionMs = watchChapterPositionMs();
         BottomSheetDialog dialog = ChaptersSheet.create(this, mChapterVideos, chapterIndexAt(positionMs),
                 maxHeightPx, chapter -> seekFromList(chapter.startTimeMs, CHAPTER_SEEK_PARAMETERS));
         dialog.setOnDismissListener(d -> {
@@ -7978,9 +8044,15 @@ public class MobilePlaybackActivity extends MobileActivity
             mWatchDislikes = item.dislikeCount;
         }
         renderWatchMeta(false);
-        if (!TextUtils.isEmpty(item.description)) {
-            mWatchDescription.setText(item.description);
+        if (mWatchDescription == null && !TextUtils.isEmpty(item.description)) {
+            mWatchDescription = new MediaDescription(item.description, java.util.Collections.emptyList());
         }
+        if (mWatchChannelId == null) mWatchChannelId = item.channelId;
+        if (mWatchBroadcast.state() == LiveBroadcast.State.UNKNOWN && item.isLive && !item.isUpcoming) {
+            mWatchLiveHint = true;
+            tickWatchLiveStatus();
+        }
+        updateOpenWatchDetails();
     }
 
     private void renderWatchMeta(boolean fade) {
@@ -7988,8 +8060,11 @@ public class MobilePlaybackActivity extends MobileActivity
                 : getString(R.string.mobile_watch_likes_count, mWatchLikes);
         String dislikes = TextUtils.isEmpty(mWatchDislikes) ? null
                 : getString(R.string.mobile_watch_dislikes_count, mWatchDislikes);
-        String line = WatchMetadataLine.format(!TextUtils.isEmpty(mWatchHandle) ? mWatchHandle : mWatchAuthor,
-                WatchMetadataLine.withoutAuthor(mWatchMetaDetails, mWatchAuthor), likes, dislikes);
+        String author = !TextUtils.isEmpty(mWatchHandle) ? mWatchHandle : mWatchAuthor;
+        String line = mWatchLiveText == null
+                ? WatchMetadataLine.format(author, WatchMetadataLine.withoutAuthor(mWatchMetaDetails, mWatchAuthor), likes, dislikes)
+                : WatchMetadataLine.format(author, mWatchLiveText, null,
+                        WatchMetadataLine.format(null, mWatchViews, likes, dislikes));
         if (fade) setWatchTextFaded(mWatchMeta, line);
         else mWatchMeta.setText(line);
         mWatchAvatar.setContentDescription(!TextUtils.isEmpty(mWatchAuthor)
@@ -7997,20 +8072,34 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void resetWatchHeader() {
-        mDescriptionExpanded = false;
-        mWatchDescription.setVisibility(View.GONE);
-        mWatchDescription.setText(null);
+        if (mWatchDetails != null) {
+            mWatchDetails.close();
+            mWatchDetails.resetTranscript();
+        }
+        mWatchDescription = null;
+        stopWatchLiveStatus();
+        mWatchBroadcast = LiveBroadcast.UNKNOWN;
+        mWatchArchiveDate = null;
+        mWatchPageBroadcastRequested = LiveBroadcast.State.UNKNOWN;
+        mWatchLiveHint = false;
+        mWatchLiveText = null;
+        mWatchViews = null;
+        mWatchViewsLive = false;
+        mWatchTimelineWasDynamic = false;
+        mWatchEndRefreshUntil = 0;
+        mNextWatchBroadcastRefresh = android.os.SystemClock.elapsedRealtime() + 30_000;
+        mWatchDate = null;
+        mWatchChannelId = null;
+        mWatchAvatarUrl = null;
         mWatchMeta.setText(null);
         mWatchAuthor = null;
         mWatchHandle = null;
         mWatchMetaDetails = null;
         mWatchLikes = null;
+        mWatchExactLikes = -1;
         mWatchDislikes = null;
         mWatchNotificationStates = null;
         mWatchSubscription.reset();
-        mWatchMeta.setSingleLine(true);
-        mWatchTitle.setSingleLine(true);
-        mWatchExpand.setText(R.string.mobile_watch_more);
         // Hold the Comments entry during loading to keep recommendations from shifting.
         mChannelAvatar.bind(mWatchVideo != null ? mWatchVideo.channelId : null, null);
 
@@ -8103,7 +8192,7 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             String meta;
             if (!TextUtils.isEmpty(views) && !TextUtils.isEmpty(date)) {
-                meta = views + com.newtube.mobile.ui.common.MetaSeparator.DOT + date;
+                meta = views + " " + date;
             } else if (!TextUtils.isEmpty(views)) {
                 meta = views;
             } else {
@@ -8119,9 +8208,35 @@ public class MobilePlaybackActivity extends MobileActivity
                 mWatchMetaDetails = meta;
             }
 
+            boolean archive = metadata.isLiveArchive();
+            if (archive) {
+                java.util.Date archiveDate = WatchLiveStatus.oldArchiveDate(getResources(),
+                        metadata.getPublishedDate(), System.currentTimeMillis());
+                if (archiveDate != null) mWatchArchiveDate = archiveDate;
+                bindWatchBroadcast(new LiveBroadcast(LiveBroadcast.State.ENDED, 0, 0));
+            }
+            boolean liveViews = !archive && metadata.isLive() && !metadata.isUpcoming()
+                    && (mWatchVideo == null || !mWatchVideo.isUpcoming);
+            if (mWatchLiveHint && !liveViews && mWatchBroadcast.state() == LiveBroadcast.State.LIVE) {
+                refreshWatchBroadcast();
+            }
+            mWatchLiveHint = liveViews;
+            if (!TextUtils.isEmpty(views) && (!liveViews || mWatchBroadcast.state() != LiveBroadcast.State.ENDED)) {
+                mWatchViews = views;
+                mWatchViewsLive = liveViews;
+            }
+            String absoluteDate = metadata.getPublishedDate();
+            String detailsDate = !TextUtils.isEmpty(absoluteDate)
+                    ? absoluteDate.replaceFirst("(?i)^(published|premiered|streamed live) on ", "")
+                    : date;
+            if (!TextUtils.isEmpty(detailsDate)) mWatchDate = detailsDate;
+            MediaDescription rich = metadata.getStructuredDescription();
             String description = metadata.getDescription();
-            if (!TextUtils.isEmpty(description)) {
-                mWatchDescription.setText(description);
+            if (rich != null) {
+                mWatchDescription = rich;
+            } else if (!TextUtils.isEmpty(description)
+                    && (mWatchDescription == null || mWatchDescription.runs.isEmpty())) {
+                mWatchDescription = new MediaDescription(description, java.util.Collections.emptyList());
             }
 
             if (!TextUtils.isEmpty(metadata.getAuthor())) {
@@ -8135,8 +8250,12 @@ public class MobilePlaybackActivity extends MobileActivity
             mChannelAvatar.bind(!TextUtils.isEmpty(metadata.getChannelId()) ? metadata.getChannelId()
                     : mWatchVideo != null ? mWatchVideo.channelId : null, metadata.getAuthorImageUrl());
             mChannelAvatar.loadProfileIfMissing();
+            if (!TextUtils.isEmpty(metadata.getChannelId())) mWatchChannelId = metadata.getChannelId();
+            if (!TextUtils.isEmpty(metadata.getAuthorImageUrl())) mWatchAvatarUrl = metadata.getAuthorImageUrl();
 
             // Counts: prefer the real values already synced onto the Video; fall back to metadata.
+            long exactLikes = metadata.getExactLikeCount();
+            if (exactLikes >= 0) mWatchExactLikes = exactLikes;
             if (TextUtils.isEmpty(mWatchLikes) && !TextUtils.isEmpty(metadata.getLikeCount())) {
                 mWatchLikes = metadata.getLikeCount();
             }
@@ -8146,6 +8265,8 @@ public class MobilePlaybackActivity extends MobileActivity
                 mWatchDislikes = metadata.getDislikeCount();
             }
             renderWatchMeta(true);
+            updateOpenWatchDetails();
+            tickWatchLiveStatus();
 
             // Initial like/dislike/subscribe button states (also pushed by PlayerUIController.onMetadata).
             setButtonState(R.id.action_thumbs_up,
@@ -8204,28 +8325,201 @@ public class MobilePlaybackActivity extends MobileActivity
         return PlayerTweaksData.instance(this).isReturnYouTubeDislikeEnabled();
     }
 
-    private void toggleDescription() {
-        if (TextUtils.isEmpty(mWatchDescription.getText()) && TextUtils.isEmpty(mWatchTitle.getText())) {
-            return;
+    @Override
+    public boolean supportsWatchTranscript() { return true; }
+
+    @Override
+    public void onWatchSubtitles(String videoId,
+            List<com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle> subtitles) {
+        runOnUiThread(() -> {
+            if (!isDestroyed() && TextUtils.equals(videoId, mWatchVideoId) && mWatchDetails != null) {
+                mWatchDetails.setTranscriptTracks(subtitles);
+            }
+        });
+    }
+
+    @Override
+    public void onWatchBroadcast(String videoId, LiveBroadcast broadcast) {
+        runOnUiThread(() -> {
+            if (TextUtils.equals(videoId, mWatchVideoId) && !isDestroyed()) bindWatchBroadcast(broadcast);
+        });
+    }
+
+    private void bindWatchBroadcast(LiveBroadcast incoming) {
+        LiveBroadcast previous = mWatchBroadcast;
+        mWatchBroadcast = WatchLiveStatus.merge(previous, incoming);
+        if (previous.state() != LiveBroadcast.State.ENDED && mWatchBroadcast.state() == LiveBroadcast.State.ENDED) {
+            if (mWatchViewsLive) {
+                mWatchViews = null;
+                mWatchViewsLive = false;
+            }
+            if (previous.state() == LiveBroadcast.State.LIVE && mWatchBroadcast.endTimeMs() == 0) {
+                mWatchEndRefreshUntil = android.os.SystemClock.elapsedRealtime() + 120_000;
+            }
+        }
+        tickWatchLiveStatus();
+    }
+
+    private void tickWatchLiveStatus() {
+        Utils.removeCallbacks(mWatchLiveTick);
+        if (mIsStopped || mWatchVideoId == null || mWatchMeta == null || isFinishing()) return;
+        long wallTime = System.currentTimeMillis();
+        String status = useWatchArchiveDate(wallTime)
+                ? WatchLiveStatus.calendarDate(getResources(), mWatchArchiveDate, false)
+                : WatchLiveStatus.format(getResources(), mWatchBroadcast, wallTime);
+        if (!TextUtils.equals(mWatchLiveText, status)) {
+            mWatchLiveText = status;
+            renderWatchMeta(false);
+            updateOpenWatchDetails();
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        boolean refresh = mWatchBroadcast.state() == LiveBroadcast.State.LIVE
+                || (mWatchBroadcast.state() == LiveBroadcast.State.UNKNOWN && mWatchLiveHint)
+                || (mWatchBroadcast.endTimeMs() == 0 && now < mWatchEndRefreshUntil);
+        if (refresh && now >= mNextWatchBroadcastRefresh) refreshWatchBroadcast();
+        requestWatchPageBroadcast();
+        if (refresh || (status != null && mWatchBroadcast.displayEndTimeMs(System.currentTimeMillis()) > 0)) {
+            Utils.postDelayed(mWatchLiveTick, 10_000);
+        }
+    }
+
+    private void refreshWatchBroadcast() {
+        if (mIsStopped || mWatchVideoId == null
+                || (mWatchBroadcastAction != null && !mWatchBroadcastAction.isDisposed())) return;
+        String videoId = mWatchVideoId;
+        long interval = mWatchBroadcast.state() == LiveBroadcast.State.ENDED ? 30_000 : 90_000;
+        mNextWatchBroadcastRefresh = android.os.SystemClock.elapsedRealtime() + interval;
+        mWatchBroadcastAction = YouTubeServiceManager.instance().getMediaItemService()
+                .getLiveBroadcastObserve(videoId)
+                .observeOn(io.reactivex.rxjava3.android.schedulers.AndroidSchedulers.mainThread())
+                .subscribe(broadcast -> {
+                    if (!mIsStopped && TextUtils.equals(videoId, mWatchVideoId)) bindWatchBroadcast(broadcast);
+                }, error -> android.util.Log.d("WatchDetails", "Broadcast status refresh unavailable", error));
+    }
+
+    private void requestWatchPageBroadcast() {
+        LiveBroadcast.State state = mWatchBroadcast.state();
+        boolean missingTime = (state == LiveBroadcast.State.ENDED && mWatchBroadcast.endTimeMs() == 0)
+                || (state == LiveBroadcast.State.LIVE && mWatchBroadcast.startTimeMs() == 0);
+        if (!missingTime || mWatchPageBroadcastRequested == state) return;
+        mWatchPageBroadcastRequested = state;
+        RxHelper.disposeActions(mWatchPageBroadcastAction);
+        String videoId = mWatchVideoId;
+        mWatchPageBroadcastAction = YouTubeServiceManager.instance().getMediaItemService()
+                .getWatchPageBroadcastObserve(videoId)
+                .observeOn(io.reactivex.rxjava3.android.schedulers.AndroidSchedulers.mainThread())
+                .subscribe(broadcast -> {
+                    if (!mIsStopped && !isDestroyed() && TextUtils.equals(videoId, mWatchVideoId)) {
+                        bindWatchBroadcast(broadcast);
+                    }
+                }, error -> android.util.Log.d("WatchDetails", "Watch page broadcast timestamps unavailable", error));
+    }
+
+    private void stopWatchLiveStatus() {
+        Utils.removeCallbacks(mWatchLiveTick);
+        RxHelper.disposeActions(mWatchBroadcastAction);
+        mWatchBroadcastAction = null;
+        if (mWatchPageBroadcastAction != null && !mWatchPageBroadcastAction.isDisposed()) {
+            mWatchPageBroadcastRequested = LiveBroadcast.State.UNKNOWN;
+        }
+        RxHelper.disposeActions(mWatchPageBroadcastAction);
+        mWatchPageBroadcastAction = null;
+    }
+
+    private boolean prepareWatchDetails() {
+        if (TextUtils.isEmpty(mWatchTitle.getText()) && mWatchDescription == null) return false;
+        bindWatchDetails();
+        if (mWatchChapters != null && mExoPlayerController != null) {
+            mWatchChapters.setActive(chapterIndexAt(watchChapterPositionMs()));
+        }
+        mWatchScroll.post(this::startProgressUpdates);
+        return true;
+    }
+
+    private void updateOpenWatchDetails() {
+        if (mWatchDetails != null && mWatchDetails.isOpen()) bindWatchDetails();
+    }
+
+    private boolean useWatchArchiveDate(long now) {
+        return mWatchArchiveDate != null && mWatchBroadcast.state() == LiveBroadcast.State.ENDED
+                && mWatchBroadcast.displayEndTimeMs(now) == 0;
+    }
+
+    private void bindWatchDetails() {
+        long now = System.currentTimeMillis();
+        String date;
+        if (useWatchArchiveDate(now)) {
+            date = WatchLiveStatus.calendarDate(getResources(), mWatchArchiveDate, true);
+        } else if (mWatchLiveText != null) {
+            date = WatchLiveStatus.detailsDate(getResources(), mWatchBroadcast, now);
+        } else {
+            date = WatchLiveStatus.uploadDetailsDate(getResources(), mWatchDate);
+        }
+        String likes = mWatchExactLikes >= 0 && mWatchExactLikes < 10_000
+                ? java.text.NumberFormat.getIntegerInstance(getResources().getConfiguration().getLocales().get(0))
+                        .format(mWatchExactLikes)
+                : mWatchLikes;
+        String views = WatchDetailsPanel.viewsStat(getResources(), mWatchViews, mWatchViewsLive);
+        mWatchDetails.bind(mWatchVideoId, mWatchTitle.getText(), mWatchAuthor, mWatchChannelId,
+                mWatchAvatarUrl, likes, views, date, mWatchDescription);
+    }
+
+    private final WatchDescriptionText.Actions mDescriptionActions = new WatchDescriptionText.Actions() {
+        @Override public void seek(long positionMs) {
+            long duration = mCastSessionManager != null && mCastSessionManager.isConnected()
+                    ? mCastSessionManager.getDurationMs() : mExoPlayerController != null ? getDurationMs() : 0;
+            if (duration <= 0 || positionMs < duration) seekFromList(positionMs, null);
         }
 
-        mDescriptionExpanded = !mDescriptionExpanded;
-        // Smooth expand/collapse: animate the content column's layout change and spin the
-        // chevron, instead of the block just popping in.
-        ViewGroup content = (ViewGroup) mWatchDescription.getParent();
-        if (content != null) {
-            androidx.transition.TransitionManager.beginDelayedTransition(content,
-                    new androidx.transition.AutoTransition().setDuration(180));
+        @Override public void openVideo(String videoId, int seconds) {
+            if (TextUtils.equals(videoId, mWatchVideoId)) return;
+            Video video = Video.from(videoId);
+            video.startTimeSeconds = Math.max(0, seconds);
+            onRelatedClicked(video);
         }
-        mWatchDescription.setVisibility(mDescriptionExpanded ? View.VISIBLE : View.GONE);
-        // Expanded: let the views/date line wrap so long localized dates (e.g. "29 de des. 2019"
-        // behind a wordy label) are fully readable instead of ellipsized.
-        mWatchMeta.setSingleLine(!mDescriptionExpanded);
-        mWatchMeta.setMaxLines(mDescriptionExpanded ? Integer.MAX_VALUE : 1);
-        mWatchTitle.setSingleLine(!mDescriptionExpanded);
-        mWatchTitle.setMaxLines(mDescriptionExpanded ? Integer.MAX_VALUE : 1);
-        mWatchExpand.setText(mDescriptionExpanded ? R.string.mobile_watch_less : R.string.mobile_watch_more);
-    }
+
+        @Override public void openChannel(String channelId) {
+            Video channel = new Video();
+            channel.channelId = channelId;
+            MiniPlayerBridge.prepareNavigation(MobilePlaybackActivity.this);
+            ChannelPresenter.instance(MobilePlaybackActivity.this).openChannel(channel);
+        }
+
+        @Override public void searchHashtag(String tag) {
+            MiniPlayerBridge.prepareNavigation(MobilePlaybackActivity.this);
+            com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter
+                    .instance(MobilePlaybackActivity.this).startSearch(tag);
+        }
+
+        @Override public void openUrl(Uri url) {
+            Intent intent = new Intent(Intent.ACTION_VIEW, url);
+            if (WatchDescriptionText.isYouTubeAppLink(url)) {
+                String channelId = IntentExtractor.extractChannelId(intent);
+                if (channelId != null) {
+                    openChannel(channelId);
+                    return;
+                }
+                if (mWatchVideoId != null && TextUtils.equals(mWatchVideoId, IntentExtractor.extractVideoId(intent))) {
+                    long start = IntentExtractor.extractVideoTimeMs(intent);
+                    if (start >= 0) {
+                        seek(start);
+                        return;
+                    }
+                }
+                try {
+                    startActivity(intent.setPackage(getPackageName()));
+                    return;
+                } catch (ActivityNotFoundException ignored) {
+                    // Try an external handler below.
+                }
+            }
+            try {
+                startActivity(WatchDescriptionText.externalIntent(MobilePlaybackActivity.this, url));
+            } catch (ActivityNotFoundException unavailable) {
+                // No app can handle this link.
+            }
+        }
+    };
 
     /** Route Like / Dislike / Subscribe through the presenter's onButtonClicked vocabulary. */
     private void onActionButtonClicked(int actionId) {
