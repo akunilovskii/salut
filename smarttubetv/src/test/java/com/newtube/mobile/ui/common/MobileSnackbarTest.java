@@ -365,6 +365,7 @@ public class MobileSnackbarTest {
         // window must not hold it behind an old SnackbarManager callback.
         Class<?> manager = Class.forName("com.google.android.material.snackbar.SnackbarManager");
         ReflectionHelpers.setStaticField(manager, "snackbarManager", null);
+        assertEquals("ru-RU", host.getResources().getConfiguration().getLocales().get(0).toLanguageTag());
         sCallbacks.onActivityResumed(host);
         AtomicInteger undos = new AtomicInteger();
         Snackbar notice = MobileSnackbar.showTransient(host,
@@ -411,18 +412,22 @@ public class MobileSnackbarTest {
 
     private void layoutNotice(Snackbar notice) {
         idle(400);
-        if (notice.getView().isLaidOut()) return;
-        // A native graphics sandbox can dispatch the snackbar before its first window traversal.
+        View bar = notice.getView();
+        TextView message = bar.findViewById(com.google.android.material.R.id.snackbar_text);
+        assertTrue("Snackbar attached to the test window before measuring", bar.isAttachedToWindow());
+        if (message.getLayout() != null && message.getLineCount() > 0) return;
+        // The bar can be laid out even when the message's pending layout has not run.
         View decor = host.getWindow().getDecorView();
         var metrics = host.getResources().getDisplayMetrics();
         int width = View.MeasureSpec.makeMeasureSpec(metrics.widthPixels, View.MeasureSpec.EXACTLY);
         int height = View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, View.MeasureSpec.EXACTLY);
-        decor.requestLayout();
+        message.requestLayout();
         decor.measure(width, height);
         decor.layout(0, 0, metrics.widthPixels, metrics.heightPixels);
         // The first layout can update the snackbar's content-sized margins.
         decor.measure(width, height);
         decor.layout(0, 0, metrics.widthPixels, metrics.heightPixels);
+        org.junit.Assert.assertNotNull("Snackbar message finished layout", message.getLayout());
     }
 
     private void idle(long ms) {
