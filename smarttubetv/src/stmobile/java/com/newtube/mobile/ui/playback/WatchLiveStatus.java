@@ -74,7 +74,7 @@ final class WatchLiveStatus {
         long start = incoming.startTimeMs();
         long archived = incoming.archivedDurationMs();
         if (start <= 0 && previous.state() == LiveBroadcast.State.LIVE) start = previous.startTimeMs();
-        if (incoming.state() == LiveBroadcast.State.ENDED && archived == 0
+        if (incoming.state() == LiveBroadcast.State.ENDED && incoming.endTimeMs() == 0 && archived == 0
                 && previous.archivedDurationMs() > 0 && (start == 0 || start == previous.startTimeMs())) {
             start = previous.startTimeMs();
             archived = previous.archivedDurationMs();

@@ -135,7 +135,7 @@ public class WatchHeaderTest {
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.getImportantForAccessibility());
         assertEquals("Show more", toggle.getText().toString());
         assertTrue(body.getText().toString().endsWith("…"));
-        assertTrue(body.getLineCount() <= 4);
+        assertEquals(5, body.getLineCount());
 
         Spanned preview = (Spanned) body.getText();
         assertEquals(1, preview.getSpans(0, preview.length(), ImageSpan.class).length);
@@ -173,6 +173,28 @@ public class WatchHeaderTest {
         layout(host);
         assertEquals("Short description", body.getText().toString());
         assertEquals(View.GONE, toggle.getVisibility());
+
+        // The Pixel references show one preview line after a five-line opening paragraph,
+        // and a five-line preview for a description that starts with separated links.
+        String paragraph = "Opening line\nSecond line\nThird line\nFourth line\nFifth line";
+        String links = "*DonationAlerts:* https://example.org/\n\nBoosty\nPatreon";
+        String tail = "\nNext line\nMore details\nMore information\nLast line";
+        String[] excerpts = {paragraph + "\n", links};
+        int[] previewLines = {7, 5};
+        for (int index = 0; index < excerpts.length; index++) {
+            panel.bind("abcdefghijk", "Video", null, null, null, null, null, null,
+                    new MediaDescription(excerpts[index] + tail, List.of()));
+            layout(host);
+            assertEquals(previewLines[index], body.getLineCount());
+            assertEquals(View.VISIBLE, toggle.getVisibility());
+            assertEquals(View.VISIBLE, body.getVisibility());
+            toggle.performClick();
+            layout(host);
+            assertTrue(body.getText().toString().endsWith("Last line"));
+            assertEquals(View.GONE, toggle.getVisibility());
+            panel.close();
+            header.performClick();
+        }
     }
 
     @Config(sdk = 33)
@@ -266,7 +288,7 @@ public class WatchHeaderTest {
         });
         String url = "https://www.donationalerts.com/r/creator";
         String text = "🎬\n*DonationAlerts:* " + url
-                + "\nMore information\nAnother line\nAn extra line\n2 * 3 and **literal** and \\*escaped*";
+                + "\nMore information\nAnother line\nAn extra line\nAnother paragraph\n2 * 3 and **literal** and \\*escaped*";
         int start = text.indexOf(url);
         TextView body = details.findViewById(R.id.mobile_watch_details_text);
         TextView toggle = details.findViewById(R.id.mobile_watch_details_toggle);

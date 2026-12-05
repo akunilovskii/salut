@@ -25,7 +25,8 @@ import com.newtube.mobile.ui.common.ChannelAvatar;
 import java.util.function.BooleanSupplier;
 
 final class WatchDetailsPanel {
-    private static final int PREVIEW_LINES = 4;
+    private static final int MIN_PREVIEW_LINES = 5;
+    private static final int MAX_PREVIEW_LINES = 7;
 
     private final View mRoot;
     private final View mPage;
@@ -54,6 +55,7 @@ final class WatchDetailsPanel {
     private Spanned mBodyText;
     private CharSequence mPreview;
     private int mPreviewWidth;
+    private int mPreviewLines;
 
     WatchDetailsPanel(ComponentActivity activity, View root, View page, View header,
                       BooleanSupplier prepare, Runnable openChannel, WatchDescriptionText.Actions actions) {
@@ -174,10 +176,17 @@ final class WatchDetailsPanel {
         mCard.setVisibility(hasText ? View.VISIBLE : View.GONE);
         if (width != mPreviewWidth) {
             mPreviewWidth = width;
-            mPreview = hasText && width > 0 ? preview(mBodyText, mBody, width) : mBodyText;
+            mPreview = mBodyText;
+            if (hasText && width > 0) {
+                Layout full = descriptionLayout(mBodyText, mBody, width).build();
+                mPreviewLines = previewLineLimit(full);
+                if (full.getLineCount() > mPreviewLines) {
+                    mPreview = preview(mBodyText, mBody, width, full, mPreviewLines);
+                }
+            }
         }
         boolean longText = hasText && mPreview != mBodyText;
-        mBody.setMaxLines(mExpanded ? Integer.MAX_VALUE : PREVIEW_LINES);
+        mBody.setMaxLines(longText && !mExpanded ? mPreviewLines : Integer.MAX_VALUE);
         mBody.setEllipsize(mExpanded ? null : TextUtils.TruncateAt.END);
         mBody.setText(!longText || mExpanded ? mBodyText : mPreview);
         mBody.setFadePreview(longText && !mExpanded);
@@ -185,18 +194,27 @@ final class WatchDetailsPanel {
         mToggle.setText(R.string.mobile_watch_description_more);
     }
 
-    private static CharSequence preview(Spanned text, TextView view, int width) {
-        Layout full = descriptionLayout(text, view, width).build();
-        if (full.getLineCount() <= PREVIEW_LINES) return text;
+    private static int previewLineLimit(Layout layout) {
+        // Leave room for a paragraph break and the first line of the next paragraph to fade.
+        for (int line = 1; line < Math.min(MAX_PREVIEW_LINES - 1, layout.getLineCount()); line++) {
+            int start = layout.getLineStart(line);
+            int end = layout.getLineEnd(line);
+            if (start < end && TextUtils.getTrimmedLength(layout.getText().subSequence(start, end)) == 0) {
+                return Math.max(MIN_PREVIEW_LINES, line + 2);
+            }
+        }
+        return MAX_PREVIEW_LINES;
+    }
 
+    private static CharSequence preview(Spanned text, TextView view, int width, Layout full, int lines) {
         Layout clipped = descriptionLayout(text, view, width)
-                .setMaxLines(PREVIEW_LINES)
+                .setMaxLines(lines)
                 .setEllipsize(TextUtils.TruncateAt.END)
                 .build();
         int last = clipped.getLineCount() - 1;
         int offset = clipped.getEllipsisCount(last) > 0
                 ? clipped.getLineStart(last) + clipped.getEllipsisStart(last)
-                : full.getLineStart(PREVIEW_LINES);
+                : full.getLineStart(lines);
         BreakIterator characters = BreakIterator.getCharacterInstance();
         characters.setText(text.toString());
         if (!characters.isBoundary(offset)) offset = characters.preceding(offset);
