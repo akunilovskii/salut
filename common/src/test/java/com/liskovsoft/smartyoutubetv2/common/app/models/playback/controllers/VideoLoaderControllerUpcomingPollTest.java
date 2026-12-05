@@ -52,6 +52,7 @@ public class VideoLoaderControllerUpcomingPollTest {
     private String startTimestamp;
     private LiveBroadcast broadcast;
     private LiveBroadcast deliveredBroadcast;
+    private int deliveredSubtitleResponses;
 
     @Before
     public void setUp() {
@@ -73,6 +74,12 @@ public class VideoLoaderControllerUpcomingPollTest {
                 (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "getVideo": return current;
+                        case "supportsWatchTranscript": return true;
+                        case "onWatchSubtitles":
+                            assertEquals(current.videoId, args[0]);
+                            assertEquals(List.of(), args[1]);
+                            deliveredSubtitleResponses++;
+                            return null;
                         case "onWatchBroadcast":
                             assertEquals(current.videoId, args[0]);
                             deliveredBroadcast = (LiveBroadcast) args[1];
@@ -222,6 +229,7 @@ public class VideoLoaderControllerUpcomingPollTest {
         assertEquals(broadcast, deliveredBroadcast);
         assertEquals(expectedPodcastOpens, podcastOpens);
         assertEquals(expectedDashOpens, dashOpens);
+        assertEquals(2, deliveredSubtitleResponses);
         idle(Duration.ofSeconds(30));
         assertEquals(2, requests.size());
     }
@@ -251,6 +259,7 @@ public class VideoLoaderControllerUpcomingPollTest {
                         case "getPlayabilityReason": return "Live in 20 minutes";
                         case "getStartTimestamp": return startTimestamp;
                         case "getLiveBroadcast": return broadcast;
+                        case "getSubtitles": return List.of();
                     }
                     Class<?> type = method.getReturnType();
                     if (type == boolean.class) return false;

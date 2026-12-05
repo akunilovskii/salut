@@ -73,6 +73,7 @@ public class VideoLoaderControllerRetryTest {
                         case "resetPlayerState": containsMedia = false; return null;
                         case "setPlayWhenReady": playWrites.add((boolean) args[0]); return null;
                         case "isEmbed": return false;
+                        case "supportsWatchTranscript": return false;
                         case "showProgressBar":
                         case "showPlaybackNotice":
                         case "showOverlay":
