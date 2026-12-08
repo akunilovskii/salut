@@ -8,6 +8,7 @@ import android.os.Looper;
 
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat;
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
@@ -49,6 +50,9 @@ public class VideoLoaderControllerUpcomingPollTest {
     private int dashOpens;
     private int suggestionRequests;
     private String startTimestamp;
+    private LiveBroadcast broadcast;
+    private LiveBroadcast deliveredBroadcast;
+    private int deliveredSubtitleResponses;
 
     @Before
     public void setUp() {
@@ -70,6 +74,16 @@ public class VideoLoaderControllerUpcomingPollTest {
                 (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "getVideo": return current;
+                        case "supportsWatchTranscript": return true;
+                        case "onWatchSubtitles":
+                            assertEquals(current.videoId, args[0]);
+                            assertEquals(List.of(), args[1]);
+                            deliveredSubtitleResponses++;
+                            return null;
+                        case "onWatchBroadcast":
+                            assertEquals(current.videoId, args[0]);
+                            deliveredBroadcast = (LiveBroadcast) args[1];
+                            return null;
                         case "isEngineInitialized": return true;
                         case "containsMedia": return false;
                         case "isInPIPMode": return inPip;
@@ -201,16 +215,21 @@ public class VideoLoaderControllerUpcomingPollTest {
 
     private void assertPollThenOpen(int expectedPodcastOpens, int expectedDashOpens) {
         controller.onNewVideo(current);
+        broadcast = new LiveBroadcast(LiveBroadcast.State.UPCOMING, 0, 0);
         answerNotLive(0);
+        assertEquals(broadcast, deliveredBroadcast);
         assertEquals(0, podcastOpens);
 
         idle(Duration.ofSeconds(30));
         assertEquals(2, requests.size());
 
         mediaAvailable = true;
+        broadcast = new LiveBroadcast(LiveBroadcast.State.LIVE, 0, 0);
         answerNotLive(1);
+        assertEquals(broadcast, deliveredBroadcast);
         assertEquals(expectedPodcastOpens, podcastOpens);
         assertEquals(expectedDashOpens, dashOpens);
+        assertEquals(2, deliveredSubtitleResponses);
         idle(Duration.ofSeconds(30));
         assertEquals(2, requests.size());
     }
@@ -239,6 +258,8 @@ public class VideoLoaderControllerUpcomingPollTest {
                         case "getTitle": return "Upcoming";
                         case "getPlayabilityReason": return "Live in 20 minutes";
                         case "getStartTimestamp": return startTimestamp;
+                        case "getLiveBroadcast": return broadcast;
+                        case "getSubtitles": return List.of();
                     }
                     Class<?> type = method.getReturnType();
                     if (type == boolean.class) return false;

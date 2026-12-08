@@ -59,16 +59,9 @@
         android:textColor="@color/mobile_color_on_surface"
         android:textSize="24sp"
         android:textStyle="bold"
-        app:layout_constraintEnd_toStartOf="@id/mobile_podcast_toggle"
+        app:layout_constraintEnd_toStartOf="@id/mobile_switch_audio"
         app:layout_constraintStart_toEndOf="@id/mobile_title_back"
         app:layout_constraintTop_toTopOf="parent" />
-
-    <com.newtube.mobile.ui.common.PodcastToggle
-        android:id="@+id/mobile_podcast_toggle"
-        android:layout_width="@dimen/mobile_icon_action_width"
-        android:layout_height="@dimen/mobile_browse_top_bar_height"
-        app:layout_constraintEnd_toStartOf="@id/mobile_switch_audio"
-        app:layout_constraintTop_toTopOf="@id/mobile_title_bar" />
 
     <ImageButton
         android:id="@+id/mobile_switch_audio"
@@ -78,17 +71,15 @@
         android:contentDescription="@string/switch_audio_output"
         android:paddingHorizontal="8dp" android:paddingVertical="12dp"
         android:src="@drawable/ic_switch_audio"
-        app:layout_constraintEnd_toStartOf="@id/mobile_feedback_button"
+        android:accessibilityTraversalBefore="@id/mobile_podcast_toggle"
+        app:layout_constraintEnd_toStartOf="@id/mobile_podcast_toggle"
         app:layout_constraintTop_toTopOf="@id/mobile_title_bar" />
 
-    <ImageButton
-        android:id="@+id/mobile_feedback_button"
+    <com.newtube.mobile.ui.common.PodcastToggle
+        android:id="@+id/mobile_podcast_toggle"
         android:layout_width="@dimen/mobile_icon_action_width"
         android:layout_height="@dimen/mobile_browse_top_bar_height"
-        android:background="@drawable/bg_toolbar_touch"
-        android:contentDescription="@string/feedback_title"
-        android:paddingHorizontal="8dp" android:paddingVertical="12dp"
-        android:src="@drawable/ic_mobile_feedback"
+        android:accessibilityTraversalBefore="@id/mobile_cast_button"
         app:layout_constraintEnd_toStartOf="@id/mobile_cast_button"
         app:layout_constraintTop_toTopOf="@id/mobile_title_bar" />
 
@@ -102,6 +93,7 @@
         android:contentDescription="@string/mobile_cast_button"
         android:paddingHorizontal="8dp" android:paddingVertical="12dp"
         android:src="@drawable/ic_mobile_cast"
+        android:accessibilityTraversalBefore="@id/mobile_search_button"
         app:layout_constraintEnd_toStartOf="@id/mobile_search_button"
         app:layout_constraintTop_toTopOf="@id/mobile_title_bar" />
 
@@ -113,6 +105,19 @@
         android:contentDescription="@string/mobile_search_button"
         android:paddingHorizontal="8dp" android:paddingVertical="12dp"
         android:src="@drawable/ic_mobile_search"
+        android:accessibilityTraversalBefore="@id/mobile_feedback_button"
+        app:layout_constraintEnd_toStartOf="@id/mobile_feedback_button"
+        app:layout_constraintTop_toTopOf="@id/mobile_title_bar" />
+
+    <ImageButton
+        android:id="@+id/mobile_feedback_button"
+        android:layout_width="@dimen/mobile_icon_action_width"
+        android:layout_height="@dimen/mobile_browse_top_bar_height"
+        android:background="@drawable/bg_toolbar_touch"
+        android:contentDescription="@string/feedback_title"
+        android:paddingHorizontal="8dp" android:paddingVertical="12dp"
+        android:src="@drawable/ic_mobile_feedback"
+        android:accessibilityTraversalBefore="@id/mobile_you_button"
         app:layout_constraintEnd_toStartOf="@id/mobile_you_button_container"
         app:layout_constraintTop_toTopOf="@id/mobile_title_bar" />
 

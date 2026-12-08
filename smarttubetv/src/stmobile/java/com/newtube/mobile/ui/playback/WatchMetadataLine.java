@@ -1,9 +1,11 @@
 package com.newtube.mobile.ui.playback;
 
-import com.newtube.mobile.ui.common.MetaSeparator;
+import java.util.regex.Pattern;
 
 /** Keeps the channel identity in the compact metadata line without repeating it. */
 final class WatchMetadataLine {
+    private static final Pattern METRIC_SEPARATOR = Pattern.compile("[\\s\\p{Zs}]+[•·][\\s\\p{Zs}]+");
+
     private WatchMetadataLine() { }
 
     static String format(String author, String details) {
@@ -16,14 +18,14 @@ final class WatchMetadataLine {
         StringBuilder line = new StringBuilder();
         append(line, name);
         append(line, likes);
-        append(line, rest);
+        append(line, METRIC_SEPARATOR.matcher(rest).replaceAll(" "));
         append(line, dislikes);
         return line.toString();
     }
 
     private static void append(StringBuilder line, String part) {
         if (part == null || part.trim().isEmpty()) return;
-        if (line.length() > 0) line.append(MetaSeparator.DOT);
+        if (line.length() > 0) line.append(' ');
         line.append(part.trim());
     }
 

@@ -70,6 +70,54 @@ class SuggestionsSectionContinuationTest {
         assertNull("the TV pivot has one continuation page: the list ends there", next.nextPageKey)
     }
 
+    @Test
+    fun readsStructuredAndLegacyDescriptionFromWatchNext() {
+        val legacy = MediaItemMetadataImpl(load("next/v2/next_2024.02.08.json", WatchNextResult::class.java))
+        assertTrue(legacy.structuredDescription!!.text.startsWith("Persona 3 Reload"))
+        assertEquals(legacy.description, legacy.structuredDescription!!.text)
+
+        val next = Gson().fromJson("""
+            {"engagementPanels":[{"engagementPanelSectionListRenderer":{
+              "targetId":"engagement-panel-structured-description",
+              "content":{"structuredDescriptionContentRenderer":{"items":[{
+                "expandableVideoDescriptionBodyRenderer":{"attributedDescriptionBodyText":{
+                  "content":"🎬 Bold\n\nChannel 1:23",
+                  "styleRuns":[{"startIndex":3,"length":4,"weight":"FONT_WEIGHT_BOLD"},
+                    {"startIndex":1,"length":2,"italic":true}],
+                  "commandRuns":[{"startIndex":9,"length":7,"onTap":{"innertubeCommand":{
+                    "browseEndpoint":{"browseId":"UC7eAfUjR9gdIjoaoQaS0W-A"}}}},
+                    {"startIndex":17,"length":4,"onTap":{"innertubeCommand":{
+                    "watchEndpoint":{"videoId":"abcdefghijk","startTimeSeconds":83}}}}]
+                }}
+              }]}}
+            }}]}
+        """.trimIndent(), WatchNextResult::class.java)
+        val description = MediaItemMetadataImpl(next).structuredDescription!!
+        assertEquals("🎬 Bold\n\nChannel 1:23", description.text)
+        assertEquals(3, description.runs.size)
+        assertEquals("Bold", description.runs[0].let { description.text.substring(it.start(), it.end()) })
+        assertEquals("UC7eAfUjR9gdIjoaoQaS0W-A", description.runs[1].channelId())
+        assertEquals(83, description.runs[2].seconds())
+    }
+
+    @Test
+    fun archiveLabelSurvivesTheBareRelativeDate() {
+        val next = Gson().fromJson("""
+            {"contents":{"singleColumnWatchNextResults":{"results":{"results":{"contents":[
+              {"itemSectionRenderer":{"contents":[{"videoMetadataRenderer":{
+                "videoId":"zj4rg9i_ZVo",
+                "publishedTimeText":{"runs":[{"text":"Streamed live 3 hours ago"}]},
+                "dateText":{"accessibility":{"accessibilityData":{"label":"3 hours ago"}}}
+              }}]}}
+            ]}}}}}
+        """.trimIndent(), WatchNextResult::class.java)
+        val metadata = MediaItemMetadataImpl(next)
+        assertEquals("3 hours ago", metadata.relativePublishedDate)
+        assertTrue(metadata.isLiveArchive)
+        assertTrue(!com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata.hasArchiveLabel("3 hours ago"))
+        assertTrue(!com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata.hasArchiveLabel("Premieres in 3 hours"))
+    }
+
     private fun pivotToken(): String {
         val json = JsonParser.parseString(read(pivotFixture)).asJsonObject
         return json.getAsJsonObject("contents").getAsJsonObject("singleColumnWatchNextResults")

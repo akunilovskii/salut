@@ -173,13 +173,35 @@ internal data class TextItem(
     val runs: List<Run?>?,
     val simpleText: String?,
     val content: String?,
-    val accessibility: AccessibilityItem?
+    val accessibility: AccessibilityItem?,
+    val styleRuns: List<StyleRun?>? = null,
+    val commandRuns: List<CommandRun?>? = null
 ) {
+    data class StyleRun(
+        val startIndex: Int?,
+        val length: Int?,
+        val weight: String?,
+        val style: String?,
+        val italic: Boolean?,
+        val strikethrough: Boolean?,
+        val underline: Boolean?
+    )
+
+    data class CommandRun(
+        val startIndex: Int?,
+        val length: Int?,
+        val onTap: Tap?
+    ) {
+        data class Tap(val innertubeCommand: NavigationEndpointItem?)
+    }
+
     data class Run(
         val text: String?,
         val emoji: LiveChatEmoji?,
         val navigationEndpoint: NavigationEndpointItem?,
-        val bold: Boolean? // NEWTUBE(comments-panel): *bold* stretches of a comment
+        val bold: Boolean?,
+        val italics: Boolean? = null,
+        val strikethrough: Boolean? = null
     )
 
     override fun toString(): String {
