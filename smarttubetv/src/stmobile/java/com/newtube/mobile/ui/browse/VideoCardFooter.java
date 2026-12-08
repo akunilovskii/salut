@@ -19,7 +19,7 @@ final class VideoCardFooter {
     private static final Pattern COUNT = Pattern.compile(
             "^[\\p{Z}\\s\\p{Cf}]*([\\p{Nd}]+(?:[.,'’\\u066B\\u066C\\u00A0\\u202F ][\\p{Nd}]+)*"
                     + "(?:[\\p{Z}\\s]?(?:[KMBTkmbt]|тыс\\.?|млн\\.?|млрд\\.?|tys\\.?|mln|mil|mi|Mio\\.?|Mrd\\.?|"
-                    + "ألف|مليون|مليار|हज़ार|लाख|करोड़)(?!\\p{L})|[万萬亿億만억천]))?)(?![\\p{Nd}])");
+                    + "ألف|مليون|مليار|हज़ार|लाख|करोड़)(?!\\p{L})|[万萬亿億만억천])?)(?![\\p{Nd}])");
 
     private final TextView mName;
     private final TextView mMeta;
