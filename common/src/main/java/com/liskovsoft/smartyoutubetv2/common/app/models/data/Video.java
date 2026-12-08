@@ -61,6 +61,8 @@ public final class Video {
     public String cardImageUrl;
     public String altCardImageUrl;
     public String author;
+    public String channelHandle;
+    public com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo cardInfo;
     public String badge;
     public String previewUrl;
     public float percentWatched = -1;
@@ -175,6 +177,7 @@ public final class Video {
         video.bgImageUrl = item.getBackgroundImageUrl();
         video.cardImageUrl = item.getCardImageUrl();
         video.author = item.getAuthor();
+        video.cardInfo = item.getVideoCardInfo();
         video.percentWatched = item.getPercentWatched();
         video.startTimeSeconds = item.getStartTimeSeconds();
         video.badge = item.getBadgeText();
@@ -225,6 +228,8 @@ public final class Video {
         video.isUpcoming = item.isUpcoming;
         video.clickTrackingParams = item.clickTrackingParams;
         video.mediaItem = item.mediaItem;
+        video.channelHandle = item.channelHandle;
+        video.cardInfo = item.cardInfo;
         video.group = item.group;
         video.localUri = item.localUri;
         video.downloadId = item.downloadId;
@@ -832,6 +837,7 @@ public final class Video {
             }
         }
         author = metadata.getAuthor();
+        channelHandle = metadata.getChannelHandle();
         durationMs = metadata.getDurationMs();
         mediaItem = toMediaItem(); // Fix subscribe during playback (see PlayerUIController.callMediaItemObservable)
         isSynced = true;

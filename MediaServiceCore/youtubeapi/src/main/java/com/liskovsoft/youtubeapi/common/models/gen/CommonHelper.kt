@@ -448,3 +448,49 @@ internal fun PopupActionItem.getOverlayPanelRenderer() = popup?.overlaySectionRe
 
 internal fun OverlayPanelRenderer.getCommandExecutorCommand() =
     content?.overlayPanelItemListRenderer?.items?.firstNotNullOfOrNull { it?.compactLinkRenderer?.serviceEndpoint?.commandExecutorCommand }
+
+
+internal fun ItemWrapper.readVideoCardInfo(): com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo? {
+    getVideoItem()?.let { video ->
+        val bylines = listOfNotNull(video.ownerText, video.shortBylineText, video.longBylineText)
+        val handle = bylines.firstNotNullOfOrNull { it.channelHandle() }
+        val count = video.shortViewCountText ?: video.viewCountText
+        return videoCardInfo(video.getUserName(), handle, count, video.isLive(),
+            YouTubeHelper.createInfo(video.getPublishedTimeText(), video.getUpcomingEventText(),
+                video.videoInfo?.getText()?.takeIf { count == null }))
+    }
+    return getTileItem()?.readVideoCardInfo()
+}
+
+private fun TextItem.channelHandle(): String? = runs?.firstNotNullOfOrNull { run ->
+    run?.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl
+        ?.takeIf { it.startsWith("/@") && it.length > 2 }?.substring(1)
+}
+
+private fun TileItem.readVideoCardInfo(): com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo? {
+    val lines = metadata?.tileMetadataRenderer?.lines.orEmpty().map { line ->
+        line?.lineRenderer?.items.orEmpty().mapNotNull { it?.lineItemRenderer?.text }
+            .filter { it.getText()?.trim()?.let { text -> text.isNotEmpty() && text != "•" && text != "·" } == true }
+    }.filter { it.isNotEmpty() }
+    val byline = lines.firstOrNull()?.singleOrNull()?.takeIf {
+        // A channel byline is a separate line without a count accessibility label.
+        lines.size > 1 && it.getAccessibilityLabel() == null && !it.toString().first().isDigit()
+    }
+    val metadata = if (byline == null) lines.flatten() else lines.drop(1).flatten()
+    val count = metadata.firstOrNull()?.takeIf {
+        // TV tiles mark the localized view/watch count with an accessibility label.
+        it.getAccessibilityLabel()?.any(Char::isDigit) == true && it.toString().any(Char::isDigit)
+    }
+    if (byline == null && count == null) return null
+    return videoCardInfo(byline?.getText(), byline?.channelHandle(), count, isLive(),
+        YouTubeHelper.createInfo(*metadata.filter { it !== count }.map { it.getText() }.toTypedArray()))
+}
+
+private fun videoCardInfo(name: String?, handle: String?, count: TextItem?, live: Boolean,
+                          details: CharSequence?): com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo {
+    val label = count?.getText()
+    val spoken = count?.getAccessibilityLabel() ?: label
+    return com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo(name, handle,
+        label?.takeUnless { live }, spoken?.takeUnless { live },
+        if (live) YouTubeHelper.createInfo(spoken, details) else details)
+}
