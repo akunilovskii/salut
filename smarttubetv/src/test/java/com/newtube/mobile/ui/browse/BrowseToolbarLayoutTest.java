@@ -22,6 +22,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.BrowseSection;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -56,6 +57,33 @@ import io.reactivex.rxjava3.subjects.PublishSubject;
 @Config(sdk = 28, manifest = Config.NONE, application = Application.class, qualifiers = "w411dp-h900dp-mdpi")
 @ConscryptMode(ConscryptMode.Mode.OFF)
 public class BrowseToolbarLayoutTest {
+    @Test
+    public void videoCardFooterKeepsTheCompleteViewCountAndUsesAnIconOnlyForKnownLabels() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = controller.get();
+            activity.setTheme(R.style.Theme_NewTube);
+            View card = activity.getLayoutInflater().inflate(R.layout.item_video_card, null);
+            TextView meta = card.findViewById(R.id.video_meta);
+            VideoCardFooter footer = new VideoCardFooter(card);
+            Video video = Video.from("video");
+            String[][] examples = {
+                    {"1 Tr lượt xem", "1 Tr", "1 triệu lượt xem"},
+                    {"2 million views", "2 million", "2 million views"},
+                    {"1.2万回視聴", "1.2万", "1.2万回視聴"},
+                    {"1 MegaX views", null, null},
+                    {"2 months ago", null, null}
+            };
+            for (String[] example : examples) {
+                video.cardInfo = new VideoCardInfo(null, null, example[0], example[2], null);
+                footer.bind(video);
+                boolean icon = meta.getCompoundDrawablesRelative()[0] != null;
+                assertEquals(example[0], example[1] != null, icon);
+                assertEquals(example[1] == null ? example[0] : example[1], meta.getText().toString());
+                assertEquals(example[2], meta.getContentDescription());
+            }
+        }
+    }
+
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h900dp-notnight-mdpi")
     public void lightPodcastToggleShowsEnglishHintOnlyWhenActivated() {
