@@ -237,7 +237,8 @@ public class WatchHeaderTest {
         }
         var chapter = Video.from("iG9CE55wbtY");
         chapter.title = "Introduction";
-        panel.attachTranscript(track -> cues, position -> seek[0] = position);
+        long[] playback = {27_500};
+        panel.attachTranscript(track -> cues, position -> seek[0] = position, () -> playback[0]);
         panel.setTranscriptChapters(List.of(chapter));
         panel.setTranscriptTracks(List.of(english));
         panel.bind("iG9CE55wbtY", "TED", "TED", null, null, null, null, null,
@@ -265,16 +266,37 @@ public class WatchHeaderTest {
             assertEquals(View.VISIBLE, transcript.getVisibility());
             assertEquals(cues.size() + 1, list.getAdapter().getItemCount());
             WatchTranscriptPanel transcriptController = ReflectionHelpers.getField(panel, "mTranscript");
-            assertTrue(ReflectionHelpers.getField(transcriptController, "mFollow"));
-            ReflectionHelpers.setField(transcriptController, "mFollow", false);
+            transcript.findViewById(R.id.mobile_watch_transcript_menu).performClick();
+            androidx.appcompat.widget.ListPopupWindow popup = ReflectionHelpers.getField(transcriptController, "mMenu");
+            android.widget.ListView menuRows = popup.getListView();
+            assertTrue(popup.isShowing());
+            assertTrue(menuRows.isItemChecked(1));
+            menuRows.performItemClick(null, 1, 1);
+            assertTrue(popup.isShowing());
+            assertFalse(menuRows.isItemChecked(1));
             var layoutManager = (androidx.recyclerview.widget.LinearLayoutManager) list.getLayoutManager();
             int first = layoutManager.findFirstVisibleItemPosition();
-            panel.updateTranscriptPosition(54_000);
+            playback[0] = 54_000;
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
             layout(host);
             assertEquals(first, layoutManager.findFirstVisibleItemPosition());
-            panel.updateTranscriptPosition(27_500);
-            assertEquals(0, WatchTranscriptPanel.activeCue(cues, 27_500));
-            assertEquals(-1, WatchTranscriptPanel.activeCue(cues, 29_500));
+            assertEquals(Integer.valueOf(0), ReflectionHelpers.<Integer>getField(transcriptController, "mActiveCue"));
+
+            playback[0] = 29_849;
+            menuRows.performItemClick(null, 1, 1);
+            assertTrue(popup.isShowing());
+            assertTrue(menuRows.isItemChecked(1));
+            assertEquals(Integer.valueOf(-1), ReflectionHelpers.<Integer>getField(transcriptController, "mActiveCue"));
+            playback[0] = 29_850;
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(25));
+            assertEquals(Integer.valueOf(1), ReflectionHelpers.<Integer>getField(transcriptController, "mActiveCue"));
+            playback[0] = 27_500;
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(25));
+            assertEquals(Integer.valueOf(0), ReflectionHelpers.<Integer>getField(transcriptController, "mActiveCue"));
+            menuRows.performItemClick(null, 1, 1);
+            assertTrue(popup.isShowing());
+            assertFalse(menuRows.isItemChecked(1));
+            popup.dismiss();
             var search = (android.widget.EditText) transcript.findViewById(R.id.mobile_watch_transcript_query);
             View clear = transcript.findViewById(R.id.mobile_watch_transcript_clear);
             assertEquals(View.VISIBLE, search.getVisibility());
@@ -289,6 +311,9 @@ public class WatchHeaderTest {
             cue.itemView.performClick();
             assertEquals(30_000, seek[0]);
             assertFalse(ReflectionHelpers.getField(transcriptController, "mFollow"));
+            playback[0] = 54_000;
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
+            assertEquals(Integer.valueOf(1), ReflectionHelpers.<Integer>getField(transcriptController, "mActiveCue"));
             clear.performClick();
             layout(host);
             assertEquals(View.GONE, clear.getVisibility());
@@ -298,6 +323,8 @@ public class WatchHeaderTest {
             assertEquals(View.GONE, transcript.getVisibility());
             assertEquals(View.VISIBLE, description.getVisibility());
             assertEquals(scroll, description.getScrollY());
+            entry.findViewById(R.id.mobile_watch_transcript_show).performClick();
+            assertTrue(ReflectionHelpers.getField(transcriptController, "mFollow"));
             panel.close();
             panel.resetTranscript();
             assertEquals(View.GONE, entry.getVisibility());

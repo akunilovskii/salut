@@ -8,12 +8,15 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.ListView;
+import android.widget.PopupWindow;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.widget.PopupMenu;
+import androidx.appcompat.widget.ListPopupWindow;
 import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -30,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.LongConsumer;
+import java.util.function.LongSupplier;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Single;
@@ -37,6 +41,8 @@ import io.reactivex.rxjava3.disposables.Disposable;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 
 final class WatchTranscriptPanel {
+    private static final long HIGHLIGHT_LEAD_MS = 150;
+    private static final long FOLLOW_SAMPLE_MS = 25;
     interface CueLoader {
         List<TranscriptCue> load(MediaSubtitle track) throws IOException;
     }
@@ -55,27 +61,31 @@ final class WatchTranscriptPanel {
     private final CueAdapter mAdapter;
     private final CueLoader mLoader;
     private final LongConsumer mSeek;
+    private final LongSupplier mPlaybackPosition;
+    private final Runnable mFollowTick = () -> refreshFollow(false);
     private List<MediaSubtitle> mTracks = List.of();
     private List<TranscriptCue> mCues = List.of();
     private List<Video> mChapters = List.of();
     private MediaSubtitle mSelected;
     private Disposable mRequest;
     private AlertDialog mLanguageDialog;
+    private ListPopupWindow mMenu;
+    private boolean mHostActive = true;
     private boolean mDescriptionVisible;
     private boolean mOpen;
     private boolean mProbed;
     private boolean mFollow = true;
-    private long mPosition;
     private int mRequestVersion;
     private int mActiveCue = -1;
     private int[] mCueRows = new int[0];
 
-    WatchTranscriptPanel(View details, CueLoader loader, LongConsumer seek,
+    WatchTranscriptPanel(View details, CueLoader loader, LongConsumer seek, LongSupplier playbackPosition,
                          Runnable open, Runnable back) {
         mRoot = details.findViewById(R.id.mobile_watch_transcript_panel);
         mEntry = details.findViewById(R.id.mobile_watch_transcript_entry);
         mLoader = loader;
         mSeek = seek;
+        mPlaybackPosition = playbackPosition;
         mEntry.findViewById(R.id.mobile_watch_transcript_show).setOnClickListener(view -> open.run());
         mRoot.findViewById(R.id.mobile_watch_transcript_back).setOnClickListener(view -> back.run());
         mSearch = mRoot.findViewById(R.id.mobile_watch_transcript_query);
@@ -99,7 +109,7 @@ final class WatchTranscriptPanel {
         });
         mList.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrollStateChanged(RecyclerView list, int state) {
-                if (state == RecyclerView.SCROLL_STATE_DRAGGING) mFollow = false;
+                if (state == RecyclerView.SCROLL_STATE_DRAGGING) setFollow(false);
             }
         });
         ViewCompat.setAccessibilityPaneTitle(mRoot, text(R.string.mobile_watch_transcript));
@@ -126,6 +136,7 @@ final class WatchTranscriptPanel {
         if (visible && !mDescriptionVisible && (mRequest == null || mRequest.isDisposed())) mProbed = false;
         mDescriptionVisible = visible;
         probe();
+        refreshFollow(false);
     }
 
     boolean show() {
@@ -135,12 +146,14 @@ final class WatchTranscriptPanel {
         mRoot.setVisibility(View.VISIBLE);
         mRoot.requestFocus();
         rebuildRows();
-        updateActive(true);
+        refreshFollow(true);
         return true;
     }
 
     void hide() {
         mOpen = false;
+        refreshFollow(false);
+        if (mMenu != null) mMenu.dismiss();
         if (mLanguageDialog != null) mLanguageDialog.dismiss();
         hideSearch();
         mRoot.setVisibility(View.GONE);
@@ -154,7 +167,6 @@ final class WatchTranscriptPanel {
         mCues = List.of();
         mSelected = null;
         mProbed = false;
-        mPosition = 0;
         mActiveCue = -1;
         mEntry.setVisibility(View.GONE);
         mLanguage.setText(null);
@@ -162,9 +174,24 @@ final class WatchTranscriptPanel {
         rebuildRows();
     }
 
-    void updatePosition(long positionMs) {
-        mPosition = positionMs;
-        if (mOpen && mRoot.isShown()) updateActive(false);
+    void setHostActive(boolean active) {
+        mHostActive = active;
+        refreshFollow(false);
+    }
+
+    private void setFollow(boolean follow) {
+        mFollow = follow;
+        if (mMenu != null && mMenu.isShowing()) {
+            mMenu.getListView().setItemChecked(1, follow);
+        }
+        refreshFollow(follow);
+    }
+
+    private void refreshFollow(boolean forceScroll) {
+        mRoot.removeCallbacks(mFollowTick);
+        if (!mOpen || !mFollow || !mDescriptionVisible || !mHostActive) return;
+        setActiveCue(activeCue(mCues, mPlaybackPosition.getAsLong(), HIGHLIGHT_LEAD_MS), forceScroll);
+        mRoot.postDelayed(mFollowTick, FOLLOW_SAMPLE_MS);
     }
 
     private void probe() {
@@ -208,7 +235,7 @@ final class WatchTranscriptPanel {
                     mLanguage.setText(trackName(mSelected));
                     mEntry.setVisibility(View.VISIBLE);
                     rebuildRows();
-                    updateActive(true);
+                    refreshFollow(true);
                 }, failure -> {
                     if (version == mRequestVersion && switching) {
                         mStatus.setText(R.string.mobile_watch_transcript_unavailable);
@@ -259,18 +286,42 @@ final class WatchTranscriptPanel {
     }
 
     private void showMenu(View anchor) {
-        PopupMenu menu = new PopupMenu(anchor.getContext(), anchor);
-        menu.getMenu().add(R.string.mobile_watch_transcript_language).setOnMenuItemClickListener(item -> {
-            showLanguages();
-            return true;
+        var menu = new ListPopupWindow(anchor.getContext());
+        var adapter = new ArrayAdapter<String>(anchor.getContext(), android.R.layout.simple_list_item_1,
+                new String[] {text(R.string.mobile_watch_transcript_language), text(R.string.mobile_watch_transcript_follow)}) {
+            @Override public int getViewTypeCount() { return 2; }
+            @Override public int getItemViewType(int position) { return position; }
+
+            @Override public View getView(int position, View recycled, ViewGroup parent) {
+                if (position == 0) return super.getView(position, recycled, parent);
+                var view = (android.widget.CheckedTextView) (recycled == null
+                        ? android.view.LayoutInflater.from(getContext()).inflate(android.R.layout.simple_list_item_multiple_choice, parent, false)
+                        : recycled);
+                view.setText(getItem(position));
+                view.setChecked(mFollow);
+                return view;
+            }
+        };
+        menu.setAdapter(adapter);
+        menu.setAnchorView(anchor);
+        menu.setDropDownGravity(Gravity.END);
+        menu.setContentWidth(dp(220));
+        menu.setModal(true);
+        menu.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+        menu.setOnDismissListener(() -> mMenu = null);
+        menu.setOnItemClickListener((parent, view, position, id) -> {
+            if (position == 0) {
+                menu.dismiss();
+                showLanguages();
+            } else {
+                setFollow(!mFollow);
+            }
         });
-        menu.getMenu().add(R.string.mobile_watch_transcript_follow).setCheckable(true).setChecked(mFollow)
-                .setOnMenuItemClickListener(item -> {
-                    mFollow = !mFollow;
-                    updateActive(true);
-                    return true;
-                });
+        mMenu = menu;
         menu.show();
+        ListView list = menu.getListView();
+        list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        list.setItemChecked(1, mFollow);
     }
 
     private void showLanguages() {
@@ -343,12 +394,12 @@ final class WatchTranscriptPanel {
         mStatus.setVisibility(rows.isEmpty() && !query.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
-    static int activeCue(List<TranscriptCue> cues, long positionMs) {
+    static int activeCue(List<TranscriptCue> cues, long positionMs, long leadMs) {
         int left = 0;
         int right = cues.size();
         while (left < right) {
             int mid = (left + right) >>> 1;
-            if (cues.get(mid).startMs() <= positionMs) left = mid + 1;
+            if (cues.get(mid).startMs() <= positionMs + leadMs) left = mid + 1;
             else right = mid;
         }
         if (left == 0) return -1;
@@ -356,8 +407,7 @@ final class WatchTranscriptPanel {
         return cue.endMs() <= cue.startMs() || positionMs < cue.endMs() ? left - 1 : -1;
     }
 
-    private void updateActive(boolean forceScroll) {
-        int next = activeCue(mCues, mPosition);
+    private void setActiveCue(int next, boolean forceScroll) {
         int previous = mActiveCue;
         mActiveCue = next;
         if (next != previous) {
@@ -445,7 +495,8 @@ final class WatchTranscriptPanel {
                 holder.text.setText(row.cue().text());
                 item.setOnClickListener(view -> {
                     mSeek.accept(row.cue().startMs());
-                    updatePosition(row.cue().startMs());
+                    if (mFollow) refreshFollow(false);
+                    else setActiveCue(row.cueIndex(), false);
                 });
             }
         }

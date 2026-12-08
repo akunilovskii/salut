@@ -165,8 +165,10 @@ final class WatchDetailsPanel {
         return available;
     }
 
-    void attachTranscript(WatchTranscriptPanel.CueLoader loader, java.util.function.LongConsumer seek) {
-        mTranscript = new WatchTranscriptPanel(mRoot, loader, seek, this::openTranscript, this::backFromTranscript);
+    void attachTranscript(WatchTranscriptPanel.CueLoader loader, java.util.function.LongConsumer seek,
+                          java.util.function.LongSupplier playbackPosition) {
+        mTranscript = new WatchTranscriptPanel(mRoot, loader, seek, playbackPosition,
+                this::openTranscript, this::backFromTranscript);
     }
 
     void setTranscriptTracks(java.util.List<com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle> tracks) {
@@ -177,8 +179,8 @@ final class WatchDetailsPanel {
         if (mTranscript != null) mTranscript.setChapters(chapters);
     }
 
-    void updateTranscriptPosition(long positionMs) {
-        if (mTranscript != null) mTranscript.updatePosition(positionMs);
+    void setTranscriptHostActive(boolean active) {
+        if (mTranscript != null) mTranscript.setHostActive(active);
     }
 
     void resetTranscript() {
