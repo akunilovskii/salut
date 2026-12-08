@@ -311,6 +311,7 @@ public class BrowseToolbarLayoutTest {
             Activity activity = controller.get();
             activity.setTheme(R.style.Theme_NewTube);
             activity.setContentView(R.layout.activity_mobile_browse);
+            assertBrowseActionOrder(activity);
             PodcastToggle toggle = activity.findViewById(R.id.mobile_podcast_toggle);
             assertFalse(toggle.isSelected());
             assertNull(hintOf(activity));
@@ -392,6 +393,44 @@ public class BrowseToolbarLayoutTest {
             assertFalse(toggle.isSelected());
             assertNull(hintOf(activity));
         }
+    }
+
+    private static void assertBrowseActionOrder(Activity activity) {
+        View root = activity.findViewById(android.R.id.content);
+        View title = activity.findViewById(R.id.mobile_title_bar);
+        View account = activity.findViewById(R.id.mobile_you_button);
+        View[] actions = {
+                activity.findViewById(R.id.mobile_switch_audio),
+                activity.findViewById(R.id.mobile_podcast_toggle),
+                activity.findViewById(R.id.mobile_cast_button),
+                activity.findViewById(R.id.mobile_search_button),
+                activity.findViewById(R.id.mobile_feedback_button),
+                (View) account.getParent()
+        };
+        int actionWidth = activity.getResources().getDimensionPixelSize(R.dimen.mobile_icon_action_width);
+        int toolbarHeight = activity.getResources().getDimensionPixelSize(R.dimen.mobile_browse_top_bar_height);
+        int originalVisibility = actions[0].getVisibility();
+        for (boolean switchShown : new boolean[] {true, false}) {
+            actions[0].setVisibility(switchShown ? View.VISIBLE : View.GONE);
+            layoutFeed(root);
+            int first = switchShown ? 0 : 1;
+            assertEquals(0, title.getLeft());
+            assertEquals(16, title.getPaddingStart());
+            assertEquals(411 - 8 - actionWidth * (actions.length - first), title.getRight());
+            assertEquals(title.getRight(), actions[first].getLeft());
+            for (int i = first; i < actions.length; i++) {
+                assertEquals(View.VISIBLE, actions[i].getVisibility());
+                assertEquals(actionWidth, actions[i].getWidth());
+                assertEquals(toolbarHeight, actions[i].getHeight());
+                if (i + 1 < actions.length) {
+                    assertEquals(actions[i].getRight(), actions[i + 1].getLeft());
+                    assertEquals(i + 1 == actions.length - 1 ? account.getId() : actions[i + 1].getId(),
+                            actions[i].getAccessibilityTraversalBefore());
+                }
+            }
+            assertEquals(411 - 8, actions[actions.length - 1].getRight());
+        }
+        actions[0].setVisibility(originalVisibility);
     }
 
     private static TextView hintOf(Activity activity) {
