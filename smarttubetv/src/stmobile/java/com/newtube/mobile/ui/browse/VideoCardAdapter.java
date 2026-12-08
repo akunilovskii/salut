@@ -28,6 +28,7 @@ import com.newtube.mobile.ui.common.ChannelAvatars;
 import com.newtube.mobile.ui.playback.PlayerTransitionBridge;
 import com.newtube.mobile.ui.playback.RelatedVideoAdapter;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.ClickbaitRemover;
 import com.liskovsoft.smartyoutubetv2.tv.R;
@@ -124,8 +125,6 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
 
     private final OnVideoClickListener mClickListener;
     private final OnVideoLongClickListener mLongClickListener;
-    /** NEWTUBE(feed-avatars): set = cards show their channel's avatar, and tapping it calls this. */
-    private OnVideoClickListener mChannelClickListener;
     public interface OnWatchLaterAction {
         void add(Video video, View button);
     }
@@ -142,6 +141,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         super(DIFF_CALLBACK);
         mClickListener = clickListener;
         mLongClickListener = longClickListener;
+        ChannelAvatars.addListener(mAvatarListener);
     }
 
     private static final DiffUtil.ItemCallback<Video> DIFF_CALLBACK = new DiffUtil.ItemCallback<Video>() {
@@ -172,23 +172,6 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         return item.isChannel() && !item.isPlaylistAsChannel() ? VIEW_TYPE_CHANNEL : VIEW_TYPE_VIDEO;
     }
 
-    /**
-     * NEWTUBE(feed-avatars): show each video card's channel avatar (Home, Subscriptions), opening the
-     * channel through {@code onChannelClick} when tapped; null hides them. The browse screen calls
-     * it once a section's new list is committed, before that list's cards are laid out; switching
-     * on or off also refreshes cards kept from the previous list.
-     */
-    public void setChannelAvatars(OnVideoClickListener onChannelClick) {
-        boolean changed = (mChannelClickListener == null) != (onChannelClick == null);
-        mChannelClickListener = onChannelClick;
-        if (onChannelClick != null) {
-            ChannelAvatars.addListener(mAvatarListener);
-        }
-        if (changed && getItemCount() > 0) {
-            notifyItemRangeChanged(0, getItemCount(), PAYLOAD_AVATAR);
-        }
-    }
-
     public void setWatchLaterAction(OnWatchLaterAction action) {
         boolean changed = (mWatchLaterAction == null) != (action == null);
         mWatchLaterAction = action;
@@ -198,7 +181,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     }
 
     private void onAvatarsChanged(java.util.Set<String> ids) {
-        if (mChannelClickListener == null) {
+        if (mCompact) {
             return;
         }
         boolean all = ids.contains(ChannelAvatars.ALL);
@@ -280,7 +263,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             ((ChannelViewHolder) holder).bind(getItem(position), mLongClickListener);
         } else {
             ((VideoViewHolder) holder).bind(getItem(position), mLongClickListener);
-            ((VideoViewHolder) holder).bindChannelAvatar(mChannelClickListener);
+            ((VideoViewHolder) holder).bindChannelAvatar();
             ((VideoViewHolder) holder).bindWatchLater(mWatchLaterAction);
         }
     }
@@ -359,7 +342,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                 card.bindPartial(getItem(position));
             }
             // A sync can also bring the card its channel (Video.sync after playback).
-            card.bindChannelAvatar(mChannelClickListener);
+            card.bindChannelAvatar();
             card.bindWatchLater(mWatchLaterAction);
         } else {
             super.onBindViewHolder(holder, position, payloads);
@@ -376,10 +359,10 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         private final TextView mBadge;
         private final ProgressBar mWatchProgress;
         private final TextView mTitle;
-        private final TextView mMeta;
+        private final VideoCardFooter mFooter;
         private final ImageView mOverflow;
         private final ImageView mWatchLater;
-        private final ImageView mAvatar; // null on layouts without one
+        private final ImageView mAvatar;
         private Video mVideo;
         private String mBoundThumbUrl;
         private String mBoundAvatarUrl;
@@ -392,7 +375,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             mBadge = itemView.findViewById(R.id.video_badge);
             mWatchProgress = itemView.findViewById(R.id.video_watch_progress);
             mTitle = itemView.findViewById(R.id.video_title);
-            mMeta = itemView.findViewById(R.id.video_meta);
+            mFooter = new VideoCardFooter(itemView);
             mOverflow = itemView.findViewById(R.id.video_overflow);
             mWatchLater = itemView.findViewById(R.id.video_watch_later);
             for (ImageView action : new ImageView[] {mWatchLater, mOverflow}) {
@@ -404,6 +387,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                 }
             }
             mAvatar = itemView.findViewById(R.id.video_channel_avatar);
+            itemView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            mTitle.setOnClickListener(v -> itemView.performClick());
 
             itemView.setOnClickListener(v -> {
                 if (mVideo != null && clickListener != null) {
@@ -415,6 +400,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                     clickListener.onVideoClick(mVideo);
                 }
             });
+            itemView.setFocusable(false);
         }
 
         public void bind(Video video, OnVideoLongClickListener longClickListener) {
@@ -423,6 +409,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
 
             itemView.setOnLongClickListener(v ->
                     mVideo != null && longClickListener != null && longClickListener.onVideoLongClick(mVideo));
+            mTitle.setOnLongClickListener(longClickListener == null ? null : v -> itemView.performLongClick());
+            mTitle.setLongClickable(longClickListener != null);
 
             // ⋮ = the exact long-press context menu, just discoverable (Not interested, Open
             // channel, playlists...). Hidden when the host screen has no menu wired.
@@ -442,10 +430,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
 
             mTitle.setText(video.getTitle());
 
-            // "Channel · 1.2M views · 3 weeks ago" like YouTube; author-only when the
-            // service didn't build the info line (e.g. some playlist rows).
-            CharSequence meta = video.getSecondTitle();
-            mMeta.setText(meta == null || meta.length() == 0 ? video.getAuthor() : meta);
+            mFooter.bind(video);
 
             bindBadge(context, video);
             bindProgress(video);
@@ -481,8 +466,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             Context context = itemView.getContext();
 
             mTitle.setText(video.getTitle());
-            CharSequence meta = video.getSecondTitle();
-            mMeta.setText(meta == null || meta.length() == 0 ? video.getAuthor() : meta);
+            mFooter.bind(video);
 
             bindBadge(context, video);
             bindProgress(video);
@@ -631,20 +615,16 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                     }
                 };
 
-        /**
-         * NEWTUBE(feed-avatars): the channel avatar left of the title, on a video card of a screen
-         * that wants them ({@code onChannelClick} set). Its URL comes from {@link ChannelAvatars};
-         * an unknown one shows the placeholder circle and is asked for, and the adapter rebinds
-         * this when it arrives.
-         */
-        public void bindChannelAvatar(OnVideoClickListener onChannelClick) {
-            if (mAvatar == null) {
-                return;
-            }
+        void bindChannelAvatar() {
             Video video = mVideo;
-            if (onChannelClick == null || video == null || !hasChannelAvatar(video)) {
-                if (mAvatar.getVisibility() != View.GONE) {
-                    mAvatar.setVisibility(View.GONE);
+            boolean singleVideo = video != null && hasChannelAvatar(video);
+            String channelId = singleVideo ? ChannelAvatars.channelIdOf(video) : null;
+            boolean canOpen = singleVideo && (channelId != null
+                    || video.mediaItem != null && video.mediaItem.getFeedbackEndpoint() != null);
+            mFooter.bindChannelClick(canOpen ? v -> openChannel() : null);
+            if (!singleVideo) {
+                mAvatar.setVisibility(View.GONE);
+                if (mBoundAvatarUrl != null) {
                     Glide.with(itemView.getContext().getApplicationContext()).clear(mAvatar);
                     mBoundAvatarUrl = null;
                 }
@@ -653,17 +633,6 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
 
             Context context = itemView.getContext();
             mAvatar.setVisibility(View.VISIBLE);
-            mAvatar.setOnClickListener(v -> {
-                if (mVideo != null) {
-                    PlayerTransitionBridge.clear();
-                    onChannelClick.onVideoClick(mVideo);
-                }
-            });
-            String author = video.getAuthor();
-            mAvatar.setContentDescription(author != null && !author.isEmpty()
-                    ? context.getString(R.string.mobile_card_go_to_channel, author)
-                    : context.getString(R.string.open_channel));
-
             int size = context.getResources().getDimensionPixelSize(R.dimen.mobile_card_avatar_size);
             ChannelAvatars.request(video); // no-op when known and fresh
             String url = ChannelAvatars.sized(ChannelAvatars.get(video), size);
@@ -685,6 +654,18 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
                     .error(R.drawable.bg_card_avatar_placeholder)
                     .transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(150))
                     .into(mAvatar);
+        }
+
+        private void openChannel() {
+            if (mVideo == null) return;
+            PlayerTransitionBridge.clear();
+            Video channel = mVideo;
+            String channelId = ChannelAvatars.channelIdOf(channel);
+            if (channel.channelId == null && channelId != null) {
+                channel = Video.from(channel);
+                channel.channelId = channelId;
+            }
+            MediaServiceManager.chooseChannelPresenter(itemView.getContext(), channel);
         }
 
         /**

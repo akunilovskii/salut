@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_video_card_footer"
+    android:orientation="vertical"
+    android:paddingTop="10dp"
+    android:paddingBottom="6dp">
+
+    <TextView
+        android:id="@+id/video_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:lineSpacingExtra="2sp"
+        android:maxLines="2"
+        android:textColor="@color/mobile_color_on_surface"
+        android:textSize="16sp"
+        tools:text="A video title that may wrap to two lines" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:orientation="horizontal"
+        android:paddingStart="16dp">
+
+        <LinearLayout
+            android:id="@+id/video_channel_identity"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/video_channel_avatar"
+                android:layout_width="@dimen/mobile_card_avatar_size"
+                android:layout_height="@dimen/mobile_card_avatar_size"
+                android:layout_marginEnd="8dp"
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop"
+                android:src="@drawable/bg_card_avatar_placeholder"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="4dp">
+
+                <TextView
+                    android:id="@+id/video_channel_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/mobile_color_on_surface"
+                    android:textSize="13sp"
+                    tools:text="\@channel" />
+
+                <TextView
+                    android:id="@+id/video_meta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="@color/mobile_color_on_surface_secondary"
+                    android:textSize="12sp"
+                    tools:text="1.2M · 3 weeks ago" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/video_watch_later"
+            android:layout_width="@dimen/mobile_icon_action_width"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_toolbar_touch"
+            android:contentDescription="@string/add_video_to_watch_later"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="12dp"
+            android:src="@drawable/ic_nav_history_outline"
+            android:tint="@color/mobile_color_on_surface"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
+        <ImageButton
+            android:id="@+id/video_overflow"
+            android:layout_width="@dimen/mobile_icon_action_width"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_toolbar_touch"
+            android:contentDescription="@string/mobile_player_more"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="12dp"
+            android:src="@drawable/ic_mobile_more_vert"
+            android:tint="@color/mobile_color_on_surface" />
+
+    </LinearLayout>
+
+</LinearLayout>
