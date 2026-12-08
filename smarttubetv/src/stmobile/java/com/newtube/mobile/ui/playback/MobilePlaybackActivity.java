@@ -1104,7 +1104,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mWatchDetails = new WatchDetailsPanel(this, findViewById(R.id.mobile_watch_details), mWatchScroll,
                 mWatchHeader, this::prepareWatchDetails, this::openCurrentChannel, mDescriptionActions);
         mWatchDetails.attachTranscript(track -> mExoPlayerController.getMediaSourceFactory().loadTranscript(track),
-                position -> seekFromList(position, SeekParameters.EXACT));
+                position -> seekFromList(position, SeekParameters.EXACT), this::watchChapterPositionMs);
         mWatchChapters = findViewById(R.id.mobile_watch_details_chapters);
         mWatchChapters.setActions(this::showChaptersSheet,
                 chapter -> seekFromList(chapter.startTimeMs, CHAPTER_SEEK_PARAMETERS));
@@ -1539,6 +1539,7 @@ public class MobilePlaybackActivity extends MobileActivity
     protected void onStart() {
         super.onStart();
         mIsStopped = false;
+        if (mWatchDetails != null) mWatchDetails.setTranscriptHostActive(true);
         tickWatchLiveStatus();
         applyKeepScreenOn(isActivelyPlaying());
         startProgressUpdates();
@@ -1728,6 +1729,7 @@ public class MobilePlaybackActivity extends MobileActivity
         SwitchAudioButton.clearVolumeController(this);
 
         mIsStopped = true;
+        if (mWatchDetails != null) mWatchDetails.setTranscriptHostActive(false);
         stopWatchLiveStatus();
         MobileSheets.setPlayerShown(false, false); // onResume's bars pass sets it again
         applyKeepScreenOn(false); // a hidden window must not hold the screen; onStart re-applies
@@ -7416,7 +7418,6 @@ public class MobilePlaybackActivity extends MobileActivity
     private void updateDetailsPlaybackPosition() {
         long position = watchChapterPositionMs();
         if (mWatchChapters != null) mWatchChapters.setActive(chapterIndexAt(position));
-        if (mWatchDetails != null) mWatchDetails.updateTranscriptPosition(position);
     }
 
     private long watchChapterPositionMs() {
