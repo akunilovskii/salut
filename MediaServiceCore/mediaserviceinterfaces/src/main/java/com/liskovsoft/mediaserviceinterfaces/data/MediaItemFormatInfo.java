@@ -23,6 +23,7 @@ public interface MediaItemFormatInfo extends FormatInfoProvision {
     String getChannelId();
     boolean isLive();
     boolean isLiveContent();
+    default LiveBroadcast getLiveBroadcast() { return LiveBroadcast.UNKNOWN; }
     boolean containsMedia();
     boolean containsSabrFormats();
     /** Accepted ordinary VOD metadata a SABR decoder can consume. False for unknown implementations. */

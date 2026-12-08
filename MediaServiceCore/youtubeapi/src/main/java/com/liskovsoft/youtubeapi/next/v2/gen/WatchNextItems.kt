@@ -139,7 +139,8 @@ internal data class VideoMetadataRenderer(
     val likeStatus: String?,
     val likeButton: LikeButton?,
     val badges: List<Badge?>?,
-    val thumbnailOverlays: List<ThumbnailOverlayItem?>?
+    val thumbnailOverlays: List<ThumbnailOverlayItem?>?,
+    val attributedDescription: TextItem? = null
 ) {
     data class Owner(
             val videoOwnerRenderer: VideoOwnerItem?
@@ -238,7 +239,8 @@ internal data class EngagementPanel(
             ) {
                 data class Item(
                     val videoDescriptionHeaderRenderer: VideoDescriptionHeaderRenderer?,
-                    val expandableVideoDescriptionBodyRenderer: ExpandableVideoDescriptionBodyRenderer?
+                    val expandableVideoDescriptionBodyRenderer: ExpandableVideoDescriptionBodyRenderer?,
+                    val videoDescriptionBodyRenderer: ExpandableVideoDescriptionBodyRenderer? = null
                 )
             }
             data class MacroMarkersListRenderer(
@@ -265,7 +267,10 @@ internal data class VideoDescriptionHeaderRenderer(
 
 internal data class ExpandableVideoDescriptionBodyRenderer(
     val descriptionBodyText: TextItem?,
-    val label: TextItem?
+    val label: TextItem?,
+    val attributedDescriptionBodyText: TextItem? = null,
+    val attributedDescription: TextItem? = null,
+    val description: TextItem? = null
 )
 
 internal data class Factoid(

@@ -311,6 +311,7 @@ public class BrowseToolbarLayoutTest {
             Activity activity = controller.get();
             activity.setTheme(R.style.Theme_NewTube);
             activity.setContentView(R.layout.activity_mobile_browse);
+            assertBrowseActionOrder(activity);
             PodcastToggle toggle = activity.findViewById(R.id.mobile_podcast_toggle);
             assertFalse(toggle.isSelected());
             assertNull(hintOf(activity));
@@ -350,7 +351,7 @@ public class BrowseToolbarLayoutTest {
             activity.setTheme(R.style.Theme_NewTube);
 
             for (int layout : new int[] {R.layout.mobile_search_toolbar, R.layout.activity_mobile_channel,
-                    R.layout.activity_mobile_channel_uploads, R.layout.activity_mobile_playback}) {
+                    R.layout.activity_mobile_channel_uploads}) {
                 activity.setContentView(layout);
                 assertNull("Podcast control on layout " + layout, activity.findViewById(R.id.mobile_podcast_toggle));
                 assertTrue(PodcastMode.isEnabled(activity));
@@ -363,10 +364,73 @@ public class BrowseToolbarLayoutTest {
             assertNull(hintOf(activity));
             assertEquals(activity.getColor(R.color.mobile_color_cast_active),
                     toggle.getImageTintList().getDefaultColor());
+            ViewGroup content = activity.findViewById(android.R.id.content);
+            View player = activity.getLayoutInflater().inflate(R.layout.activity_mobile_playback, content, false);
+            content.addView(player);
+            PodcastToggle playerToggle = player.findViewById(R.id.mobile_player_podcast);
+            View cast = player.findViewById(R.id.mobile_player_cast);
+            ViewGroup options = (ViewGroup) cast.getParent();
+            assertEquals(options, playerToggle.getParent());
+            assertEquals(options.indexOfChild(cast) - 1, options.indexOfChild(playerToggle));
+            assertEquals(cast.getLayoutParams().width, playerToggle.getLayoutParams().width);
+            assertEquals(cast.getLayoutParams().height, playerToggle.getLayoutParams().height);
+            assertTrue(playerToggle.isSelected());
+            assertEquals(activity.getColor(R.color.mobile_player_cast_active),
+                    playerToggle.getImageTintList().getDefaultColor());
+
+            playerToggle.performClick();
+            assertFalse(playerToggle.isSelected());
+            assertFalse(toggle.isSelected());
+            assertNull(playerToggle.getImageTintList());
+            assertEquals(activity.getText(R.string.mobile_podcast_off), ViewCompat.getStateDescription(playerToggle));
+
             toggle.performClick();
+            assertTrue(toggle.isSelected());
+            assertTrue(playerToggle.isSelected());
+            assertEquals(activity.getText(R.string.mobile_podcast_on), ViewCompat.getStateDescription(playerToggle));
+            playerToggle.performClick();
+            assertFalse(PodcastMode.isEnabled(activity));
             assertFalse(toggle.isSelected());
             assertNull(hintOf(activity));
         }
+    }
+
+    private static void assertBrowseActionOrder(Activity activity) {
+        View root = activity.findViewById(android.R.id.content);
+        View title = activity.findViewById(R.id.mobile_title_bar);
+        View account = activity.findViewById(R.id.mobile_you_button);
+        View[] actions = {
+                activity.findViewById(R.id.mobile_switch_audio),
+                activity.findViewById(R.id.mobile_podcast_toggle),
+                activity.findViewById(R.id.mobile_cast_button),
+                activity.findViewById(R.id.mobile_search_button),
+                activity.findViewById(R.id.mobile_feedback_button),
+                (View) account.getParent()
+        };
+        int actionWidth = activity.getResources().getDimensionPixelSize(R.dimen.mobile_icon_action_width);
+        int toolbarHeight = activity.getResources().getDimensionPixelSize(R.dimen.mobile_browse_top_bar_height);
+        int originalVisibility = actions[0].getVisibility();
+        for (boolean switchShown : new boolean[] {true, false}) {
+            actions[0].setVisibility(switchShown ? View.VISIBLE : View.GONE);
+            layoutFeed(root);
+            int first = switchShown ? 0 : 1;
+            assertEquals(0, title.getLeft());
+            assertEquals(16, title.getPaddingStart());
+            assertEquals(411 - 8 - actionWidth * (actions.length - first), title.getRight());
+            assertEquals(title.getRight(), actions[first].getLeft());
+            for (int i = first; i < actions.length; i++) {
+                assertEquals(View.VISIBLE, actions[i].getVisibility());
+                assertEquals(actionWidth, actions[i].getWidth());
+                assertEquals(toolbarHeight, actions[i].getHeight());
+                if (i + 1 < actions.length) {
+                    assertEquals(actions[i].getRight(), actions[i + 1].getLeft());
+                    assertEquals(i + 1 == actions.length - 1 ? account.getId() : actions[i + 1].getId(),
+                            actions[i].getAccessibilityTraversalBefore());
+                }
+            }
+            assertEquals(411 - 8, actions[actions.length - 1].getRight());
+        }
+        actions[0].setVisibility(originalVisibility);
     }
 
     private static TextView hintOf(Activity activity) {

@@ -96,8 +96,14 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
             }
         }
     }
+    private val descriptionDocument by lazy {
+        descriptionPanel?.getDescriptionBodyText()?.toMediaDescription()
+            ?: videoMetadata?.attributedDescription?.toMediaDescription()
+            ?: videoMetadata?.description?.toMediaDescription()
+    }
+
     private val videoDescription by lazy {
-        descriptionPanel?.getDescriptionText() ?:
+        descriptionDocument?.text ?:
         videoMetadata?.description?.getText() ?:
         // Scroll to the end till we find description tile
         suggestionList?.lastOrNull()?.shelf?.getItemWrappers()?.firstOrNull()?.getDescriptionText()
@@ -160,7 +166,8 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
     private val albumName by lazy { videoMetadata?.getAlbumName() }
 
     private val viewCountText by lazy {
-        videoMetadata?.getViewCountText() ?: videoMetadata?.getLongViewCountText()
+        if (isLiveStream) videoMetadata?.getLongViewCountText() ?: videoMetadata?.getViewCountText()
+        else videoMetadata?.getViewCountText() ?: videoMetadata?.getLongViewCountText() ?: descriptionPanel?.getViews()
     }
 
     private val publishedTime by lazy {  // absolute date (e.g 1 september 2019)
@@ -233,6 +240,8 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
         return videoSecondTitle
     }
 
+    override fun getStructuredDescription(): MediaDescription? = descriptionDocument
+
     override fun getDescription(): String? {
         return videoDescription
     }
@@ -279,6 +288,13 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
         return paramsItem
     }
 
+    override fun isLiveArchive(): Boolean {
+        if (isUpcomingItem || videoMetadata?.isLive() == true) return false
+        return super.isLiveArchive() ||
+            MediaItemMetadata.hasArchiveLabel(videoMetadata?.dateText?.getText()) ||
+            MediaItemMetadata.hasArchiveLabel(descriptionPanel?.getPublishDate())
+    }
+
     override fun isLive(): Boolean {
         return isLiveStream
     }
@@ -318,6 +334,8 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
     override fun getLikeCount(): String? {
         return likeCountItem
     }
+
+    override fun getExactLikeCount(): Long = videoMetadata?.getLikeCountInt()?.toLong() ?: -1L
 
     override fun getDislikeCount(): String? {
         return dislikeCountItem

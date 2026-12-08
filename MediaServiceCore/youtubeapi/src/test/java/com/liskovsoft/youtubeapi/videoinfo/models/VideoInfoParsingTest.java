@@ -236,6 +236,24 @@ public class VideoInfoParsingTest {
         assertTrue(info.isAdaptiveFormatsBroken());
     }
 
+    @Test
+    public void readsActualBroadcastEndThroughThePlayerFormat() throws IOException {
+        VideoInfo info = parse("""
+                {"playabilityStatus":{"status":"OK"},
+                 "videoDetails":{"isLiveContent":true,"isPostLiveDvr":true},
+                 "microformat":{"playerMicroformatRenderer":{"liveBroadcastDetails":{
+                    "startTimestamp":"2024-10-05T03:30:00-07:00",
+                    "endTimestamp":"2024-10-05T05:15:00.500-07:00",
+                    "isLiveNow":false
+                 }}}}
+                """);
+        com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast result =
+                com.liskovsoft.youtubeapi.service.data.YouTubeMediaItemFormatInfo.from(info).getLiveBroadcast();
+        assertEquals(com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast.State.ENDED, result.state());
+        assertEquals(1_728_124_200_000L, result.startTimeMs());
+        assertEquals(105 * 60_000L, result.endTimeMs() - result.startTimeMs());
+    }
+
     private static VideoInfo parse(String json) throws IOException {
         Converter<ResponseBody, ?> converter = JsonPathConverterFactory.create()
                 .responseBodyConverter(VideoInfo.class, new Annotation[0], null);

@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.app.views;
 
+import com.liskovsoft.mediaserviceinterfaces.data.LiveBroadcast;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerManager;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
@@ -31,6 +32,12 @@ public interface PlaybackView extends PlayerManager {
      * {@code MobilePlaybackActivity} overrides it.
      */
     default void onWatchMetadata(MediaItemMetadata metadata) {}
+    default boolean supportsWatchTranscript() { return false; }
+
+    default void onWatchSubtitles(String videoId,
+            java.util.List<com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle> subtitles) {}
+
+    default void onWatchBroadcast(String videoId, LiveBroadcast broadcast) {}
 
     /**
      * NEWTUBE(offline-ux): a PERSISTENT status line over the video box, or {@code null} to clear it.

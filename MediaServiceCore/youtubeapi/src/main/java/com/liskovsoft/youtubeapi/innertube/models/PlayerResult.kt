@@ -71,7 +71,9 @@ internal data class PlayerResult(
             val uploadDate: String?
         ) {
             data class LiveBroadcastDetails(
-                val startTimestamp: String?
+                val startTimestamp: String?,
+                val endTimestamp: String? = null,
+                val isLiveNow: Boolean? = null
             )
         }
     }
@@ -183,5 +185,7 @@ internal data class VideoDetails(
     val isLiveContent: Boolean?,
     val isOwnerViewing: Boolean?,
     val thumbnail: ThumbnailItem?,
-    val isLowLatencyLiveStream: Boolean?
+    val isLowLatencyLiveStream: Boolean?,
+    val isPostLiveDvr: Boolean? = null,
+    val isUpcoming: Boolean? = null
 )

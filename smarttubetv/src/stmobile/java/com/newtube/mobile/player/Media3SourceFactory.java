@@ -1057,9 +1057,7 @@ public class Media3SourceFactory {
                 new androidx.media3.extractor.text.DefaultSubtitleParserFactory();
         for (com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle subtitle : formatInfo.getSubtitles()) {
             if (subtitle == null || subtitle.getBaseUrl() == null) continue;
-            androidx.media3.common.Format format = new androidx.media3.common.Format.Builder()
-                    .setId(subtitle.getVssId()).setSampleMimeType(subtitle.getMimeType())
-                    .setLanguage(subtitle.getLanguageCode()).setLabel(subtitle.getName()).build();
+            androidx.media3.common.Format format = subtitleFormat(subtitle);
             if (!parsers.supportsFormat(format)) continue;
             // Stock Media3 sidecar extraction, lazy until selected. Text is NOT handed to a
             // container chunk extractor (the null-wrapper failure in the legacy SABR module).
@@ -1067,6 +1065,67 @@ public class Media3SourceFactory {
                     mHttpDataSourceFactory, format, Uri.parse(subtitle.getBaseUrl())));
         }
         return sources.size() == 1 ? source : new MergingMediaSource(sources.toArray(new MediaSource[0]));
+    }
+
+    public record TranscriptCue(long startMs, long endMs, String text) {}
+
+    public static boolean supportsTranscript(com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle track) {
+        if (track == null || track.getBaseUrl() == null) return false;
+        Uri uri = Uri.parse(track.getBaseUrl());
+        return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
+                && new androidx.media3.extractor.text.DefaultSubtitleParserFactory().supportsFormat(subtitleFormat(track));
+    }
+
+    private static androidx.media3.common.Format subtitleFormat(
+            com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle track) {
+        return new androidx.media3.common.Format.Builder()
+                .setId(track.getVssId()).setSampleMimeType(track.getMimeType())
+                .setLanguage(track.getLanguageCode()).setLabel(track.getName()).build();
+    }
+
+    public java.util.List<TranscriptCue> loadTranscript(
+            com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle track) throws IOException {
+        if (!supportsTranscript(track)) return java.util.List.of();
+        DataSource source = mHttpDataSourceFactory.createDataSource();
+        java.io.ByteArrayOutputStream contents = new java.io.ByteArrayOutputStream();
+        try {
+            source.open(new androidx.media3.datasource.DataSpec(Uri.parse(track.getBaseUrl())));
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = source.read(buffer, 0, buffer.length)) != -1) {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+                if (contents.size() + count > 8 * 1024 * 1024) throw new IOException("Caption track is too large");
+                contents.write(buffer, 0, count);
+            }
+        } finally {
+            source.close();
+        }
+        java.util.List<TranscriptCue> cues = parseTranscript(subtitleFormat(track), contents.toByteArray());
+        Uri trackUri = Uri.parse(track.getBaseUrl());
+        boolean automatic = "asr".equals(trackUri.getQueryParameter("kind"))
+                || ("asr".equals(track.getType()) && trackUri.getQueryParameter("tlang") == null);
+        return automatic ? TranscriptCueNormalizer.normalize(cues) : cues;
+    }
+
+    static java.util.List<TranscriptCue> parseTranscript(androidx.media3.common.Format format, byte[] data) {
+        java.util.ArrayList<TranscriptCue> result = new java.util.ArrayList<>();
+        new androidx.media3.extractor.text.DefaultSubtitleParserFactory().create(format).parse(
+                data, 0, data.length, androidx.media3.extractor.text.SubtitleParser.OutputOptions.allCues(), timed -> {
+                    if (timed.startTimeUs < 0 || timed.startTimeUs == androidx.media3.common.C.TIME_UNSET) return;
+                    StringBuilder text = new StringBuilder();
+                    for (androidx.media3.common.text.Cue cue : timed.cues) {
+                        if (cue.text == null || cue.text.toString().isBlank()) continue;
+                        if (text.length() > 0) text.append('\n');
+                        text.append(cue.text.toString().trim());
+                    }
+                    if (text.length() > 0) {
+                        long start = timed.startTimeUs / 1000;
+                        long end = timed.durationUs > 0 ? start + timed.durationUs / 1000 : start;
+                        result.add(new TranscriptCue(start, end, text.toString()));
+                    }
+                });
+        result.sort(java.util.Comparator.comparingLong(TranscriptCue::startMs));
+        return java.util.List.copyOf(result);
     }
 
     private synchronized DataSource.Factory getSabrDataSourceFactory() {

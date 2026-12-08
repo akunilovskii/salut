@@ -9,11 +9,13 @@ public interface MediaItemMetadata {
     String getTitle();
     CharSequence getSecondTitle();
     String getDescription();
+    default MediaDescription getStructuredDescription() { return null; }
     String getAuthor();
     default String getChannelHandle() { return null; }
     String getAuthorImageUrl();
     String getViewCount();
     String getLikeCount();
+    default long getExactLikeCount() { return -1; }
     String getDislikeCount();
     String getSubscriberCount();
     String getPublishedDate();
@@ -32,6 +34,20 @@ public interface MediaItemMetadata {
     boolean isSubscribed();
     default boolean hasSubscriptionState() { return true; }
     boolean isLive();
+
+    /** True when watch metadata identifies this video as a completed broadcast. */
+    default boolean isLiveArchive() {
+        if (isUpcoming()) return false;
+        return hasArchiveLabel(getPublishedDate()) || hasArchiveLabel(getRelativePublishedDate());
+    }
+
+    static boolean hasArchiveLabel(String date) {
+        if (date == null) return false;
+        return java.util.regex.Pattern.compile(
+                "^(?:streamed live|трансляция состоялась|трансляция завершилась|прямой эфир состоялся)(?:[\\s:：]|$)",
+                java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE)
+                .matcher(date.trim()).find();
+    }
     String getLiveChatKey();
     String getCommentsKey();
 
