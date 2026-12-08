@@ -358,6 +358,16 @@ public class WatchHeaderTest {
         ShadowChoreographer.setPaused(true);
         controller.create(new Bundle()).start().resume().visible();
         try {
+            View podcast = activity.findViewById(R.id.mobile_player_podcast);
+            View controls = activity.findViewById(R.id.mobile_controls_root);
+            assertEquals(controls, ((View) podcast.getParent()).getParent());
+            assertFalse(podcast.isSelected());
+            activity.showOverlay(false);
+            assertFalse(activity.isOverlayShown());
+            ReflectionHelpers.callInstanceMethod(activity, "showPodcastUnavailable");
+            assertTrue(activity.isOverlayShown());
+            assertTrue(podcast.isShown());
+
             String videoId = "zj4rg9i_ZVo";
             Video video = Video.from(videoId);
             video.title = "IXBT";
