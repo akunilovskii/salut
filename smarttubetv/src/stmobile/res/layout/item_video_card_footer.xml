@@ -64,7 +64,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="@color/mobile_color_on_surface"
-                    android:textSize="13sp"
+                    android:textSize="14sp"
                     tools:text="\@channel" />
 
                 <TextView
@@ -74,7 +74,7 @@
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:textColor="@color/mobile_color_on_surface_secondary"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     tools:text="1.2M · 3 weeks ago" />
 
             </LinearLayout>
