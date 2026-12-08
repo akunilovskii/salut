@@ -18,8 +18,8 @@ final class VideoCardFooter {
     // Short YouTube counts retain their decimal separators, localized digits and compact units.
     private static final Pattern COUNT = Pattern.compile(
             "^[\\p{Z}\\s\\p{Cf}]*([\\p{Nd}]+(?:[.,'’\\u066B\\u066C\\u00A0\\u202F ][\\p{Nd}]+)*"
-                    + "(?:[\\p{Z}\\s]?(?:[KMBTkmbt]|тыс\\.?|млн\\.?|млрд\\.?|mil|mi|Mio\\.?|Mrd\\.?|"
-                    + "万|萬|亿|億|만|억|천|ألف|مليون|مليار|हज़ार|लाख|करोड़)(?!\\p{L}))?)(?![\\p{Nd}])");
+                    + "(?:[\\p{Z}\\s]?(?:[KMBTkmbt]|тыс\\.?|млн\\.?|млрд\\.?|tys\\.?|mln|mil|mi|Mio\\.?|Mrd\\.?|"
+                    + "ألف|مليون|مليار|हज़ार|लाख|करोड़)(?!\\p{L})|[万萬亿億만억천]))?)(?![\\p{Nd}])");
 
     private final TextView mName;
     private final TextView mMeta;
@@ -36,7 +36,7 @@ final class VideoCardFooter {
         boolean singleVideo = VideoCardAdapter.VideoViewHolder.hasChannelAvatar(video);
         VideoCardInfo info = singleVideo && video.downloadId == null ? video.cardInfo : null;
         String name = singleVideo ? first(video.channelHandle, info == null ? null : info.channelHandle,
-                video.author, info == null ? null : info.channelName) : null;
+                info == null ? legacyName(video) : info.channelName) : null;
         mName.setText(name);
         mName.setVisibility(name == null ? View.GONE : View.VISIBLE);
 
@@ -79,6 +79,11 @@ final class VideoCardFooter {
         mIdentity.setContentDescription(click == null ? null : TextUtils.isEmpty(name)
                 ? mIdentity.getContext().getString(R.string.open_channel)
                 : mIdentity.getContext().getString(R.string.mobile_card_go_to_channel, name));
+    }
+
+    private static String legacyName(Video video) {
+        // Feed wrappers can supply a badge or even the entire subtitle in the legacy author field.
+        return video.mediaItem == null || video.downloadId != null ? video.author : null;
     }
 
     private static String compactCount(String label) {
