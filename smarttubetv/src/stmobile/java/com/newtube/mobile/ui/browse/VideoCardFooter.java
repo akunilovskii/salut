@@ -41,7 +41,7 @@ final class VideoCardFooter {
         boolean singleVideo = VideoCardAdapter.VideoViewHolder.hasChannelAvatar(video);
         VideoCardInfo info = singleVideo && video.downloadId == null ? video.cardInfo : null;
         String name = singleVideo ? first(video.channelHandle, info == null ? null : info.channelHandle,
-                info == null ? legacyName(video) : info.channelName) : null;
+                info == null ? null : info.channelName, legacyName(video)) : null;
         mName.setText(name);
         mName.setVisibility(name == null ? View.GONE : View.VISIBLE);
 
@@ -88,7 +88,7 @@ final class VideoCardFooter {
 
     private static String legacyName(Video video) {
         // Feed wrappers can supply a badge or even the entire subtitle in the legacy author field.
-        return video.mediaItem == null || video.downloadId != null ? video.author : null;
+        return video.isSynced || video.mediaItem == null || video.downloadId != null ? video.author : null;
     }
 
     private static String compactCount(String label) {

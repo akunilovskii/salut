@@ -28,6 +28,7 @@ import com.newtube.mobile.ui.common.ChannelAvatars;
 import com.newtube.mobile.ui.playback.PlayerTransitionBridge;
 import com.newtube.mobile.ui.playback.RelatedVideoAdapter;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelPresenter;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.ClickbaitRemover;
@@ -618,9 +619,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         void bindChannelAvatar() {
             Video video = mVideo;
             boolean singleVideo = video != null && hasChannelAvatar(video);
-            String channelId = singleVideo ? ChannelAvatars.channelIdOf(video) : null;
-            boolean canOpen = singleVideo && (channelId != null
-                    || video.mediaItem != null && video.mediaItem.getFeedbackEndpoint() != null);
+            boolean canOpen = singleVideo && ChannelPresenter.canOpenChannel(video);
             mFooter.bindChannelClick(canOpen ? v -> openChannel() : null);
             if (!singleVideo) {
                 mAvatar.setVisibility(View.GONE);
