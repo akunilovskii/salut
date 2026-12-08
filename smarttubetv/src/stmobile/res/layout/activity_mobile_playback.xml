@@ -137,7 +137,7 @@
                     android:textStyle="bold"
                     tools:text="Video title goes here and may wrap onto a second line" />
 
-                <!-- Top-right player options: Switch audio, Cast, speed and settings.
+                <!-- Top-right player options: Switch audio, Podcast, Cast, speed and settings.
                      Quality, captions, PiP and additional actions use the settings sheet. -->
                 <LinearLayout
                     android:id="@+id/mobile_player_options"
@@ -159,6 +159,12 @@
                         android:paddingHorizontal="8dp" android:paddingVertical="12dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_switch_audio"
+                        android:tint="@color/mobile_player_on_video" />
+
+                    <com.newtube.mobile.ui.common.PodcastToggle
+                        android:id="@+id/mobile_player_podcast"
+                        android:layout_width="@dimen/mobile_icon_action_width"
+                        android:layout_height="@dimen/mobile_player_icon_button"
                         android:tint="@color/mobile_player_on_video" />
 
                     <ImageButton
