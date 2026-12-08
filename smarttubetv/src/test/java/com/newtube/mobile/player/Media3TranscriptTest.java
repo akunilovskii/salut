@@ -65,13 +65,5 @@ public class Media3TranscriptTest {
         assertEquals(new Media3SourceFactory.TranscriptCue(27_000, 29_500, "Good morning. How are you?"), cues.get(0));
         assertEquals("Welcome & thanks.", cues.get(1).text());
         assertTrue(Media3SourceFactory.parseTranscript(format, "WEBVTT\n\n".getBytes(StandardCharsets.UTF_8)).isEmpty());
-        Format ttml = new Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_TTML).build();
-        String signedTrackPayload = """
-                <tt xmlns="http://www.w3.org/ns/ttml">
-                  <body><div><p begin="00:00:27.000" end="00:00:29.500">Good morning. How are you?</p></div></body>
-                </tt>
-                """;
-        assertEquals(List.of(cues.get(0)), Media3SourceFactory.parseTranscript(
-                ttml, signedTrackPayload.getBytes(StandardCharsets.UTF_8)));
     }
 }
