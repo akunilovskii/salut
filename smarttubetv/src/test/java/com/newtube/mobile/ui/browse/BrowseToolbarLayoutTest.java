@@ -141,6 +141,30 @@ public class BrowseToolbarLayoutTest {
     }
 
     @Test
+    public void playlistRowRestoresSeparateMetadataAndKeepsTheLegacySubtitleWhenRebound() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = controller.get();
+            activity.setTheme(R.style.Theme_NewTube);
+            View row = activity.getLayoutInflater().inflate(R.layout.item_mobile_related_video, null);
+            TextView channel = row.findViewById(R.id.related_channel);
+            TextView stats = row.findViewById(R.id.related_subtitle);
+            var holder = new com.newtube.mobile.ui.playback.RelatedVideoAdapter.RelatedViewHolder(row, null, null, 0);
+            Video video = Video.from("video");
+            video.secondTitle = "Artist  \u00a0  21K  \u00a0  4h ago";
+
+            holder.bind(video, false, true);
+            assertEquals("Artist", channel.getText().toString());
+            assertEquals("21K • 4h ago", stats.getText().toString());
+            assertTrue(stats.getCompoundDrawablesRelative()[0] != null);
+
+            holder.bind(video, false);
+            assertEquals(View.GONE, channel.getVisibility());
+            assertEquals(video.secondTitle, stats.getText().toString());
+            assertNull(stats.getCompoundDrawablesRelative()[0]);
+        }
+    }
+
+    @Test
     public void videoFooterUsesStatsWhenTheVideoTileOpensAPlaylist() {
         try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
             Activity activity = controller.get();

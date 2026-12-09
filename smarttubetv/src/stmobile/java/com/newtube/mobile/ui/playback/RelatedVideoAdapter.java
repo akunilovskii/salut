@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
+import com.newtube.mobile.ui.browse.VideoCardFooter;
 import com.bumptech.glide.load.DecodeFormat;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -128,6 +129,8 @@ public class RelatedVideoAdapter extends ListAdapter<Video, RelatedVideoAdapter.
         private final ProgressBar mWatchProgress;
         private final TextView mTitle;
         private final TextView mSubtitle;
+        private final TextView mChannel;
+        private VideoCardFooter mPlaylistFooter;
         private Video mVideo;
 
         @SuppressLint("ClickableViewAccessibility") // observes only; the row's click still runs
@@ -140,6 +143,7 @@ public class RelatedVideoAdapter extends ListAdapter<Video, RelatedVideoAdapter.
             mWatchProgress = itemView.findViewById(R.id.related_watch_progress);
             mTitle = itemView.findViewById(R.id.related_title);
             mSubtitle = itemView.findViewById(R.id.related_subtitle);
+            mChannel = itemView.findViewById(R.id.related_channel);
 
             itemView.setOnClickListener(v -> {
                 if (mVideo != null && clickListener != null) {
@@ -172,11 +176,33 @@ public class RelatedVideoAdapter extends ListAdapter<Video, RelatedVideoAdapter.
         }
 
         public void bind(Video video, boolean isCurrent) {
+            bind(video, isCurrent, false);
+        }
+
+        public void bind(Video video, boolean isCurrent, boolean playlistRow) {
             mVideo = video;
             Context context = itemView.getContext();
 
             mTitle.setText(video.getTitle());
 
+            if (playlistRow) {
+                if (mPlaylistFooter == null) {
+                    mPlaylistFooter = new VideoCardFooter(mChannel, mSubtitle, itemView);
+                }
+                mPlaylistFooter.bindPlaylistVideo(video);
+            } else {
+                bindSubtitle(video);
+            }
+
+            bindBadge(video, isCurrent);
+            bindProgress(video);
+            bindThumbnail(context, video);
+        }
+
+        private void bindSubtitle(Video video) {
+            mChannel.setVisibility(View.GONE);
+            mSubtitle.setCompoundDrawablesRelative(null, null, null, null);
+            mSubtitle.setContentDescription(null);
             // Subtitle = "Channel • views • date" (Video.getSecondTitle()). Previously the
             // channel showed twice - once as its own byline (getAuthor(), which is just the channel token
             // extracted from the very same secondTitle) and again at the head of this metadata line, so
@@ -192,10 +218,6 @@ public class RelatedVideoAdapter extends ListAdapter<Video, RelatedVideoAdapter.
             } else {
                 mSubtitle.setVisibility(View.GONE);
             }
-
-            bindBadge(video, isCurrent);
-            bindProgress(video);
-            bindThumbnail(context, video);
         }
 
         private void bindBadge(Video video, boolean isCurrent) {
