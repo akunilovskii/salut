@@ -470,6 +470,12 @@
       "checks": ["Account caption appears below the circular active-account photo", "Tap switches directly and wraps to the first saved account", "Current saved-list order is used without a separate ordering preference", "Signed-out tap selects the first remembered account", "Photos change with the account and keep their original colors", "Avatar action does not become the selected feed tab", "Account action remains on the right with hidden feed tabs", "Holding Account offers only Settings and opens Tabs without cycling accounts"]
     },
     {
+      "id": "phone-account-donate",
+      "behavior": "The final row in the phone Account (You) menu is Donate, below Settings for signed-in and signed-out users. It uses the standard row with a monochrome outline heart leading icon. Tapping it opens https://paypal.me/akunilovskii externally through Android's HTTPS handler.",
+      "files": ["smarttubetv/src/stmobile/java/com/newtube/mobile/ui/browse/MobileBrowseActivity.java", "smarttubetv/src/stmobile/res/drawable/ic_mobile_donate.xml", "smarttubetv/src/stmobile/res/values/strings_mobile.xml"],
+      "checks": ["Donate appears below Settings for signed-in and signed-out users", "The row shows the exact Donate label and outline heart in both themes", "Tap opens the PayPal URL in PayPal or a browser"]
+    },
+    {
       "id": "app-only-settings",
       "behavior": "Settings starts with app categories, without an account row or account-management search result. Manual account management remains under You; the bottom Account avatar retains direct cycling.",
       "files": ["smarttubetv/src/stmobile/java/com/newtube/mobile/ui/settings/SettingsPages.java", "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/settings/SettingsSearch.java", "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/settings/MobileSettingsActivity.java", "smarttubetv/src/stmobile/res/values/strings_settings.xml", "smarttubetv/src/stmobile/res/values/strings_settings_search.xml", "smarttubetv/src/stmobile/res/values-es/strings_settings.xml", "smarttubetv/src/stmobile/res/values-es/strings_settings_search.xml"],
