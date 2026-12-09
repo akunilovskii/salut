@@ -1,14 +1,15 @@
 package com.liskovsoft.youtubeapi.browse.v2
 
 import com.google.gson.Gson
-import com.liskovsoft.youtubeapi.common.models.gen.ItemWrapper
-import com.liskovsoft.youtubeapi.common.models.impl.mediaitem.WrapperMediaItem
 import com.liskovsoft.youtubeapi.browse.v2.gen.BrowseResultTV
 import com.liskovsoft.youtubeapi.browse.v2.gen.MusicChannelHeaderResult
 import com.liskovsoft.youtubeapi.browse.v2.gen.getAvatarUrl
 import com.liskovsoft.youtubeapi.browse.v2.gen.getTabs
+import com.liskovsoft.youtubeapi.common.models.gen.ItemWrapper
+import com.liskovsoft.youtubeapi.common.models.impl.mediaitem.WrapperMediaItem
 import com.liskovsoft.youtubeapi.panel.gen.PanelResult
 import com.liskovsoft.youtubeapi.panel.getChannelId
+import com.liskovsoft.youtubeapi.rss.YouTubeRssParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -99,6 +100,73 @@ class ChannelAvatarParsingTest {
         val panel = gson.fromJson(readResource("browse/tv/2026.09.20_engagementPanel.json"), PanelResult::class.java)
 
         assertEquals("UC5A0PgkH6vndkzWBBUnRuxw", panel.content!!.getChannelId())
+    }
+
+    @Test
+    fun tvHomeTileKeepsCompactSubtitleColumnsSeparate() {
+        val separator = "  \u00a0  "
+        for ((name, count, age) in listOf(
+            Triple("Anton Petrov", "19K", "3h ago"),
+            Triple("Weights & Wonders", "331K", "2d ago")
+        )) {
+            val raw = listOf(name, count, age).joinToString(separator)
+            val tile = gson.fromJson("""{
+                "tileRenderer": {
+                    "contentType": "TILE_CONTENT_TYPE_VIDEO",
+                    "onSelectCommand": {"watchEndpoint": {"videoId": "test"}},
+                    "metadata": {"tileMetadataRenderer": {"lines": [
+                        {"lineRenderer": {"items": [{"lineItemRenderer": {"text":
+                            {"runs": [{"text": "$name"}, {"text": "$separator"},
+                                      {"text": "$count"}, {"text": "$separator"}, {"text": "$age"}]}}}]}}
+                    ]}}
+                }
+            }""", ItemWrapper::class.java)
+            val item = WrapperMediaItem(tile)
+            assertEquals(raw, item.getSecondTitle().toString())
+            val metadata = item.getVideoCardInfo()!!
+            assertEquals(name, metadata.channelName)
+            assertEquals(count, metadata.viewCount)
+            assertEquals(age, metadata.details.toString())
+        }
+    }
+
+    @Test
+    fun gridVideoInfoAndRssFallbackRetainTheirFields() {
+        val grid = gson.fromJson("""{
+            "playlistVideoRenderer": {
+                "videoId": "test",
+                "shortBylineText": {"simpleText": "Odds AnD EnDs"},
+                "videoInfo": {"runs": [{"text": "880 views"}, {"text": " • "}, {"text": "3 months ago"}]}
+            }
+        }""", ItemWrapper::class.java)
+        val gridInfo = WrapperMediaItem(grid).getVideoCardInfo()!!
+        assertEquals("Odds AnD EnDs", gridInfo.channelName)
+        assertEquals("880 views", gridInfo.viewCount)
+        assertEquals("3 months ago", gridInfo.details.toString())
+
+        val feed = """<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"
+            xmlns:media="http://search.yahoo.com/mrss/">
+          <entry><yt:videoId>test</yt:videoId><author>
+            <name>RSS channel</name>
+          </author>
+            <published>2025-01-12T15:00:00+00:00</published>
+            <media:group>
+              <media:community>
+                <media:statistics views="19000"/>
+              </media:community>
+            </media:group>
+          </entry>
+          <entry><yt:videoId>missing</yt:videoId></entry>
+        </feed>"""
+        val items = YouTubeRssParser(feed.byteInputStream()).parse()
+        val rss = items[0].videoCardInfo
+        assertEquals("RSS channel", rss.channelName)
+        assertEquals("19K", rss.viewCount)
+        assertNotNull(rss.details)
+        val missing = items[1].videoCardInfo
+        assertNull(missing.channelName)
+        assertNull(missing.viewCount)
+        assertNull(missing.details)
     }
 
     @Test

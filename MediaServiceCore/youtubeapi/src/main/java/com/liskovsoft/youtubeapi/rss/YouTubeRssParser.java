@@ -3,6 +3,7 @@ package com.liskovsoft.youtubeapi.rss;
 import android.util.Xml;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo;
 import com.liskovsoft.sharedutils.helpers.DateHelper;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.googlecommon.common.helpers.ServiceHelper;
@@ -121,6 +122,7 @@ public class YouTubeRssParser {
     private MediaItem readMediaItem() throws IOException, XmlPullParserException {
         mParser.require(XmlPullParser.START_TAG, ns, TAG_MEDIA_ITEM);
         YouTubeMediaItem item = new YouTubeMediaItem();
+        item.setViewCount(-1);
 
         while (mParser.next() != XmlPullParser.END_TAG) {
             if (mParser.getEventType() != XmlPullParser.START_TAG) {
@@ -155,10 +157,14 @@ public class YouTubeRssParser {
             }
         }
 
+        String views = item.getViewCount() >= 0 ? ServiceHelper.prettyCount(item.getViewCount()) : null;
+        String published = item.getPublishedDate() > 0
+                ? DateHelper.toShortDate(item.getPublishedDate(), true, true, false) : null;
+        item.setVideoCardInfo(new VideoCardInfo(item.getAuthor(), null, views, null, published));
         if (item.getSecondTitle() == null) {
-            item.setSecondTitle(YouTubeHelper.createInfo(
-                    item.getAuthor(), ServiceHelper.prettyCount(item.getViewCount()),
-                        DateHelper.toShortDate(item.getPublishedDate(), true, true, false)));
+            item.setSecondTitle(YouTubeHelper.createInfo(item.getAuthor(),
+                    ServiceHelper.prettyCount(Math.max(0, item.getViewCount())),
+                    DateHelper.toShortDate(item.getPublishedDate(), true, true, false)));
         }
 
         return item;
@@ -200,7 +206,7 @@ public class YouTubeRssParser {
             String name = mParser.getName();
             switch (name) {
                 case TAG_STATISTICS:
-                    item.setViewCount(Helpers.parseInt(readTagAttribute(TAG_STATISTICS, "views")));
+                    item.setViewCount(Helpers.parseInt(readTagAttribute(TAG_STATISTICS, "views"), -1));
                     mParser.next();
                     break;
                 default:

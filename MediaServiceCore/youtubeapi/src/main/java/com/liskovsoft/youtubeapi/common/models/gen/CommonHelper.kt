@@ -455,16 +455,22 @@ internal fun ItemWrapper.readVideoCardInfo(): VideoCardInfo? {
     getVideoItem()?.let { video ->
         val bylines = listOfNotNull(video.ownerText, video.shortBylineText, video.longBylineText)
         val handle = bylines.firstNotNullOfOrNull { it.channelHandle() }
+        val name = video.getUserName() ?: video.ownerText?.getText()
         val count = video.shortViewCountText ?: video.viewCountText
-        return videoCardInfo(video.getUserName() ?: video.ownerText?.getText(), handle, count, video.isLive(),
-            YouTubeHelper.createInfo(video.getPublishedTimeText(), video.getUpcomingEventText(),
-                video.videoInfo?.getText()?.takeIf { count == null }))
+        val packed = VideoCardInfo.fromSavedSubtitle(video.videoInfo?.getText(), name, video.isLive(), video.isUpcoming())
+        return videoCardInfo(name ?: packed?.channelName, handle ?: packed?.channelHandle,
+            count, video.isLive(), YouTubeHelper.createInfo(
+                video.getPublishedTimeText() ?: packed?.details, video.getUpcomingEventText()), packed)
     }
     getTileItem()?.let { return it.readVideoCardInfo() }
     getLockupItem()?.let { item ->
         val lines = item.metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows
             .orEmpty().map { row -> row?.metadataParts.orEmpty().mapNotNull { it?.text } }
-        return readVideoCardInfo(lines, item.isLive())
+        return readVideoCardInfo(lines, item.isLive(), false)
+    }
+    getMusicItem()?.let { item ->
+        val summary = VideoCardInfo.fromSavedSubtitle(item.getViewsAndPublished(), item.getUserName(), false, false)
+        return VideoCardInfo(item.getUserName(), null, summary?.viewCount, summary?.spokenViewCount, summary?.details)
     }
     return null
 }
@@ -480,47 +486,48 @@ private fun TextItem.channelHandle(): String? = runs?.firstNotNullOfOrNull { run
 private fun TileItem.readVideoCardInfo(): VideoCardInfo? {
     val lines = metadata?.tileMetadataRenderer?.lines.orEmpty().map { line ->
         line?.lineRenderer?.items.orEmpty().mapNotNull { it?.lineItemRenderer?.text }
-            .filter { it.getText()?.trim()?.let { text -> text.isNotEmpty() && text != "•" && text != "·" } == true }
     }
-    // Some Home tiles put the byline, a bare count and the age in one row.
-    // Its spoken views label distinguishes the count from an age or a live audience.
-    val inline = lines.singleOrNull()
-    if (inline != null && inline.size >= 2) {
-        val channel = inline.first()
-        val count = inline[1]
-        if (channel.getAccessibilityLabel() == null &&
-            VideoCardInfo.compactViewCount(count.getText(), count.getAccessibilityLabel()) != null) {
-            return videoCardInfo(channel.getText(), channel.channelHandle(), count, isLive(),
-                YouTubeHelper.createInfo(*inline.drop(2).map { it.getText() }.toTypedArray()))
-        }
-    }
-    return readVideoCardInfo(lines, isLive())
+    return readVideoCardInfo(lines, isLive(), isUpcoming())
 }
 
-private fun readVideoCardInfo(rows: List<List<TextItem>>, live: Boolean): VideoCardInfo? {
-    val lines = rows.filter { it.isNotEmpty() }
-    val byline = lines.firstOrNull()?.singleOrNull()?.takeIf {
-        // A channel byline is a separate line without a count accessibility label.
+private fun readVideoCardInfo(rows: List<List<TextItem>>, live: Boolean, upcoming: Boolean): VideoCardInfo? {
+    val packed = rows.firstNotNullOfOrNull { row ->
+        // The separator can be its own line item or a run inside one text item.
+        VideoCardInfo.fromCompactSubtitle(row.mapNotNull { it.getText() }.joinToString(" "), live, upcoming)
+    }
+    val lines = rows.map { row ->
+        row.filter { it.getText()?.trim()?.let { text ->
+            text.isNotEmpty() && text != "•" && text != "·" && text != "\u00a0" &&
+                !VideoCardInfo.hasCompactSeparator(text)
+        } == true }
+    }.filter { it.isNotEmpty() }
+    val firstLine = lines.firstOrNull()?.singleOrNull()
+    val byline = firstLine?.takeIf {
         it.channelHandle() != null || it.runs.orEmpty().any { run ->
             run?.navigationEndpoint?.browseEndpoint?.browseId?.startsWith("UC") == true
-        } || lines.size > 1 && it.getAccessibilityLabel() == null &&
-            it.toString().trim().firstOrNull()?.isDigit() == false
+        } || packed == null && lines.size > 1 && it.getAccessibilityLabel() == null &&
+            !VideoCardInfo.isMetadata(it.getText()) && it.toString().trim().firstOrNull()?.isDigit() == false
     }
     val metadata = if (byline == null) lines.flatten() else lines.drop(1).flatten()
-    val count = metadata.firstOrNull()?.takeIf {
-        // TV tiles mark the localized view/watch count with an accessibility label.
-        it.getAccessibilityLabel()?.any(Char::isDigit) == true && it.toString().any(Char::isDigit)
+    val count = metadata.firstOrNull { item ->
+        val text = item.getText()
+        VideoCardInfo.compactViewCount(text) != null || VideoCardInfo.isBareViewCount(text) &&
+            VideoCardInfo.compactViewCount(item.getAccessibilityLabel()) != null
     }
-    if (byline == null && count == null) return null
-    return videoCardInfo(byline?.getText(), byline?.channelHandle(), count, live,
-        YouTubeHelper.createInfo(*metadata.filter { it !== count }.map { it.getText() }.toTypedArray()))
+    if (packed != null) {
+        return videoCardInfo(byline?.getText() ?: packed.channelName, byline?.channelHandle(),
+            count, live, packed.details, packed)
+    }
+    val details = YouTubeHelper.createInfo(*metadata.filter { it !== count }.map { it.getText() }.toTypedArray())
+    return videoCardInfo(byline?.getText(), byline?.channelHandle(), count, live, details)
 }
 
 private fun videoCardInfo(name: String?, handle: String?, count: TextItem?, live: Boolean,
-                          details: CharSequence?): VideoCardInfo {
+                          details: CharSequence?, packed: VideoCardInfo? = null): VideoCardInfo {
     val label = count?.getText()
     val spoken = count?.getAccessibilityLabel() ?: label
     return VideoCardInfo(name, handle,
-        label?.takeUnless { live }, spoken?.takeUnless { live },
+        label?.takeUnless { live } ?: packed?.viewCount,
+        spoken?.takeUnless { live } ?: packed?.spokenViewCount,
         if (live) YouTubeHelper.createInfo(spoken, details) else details)
 }

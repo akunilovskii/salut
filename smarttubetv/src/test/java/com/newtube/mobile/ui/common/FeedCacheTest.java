@@ -5,6 +5,8 @@ import static org.junit.Assert.assertSame;
 
 import android.app.Application;
 
+import com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo;
+import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 
@@ -44,6 +46,28 @@ public class FeedCacheTest {
 
         assertEquals(300, repainted.size());
         assertSame("the same cards, in order", grid.get(299), repainted.get(299));
+    }
+
+    @Test
+    public void cachedCardsRetainStructuredAndLegacyFooterFields() throws Exception {
+        Video video = Video.from("video");
+        video.channelHandle = "@synced";
+        video.author = "Канал";
+        video.isUpcoming = true;
+        video.cardInfo = new VideoCardInfo("Канал", "@feed", null, null, "Премьера завтра");
+        Video restored = FeedCache.decodeSnapshot(FeedCache.encodeSnapshot(List.of(video)).toString()).get(0);
+        assertEquals("@synced", restored.channelHandle);
+        assertEquals("Канал", restored.author);
+        assertEquals(true, restored.isUpcoming);
+        assertEquals("@feed", restored.cardInfo.channelHandle);
+        assertEquals("Премьера завтра", restored.cardInfo.details);
+
+        video.secondTitle = "Канал • 249\u00a0тыс. просмотров • 1 день назад";
+        Video legacy = FeedCache.decodeSnapshot(Helpers.mergeList(List.of(video))).get(0);
+        VideoCardInfo metadata = VideoCardInfo.fromSavedSubtitle(legacy.getSecondTitle(), legacy.author, false, false);
+        assertEquals("Канал", metadata.channelName);
+        assertEquals("249\u00a0тыс. просмотров", metadata.viewCount);
+        assertEquals("1 день назад", metadata.details);
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.annotation.Nullable;
 
 import com.liskovsoft.mediaserviceinterfaces.data.FeedbackEndpoint;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.youtubeapi.browse.v1.models.grid.GridTab;
@@ -89,6 +90,17 @@ public class YouTubeMediaItem implements MediaItem {
         return null;
     }
 
+    private VideoCardInfo mCardInfo;
+
+    @Override
+    public VideoCardInfo getVideoCardInfo() {
+        return mCardInfo;
+    }
+
+    public void setVideoCardInfo(VideoCardInfo cardInfo) {
+        mCardInfo = cardInfo;
+    }
+
     public static YouTubeMediaItem from(TileItem item) {
         YouTubeMediaItem video = new YouTubeMediaItem();
 
@@ -128,6 +140,11 @@ public class YouTubeMediaItem implements MediaItem {
         video.mPercentWatched = item.getPercentWatched();
         video.mStartTimeSeconds = item.getStartTimeSeconds();
         video.mAuthor = item.getUserName();
+        video.mCardInfo = VideoCardInfo.fromCompactSubtitle(item.getViewCountText(), item.isLive(), item.isUpcoming());
+        if (video.mCardInfo == null) {
+            video.mCardInfo = VideoCardInfo.fromSavedSubtitle(video.mSecondTitle, video.mAuthor,
+                    item.isLive(), item.isUpcoming());
+        }
         video.mVideoPreviewUrl = item.getRichThumbnailUrl();
         video.mIsLive = item.isLive();
         video.mIsShorts = item.isShorts();
@@ -165,6 +182,13 @@ public class YouTubeMediaItem implements MediaItem {
         video.mPercentWatched = item.getPercentWatched();
         video.mStartTimeSeconds = item.getStartTimeSeconds();
         video.mAuthor = Helpers.toString(item.getUserName());
+        String channelUrl = item.getCanonicalChannelUrl();
+        String handle = channelUrl != null && channelUrl.startsWith("/@") ? channelUrl.substring(1) : null;
+        String views = Helpers.toString(item.getShortViewCountText() != null
+                ? item.getShortViewCountText() : item.getViewCountText());
+        video.mCardInfo = new VideoCardInfo(video.mAuthor, handle,
+                item.isLive() || item.isUpcoming() ? null : views, null,
+                YouTubeHelper.createInfo(item.isLive() ? views : null, item.getPublishedDate(), item.getUpcomingEventText()));
         video.mVideoPreviewUrl = item.getRichThumbnailUrl();
         video.mIsLive = item.isLive();
         video.mIsUpcoming = item.isUpcoming();
