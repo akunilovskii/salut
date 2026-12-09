@@ -138,7 +138,6 @@ public class PlaylistHeaderAdapter extends RecyclerView.Adapter<PlaylistHeaderAd
 
     static class HeaderHolder extends RecyclerView.ViewHolder {
         private final LinearLayout mCoverGrid;
-        private final ImageView mBackdrop;
         private final TextView mTitle;
         private final TextView mMeta;
         private final MaterialButton mPlayAll;
@@ -146,14 +145,12 @@ public class PlaylistHeaderAdapter extends RecyclerView.Adapter<PlaylistHeaderAd
         private final ImageButton mSearchButton;
         private final EditText mSearchField;
         private List<String> mBoundCovers = Collections.emptyList();
-        private String mBoundBackdrop;
         private boolean mBindingSearch;
 
         HeaderHolder(@NonNull View itemView, PlaylistHeaderAdapter adapter, Callbacks callbacks) {
             super(itemView);
 
             mCoverGrid = itemView.findViewById(R.id.mobile_playlist_cover_grid);
-            mBackdrop = itemView.findViewById(R.id.mobile_channel_uploads_backdrop);
             mTitle = itemView.findViewById(R.id.mobile_channel_uploads_header_title);
             mMeta = itemView.findViewById(R.id.mobile_channel_uploads_header_meta);
             mPlayAll = itemView.findViewById(R.id.mobile_channel_uploads_header_play_all);
@@ -227,10 +224,6 @@ public class PlaylistHeaderAdapter extends RecyclerView.Adapter<PlaylistHeaderAd
 
             String firstCover = coverUrls.isEmpty() ? playlist.getCardImageUrl() : coverUrls.get(0);
             bindCovers(coverUrls.isEmpty() ? Collections.singletonList(firstCover) : coverUrls);
-            if (!TextUtils.equals(firstCover, mBoundBackdrop)) {
-                mBoundBackdrop = firstCover;
-                Glide.with(itemView).load(firstCover).centerCrop().into(mBackdrop);
-            }
         }
 
         private void bindCovers(List<String> covers) {

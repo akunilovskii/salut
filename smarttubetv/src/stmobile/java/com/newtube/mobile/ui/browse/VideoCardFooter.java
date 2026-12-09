@@ -11,24 +11,45 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.ui.common.MetaSeparator;
 
-final class VideoCardFooter {
+public final class VideoCardFooter {
     private final TextView mName;
     private final TextView mMeta;
     private final View mIdentity;
 
     VideoCardFooter(View card) {
-        mName = card.findViewById(R.id.video_channel_name);
-        mMeta = card.findViewById(R.id.video_meta);
-        mIdentity = card.findViewById(R.id.video_channel_identity);
+        this(card.findViewById(R.id.video_channel_name), card.findViewById(R.id.video_meta),
+                card.findViewById(R.id.video_channel_identity));
+    }
+
+    public VideoCardFooter(TextView name, TextView meta, View identity) {
+        mName = name;
+        mMeta = meta;
+        mIdentity = identity;
         ViewCompat.setScreenReaderFocusable(mMeta, true);
     }
 
     void bind(Video video) {
         boolean singleVideo = VideoCardAdapter.VideoViewHolder.hasChannelAvatar(video);
+        bind(video, singleVideo, false);
+    }
+
+    public void bindPlaylistVideo(Video video) {
+        bind(video, video.hasVideo(), true);
+    }
+
+    private void bind(Video video, boolean singleVideo, boolean playlistRow) {
         String author = legacyName(video);
         VideoCardInfo info = singleVideo && video.downloadId == null ? video.cardInfo : null;
-        if (info == null && singleVideo && video.downloadId == null) {
-            info = VideoCardInfo.fromSavedSubtitle(video.getSecondTitle(), author, video.isLive, video.isUpcoming);
+        if (singleVideo && video.downloadId == null && (info == null || playlistRow)) {
+            VideoCardInfo saved = VideoCardInfo.fromSavedSubtitle(video.getSecondTitle(),
+                    first(info == null ? null : info.channelName, author), video.isLive, video.isUpcoming);
+            if (info == null) {
+                info = saved;
+            } else if (saved != null) {
+                info = new VideoCardInfo(first(info.channelName, saved.channelName), info.channelHandle,
+                        first(info.viewCount, saved.viewCount), first(info.spokenViewCount, saved.spokenViewCount),
+                        TextUtils.isEmpty(info.details) ? saved.details : info.details);
+            }
         }
         String name = singleVideo ? first(video.channelHandle, info == null ? null : info.channelHandle,
                 info == null ? null : info.channelName, author) : null;
@@ -40,6 +61,9 @@ final class VideoCardFooter {
             details = TextUtils.isEmpty(video.getSecondTitle()) ? video.getAuthor() : video.getSecondTitle();
         } else if (video.downloadId != null) {
             details = downloadStatus(video.getSecondTitle(), author);
+        } else if (playlistRow && name == null && TextUtils.isEmpty(details)
+                && (info == null || TextUtils.isEmpty(info.viewCount))) {
+            details = video.getSecondTitle();
         }
 
         String views = info == null ? null : info.viewCount;

@@ -5,20 +5,8 @@
     android:id="@+id/mobile_channel_uploads_header"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="?attr/newtubeColorBackground"
     android:paddingBottom="4dp">
-
-    <ImageView
-        android:id="@+id/mobile_channel_uploads_backdrop"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0.22"
-        android:contentDescription="@null"
-        android:scaleType="centerCrop" />
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/mobile_playlist_header_scrim" />
 
     <LinearLayout
         android:layout_width="match_parent"
