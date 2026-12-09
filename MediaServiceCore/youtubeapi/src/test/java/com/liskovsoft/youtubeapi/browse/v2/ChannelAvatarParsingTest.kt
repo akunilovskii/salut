@@ -1,8 +1,6 @@
 package com.liskovsoft.youtubeapi.browse.v2
 
 import com.google.gson.Gson
-import com.liskovsoft.youtubeapi.common.models.gen.ItemWrapper
-import com.liskovsoft.youtubeapi.common.models.impl.mediaitem.WrapperMediaItem
 import com.liskovsoft.youtubeapi.browse.v2.gen.BrowseResultTV
 import com.liskovsoft.youtubeapi.browse.v2.gen.MusicChannelHeaderResult
 import com.liskovsoft.youtubeapi.browse.v2.gen.getAvatarUrl
