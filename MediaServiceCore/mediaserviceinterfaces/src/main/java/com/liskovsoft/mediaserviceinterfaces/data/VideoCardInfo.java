@@ -107,7 +107,7 @@ public final class VideoCardInfo {
             if (part == null || part.equals(author) || hasCompactSeparator(part)) continue;
             if (!live && !upcoming && compactViewCount(part) != null) {
                 count = part;
-            } else if (AGE.matcher(part).matches() || (live || upcoming) && isStatus(part)) {
+            } else {
                 details = joinDetails(details, part);
             }
         }
