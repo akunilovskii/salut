@@ -457,7 +457,7 @@ internal fun ItemWrapper.readVideoCardInfo(): VideoCardInfo? {
         val handle = bylines.firstNotNullOfOrNull { it.channelHandle() }
         val name = video.getUserName() ?: video.ownerText?.getText()
         val count = video.shortViewCountText ?: video.viewCountText
-        val packed = VideoCardInfo.fromCompactSubtitle(video.videoInfo?.getText(), video.isLive(), video.isUpcoming())
+        val packed = VideoCardInfo.fromSavedSubtitle(video.videoInfo?.getText(), name, video.isLive(), video.isUpcoming())
         return videoCardInfo(name ?: packed?.channelName, handle ?: packed?.channelHandle,
             count, video.isLive(), YouTubeHelper.createInfo(
                 video.getPublishedTimeText() ?: packed?.details, video.getUpcomingEventText()), packed)

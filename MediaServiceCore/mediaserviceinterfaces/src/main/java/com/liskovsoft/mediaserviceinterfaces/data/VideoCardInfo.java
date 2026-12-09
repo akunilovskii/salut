@@ -6,7 +6,10 @@ import java.util.regex.Pattern;
 /** The original, localized fields of a feed video, before they become a single subtitle. */
 public final class VideoCardInfo {
     private static final String SPACE = "[\\p{Z}\\s\\p{Cf}]";
-    private static final String NUMBER = "[\\p{Nd}]+(?:[.,'’\\u066B\\u066C\\u00A0\\u202F ][\\p{Nd}]+)*";
+    private static final String DIGIT = "\\p{Nd}";
+    private static final String NUMBER = "(?:" + DIGIT + "+|" + DIGIT + "{1,3}"
+            + "(?:[.,'’\\u066C\\u00A0\\u202F ]" + DIGIT + "{3})+)"
+            + "(?:[.,\\u066B]" + DIGIT + "{1,2})?";
     private static final String SCALE = "[KMBT]|thousand|million|billion|Tr|N|тыс\\.?|млн\\.?|млрд\\.?|"
             + "tys\\.?|mln|mil|mi|Mio\\.?|Mrd\\.?|ألف|مليون|مليار|हज़ार|लाख|करोड़|[万萬亿億만억천]";
     private static final String MAGNITUDE = NUMBER + "(?:" + SPACE + "?(?:" + SCALE + "))?";
@@ -49,20 +52,39 @@ public final class VideoCardInfo {
     public static VideoCardInfo fromCompactSubtitle(CharSequence subtitle, boolean live, boolean upcoming) {
         if (subtitle == null) return null;
         String[] fields = COMPACT_SEPARATOR.split(subtitle, -1);
+        if (fields.length == 2) {
+            return fromTwoColumns(field(fields[0]), field(fields[1]), live, upcoming);
+        }
         if (fields.length != 3) return null;
         String name = field(fields[0]);
         String metric = field(fields[1]);
         String details = field(fields[2]);
-        if (metric == null) {
-            if (details == null || !AGE.matcher(details).matches()) return null;
-        } else if (live || upcoming) {
-            // The middle column is watching or schedule/status text for these item types.
-            details = details == null ? metric : metric + " • " + details;
+        if (metric != null && (live || upcoming)) {
+            details = joinDetails(metric, details);
             metric = null;
-        } else if (compactViewCount(metric) == null && !isBareViewCount(metric)) {
-            return null;
+        } else if (metric != null && !isViewColumn(metric)) {
+            // The other columns still carry their explicitly positioned fields.
+            metric = null;
         }
         return new VideoCardInfo(name, null, metric, null, details);
+    }
+
+    private static VideoCardInfo fromTwoColumns(String lead, String tail, boolean live, boolean upcoming) {
+        if (tail == null) return null;
+        boolean leadingCount = isViewColumn(lead);
+        String name = lead == null || leadingCount || isMetadata(lead) || isStatus(lead)
+                || lead.matches("\\p{Nd}[\\p{Nd}\\p{P}\\p{Z}]*") ? null : lead;
+        if (AGE.matcher(tail).matches()) {
+            return new VideoCardInfo(name, null, !live && !upcoming && leadingCount ? lead : null,
+                    null, live && isStatus(lead) ? joinDetails(lead, tail) : tail);
+        }
+        if ((live || upcoming) && isStatus(tail)) {
+            return new VideoCardInfo(name, null, null, null, tail);
+        }
+        if (!live && !upcoming && name != null && isViewColumn(tail)) {
+            return new VideoCardInfo(name, null, tail, null, null);
+        }
+        return null;
     }
 
     /** Recover only recognizable fields from older saved subtitle text. */
@@ -76,11 +98,25 @@ public final class VideoCardInfo {
             if (part == null || part.equals(author) || hasCompactSeparator(part)) continue;
             if (!live && !upcoming && compactViewCount(part) != null) {
                 count = part;
-            } else if (AGE.matcher(part).matches() || (live || upcoming) && part.matches("(?iu).*(?:watching|scheduled|premieres|starts).*")) {
-                details = details == null ? part : details + " • " + part;
+            } else if (AGE.matcher(part).matches() || (live || upcoming) && isStatus(part)) {
+                details = joinDetails(details, part);
             }
         }
         return new VideoCardInfo(null, null, count, null, details);
+    }
+
+    private static boolean isViewColumn(String text) {
+        return isBareViewCount(text) || compactViewCount(text) != null;
+    }
+
+    private static boolean isStatus(String text) {
+        return text != null && text.matches("(?iu)(?:\\p{Nd}.* watching(?: now)?|(?:scheduled|premieres?|starts?)(?: .*|$))");
+    }
+
+    private static String joinDetails(String left, String right) {
+        if (left == null) return right;
+        if (right == null) return left;
+        return left + " • " + right;
     }
 
     private static String field(String raw) {

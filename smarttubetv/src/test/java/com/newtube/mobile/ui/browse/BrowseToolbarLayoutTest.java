@@ -113,6 +113,18 @@ public class BrowseToolbarLayoutTest {
             assertNull(meta.getContentDescription());
 
             video.cardInfo = null;
+            video.secondTitle = "Anton Petrov  \u00a0  3h ago";
+            footer.bind(video);
+            assertEquals("Anton Petrov", channel.getText().toString());
+            assertEquals("3h ago", meta.getText().toString());
+            assertNull(meta.getCompoundDrawablesRelative()[0]);
+
+            video.secondTitle = "Anton Petrov  \u00a0  03.12.2026  \u00a0  3h ago";
+            footer.bind(video);
+            assertEquals("Anton Petrov", channel.getText().toString());
+            assertEquals("3h ago", meta.getText().toString());
+            assertNull(meta.getCompoundDrawablesRelative()[0]);
+
             video.secondTitle = "93:14  \u00a0  Yesterday";
             footer.bind(video);
             assertEquals(View.GONE, channel.getVisibility());
