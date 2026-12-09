@@ -27,6 +27,7 @@ import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.newtube.mobile.ui.common.ChannelAvatars;
 import com.newtube.mobile.ui.playback.PlayerTransitionBridge;
 import com.newtube.mobile.ui.playback.RelatedVideoAdapter;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelPresenter;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
@@ -672,7 +673,11 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
          * either; a mix's menu names no channel), nor has a channel row.
          */
         static boolean hasChannelAvatar(Video video) {
-            return video.videoId != null && !video.hasPlaylist();
+            // A music video tile may open a radio playlist with no separate video ID.
+            if (video.hasPlaylist()) {
+                return video.itemType == MediaItem.TYPE_VIDEO && video.cardInfo != null && !video.isMix();
+            }
+            return video.hasVideo();
         }
 
         public void unbind() {
