@@ -5,6 +5,8 @@ import com.liskovsoft.youtubeapi.browse.v2.gen.BrowseResultTV
 import com.liskovsoft.youtubeapi.browse.v2.gen.MusicChannelHeaderResult
 import com.liskovsoft.youtubeapi.browse.v2.gen.getAvatarUrl
 import com.liskovsoft.youtubeapi.browse.v2.gen.getTabs
+import com.liskovsoft.youtubeapi.common.models.gen.ItemWrapper
+import com.liskovsoft.youtubeapi.common.models.impl.mediaitem.WrapperMediaItem
 import com.liskovsoft.youtubeapi.panel.gen.PanelResult
 import com.liskovsoft.youtubeapi.panel.getChannelId
 import org.junit.Assert.assertEquals
@@ -77,6 +79,34 @@ class ChannelAvatarParsingTest {
         val panel = gson.fromJson(readResource("browse/tv/2026.09.20_engagementPanel.json"), PanelResult::class.java)
 
         assertEquals("UC5A0PgkH6vndkzWBBUnRuxw", panel.content!!.getChannelId())
+    }
+
+    @Test
+    fun tvHomeTileKeepsCompactSubtitleColumnsSeparate() {
+        val separator = "  \u00a0  "
+        for ((name, count, age) in listOf(
+            Triple("Anton Petrov", "19K", "3h ago"),
+            Triple("Weights & Wonders", "331K", "2d ago")
+        )) {
+            val raw = listOf(name, count, age).joinToString(separator)
+            val tile = gson.fromJson("""{
+                "tileRenderer": {
+                    "contentType": "TILE_CONTENT_TYPE_VIDEO",
+                    "onSelectCommand": {"watchEndpoint": {"videoId": "test"}},
+                    "metadata": {"tileMetadataRenderer": {"lines": [
+                        {"lineRenderer": {"items": [{"lineItemRenderer": {"text":
+                            {"runs": [{"text": "$name"}, {"text": "$separator"},
+                                      {"text": "$count"}, {"text": "$separator"}, {"text": "$age"}]}}}]}}
+                    ]}}
+                }
+            }""", ItemWrapper::class.java)
+            val item = WrapperMediaItem(tile)
+            assertEquals(raw, item.getSecondTitle().toString())
+            val metadata = item.getVideoCardInfo()!!
+            assertEquals(name, metadata.channelName)
+            assertEquals(count, metadata.viewCount)
+            assertEquals(age, metadata.details.toString())
+        }
     }
 
     @Test

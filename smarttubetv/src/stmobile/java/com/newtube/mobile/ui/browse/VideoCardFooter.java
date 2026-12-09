@@ -11,21 +11,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.ui.common.MetaSeparator;
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 final class VideoCardFooter {
-    // Only replace a known views label after a complete count, including its magnitude.
-    private static final Pattern COUNT = Pattern.compile(
-            "[\\p{Z}\\s\\p{Cf}]*([\\p{Nd}]+(?:[.,'’\\u066B\\u066C\\u00A0\\u202F ][\\p{Nd}]+)*"
-                    + "(?:[\\p{Z}\\s]?(?:[KMBT]|thousand|million|billion|Tr|N|тыс\\.?|млн\\.?|млрд\\.?|"
-                    + "tys\\.?|mln|mil|mi|Mio\\.?|Mrd\\.?|ألف|مليون|مليار|हज़ार|लाख|करोड़|[万萬亿億만억천]))?)"
-                    + "(?:[\\p{Z}\\s\\p{Cf}]+(?:views?|просмотр(?:ов|а)?|перегляд(?:ів|и)?|lượt xem|"
-                    + "vistas?|visualiza(?:ção|ções)|vues?|Aufruf(?:e)?|wyświetleń|مشاهدة|مشاهدات)"
-                    + "|[\\p{Z}\\s\\p{Cf}]*(?:回視聴|次观看|次觀看|조회수|회))"
-                    + "[\\p{Z}\\s\\p{Cf}]*",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-
     private final TextView mName;
     private final TextView mMeta;
     private final View mIdentity;
@@ -39,38 +25,43 @@ final class VideoCardFooter {
 
     void bind(Video video) {
         boolean singleVideo = VideoCardAdapter.VideoViewHolder.hasChannelAvatar(video);
+        String author = legacyName(video);
         VideoCardInfo info = singleVideo && video.downloadId == null ? video.cardInfo : null;
+        if (info == null && singleVideo && video.downloadId == null) {
+            info = VideoCardInfo.fromSavedSubtitle(video.getSecondTitle(), author, video.isLive, video.isUpcoming);
+        }
         String name = singleVideo ? first(video.channelHandle, info == null ? null : info.channelHandle,
-                info == null ? null : info.channelName, legacyName(video)) : null;
+                info == null ? null : info.channelName, author) : null;
         mName.setText(name);
         mName.setVisibility(name == null ? View.GONE : View.VISIBLE);
 
-        CharSequence details = info == null ? video.getSecondTitle() : info.details;
-        if (info == null && name != null && details != null) {
-            String subtitle = details.toString().trim();
-            if (subtitle.equals(video.author)) {
-                details = null;
-            } else if (video.author != null) {
-                String prefix = video.author.trim() + " " + Video.TERTIARY_TEXT_DELIM;
-                if (subtitle.startsWith(prefix)) {
-                    details = subtitle.substring(prefix.length()).trim();
-                }
-            }
-        }
-        if (!singleVideo && TextUtils.isEmpty(details)) {
-            details = video.getAuthor();
+        CharSequence details = info != null ? info.details : null;
+        if (!singleVideo) {
+            details = TextUtils.isEmpty(video.getSecondTitle()) ? video.getAuthor() : video.getSecondTitle();
+        } else if (video.downloadId != null) {
+            details = downloadStatus(video.getSecondTitle(), author);
         }
 
-        String count = info == null || video.isLive || video.isUpcoming ? null : compactCount(info.viewCount);
-        if (info != null && count == null && !TextUtils.isEmpty(info.viewCount)) {
-            details = join(info.viewCount, details);
+        String views = info == null ? null : info.viewCount;
+        String count = video.isLive || video.isUpcoming ? null : VideoCardInfo.compactViewCount(views);
+        if (count == null && !video.isLive && !video.isUpcoming && VideoCardInfo.isBareViewCount(views)) {
+            count = views;
+        }
+        String spoken = info == null ? null : info.spokenViewCount;
+        if (count == null && views != null) {
+            details = join(views, details);
+        } else if (count != null && (TextUtils.isEmpty(spoken) || spoken.equals(count))) {
+            spoken = VideoCardInfo.isBareViewCount(views)
+                    ? mMeta.getResources().getQuantityString(R.plurals.mobile_card_spoken_views,
+                            "1".equals(count) ? 1 : 1000, count)
+                    : views;
         }
         mMeta.setCompoundDrawablesRelativeWithIntrinsicBounds(
                 count == null ? 0 : R.drawable.ic_video_card_views, 0, 0, 0);
         mMeta.setCompoundDrawablePadding(mMeta.getResources().getDimensionPixelSize(R.dimen.mobile_card_meta_icon_gap));
         mMeta.setText(join(count, details));
         mMeta.setContentDescription(count == null ? null
-                : join(first(info.spokenViewCount, info.viewCount), details));
+                : join(spoken, details));
         mMeta.setVisibility(TextUtils.isEmpty(mMeta.getText()) ? View.GONE : View.VISIBLE);
     }
 
@@ -88,13 +79,15 @@ final class VideoCardFooter {
 
     private static String legacyName(Video video) {
         // Feed wrappers can supply a badge or even the entire subtitle in the legacy author field.
-        return video.isSynced || video.mediaItem == null || video.downloadId != null ? video.author : null;
+        return (video.isSynced || video.mediaItem == null || video.downloadId != null)
+                && !VideoCardInfo.hasCompactSeparator(video.author) ? video.author : null;
     }
 
-    private static String compactCount(String label) {
-        if (label == null) return null;
-        Matcher matcher = COUNT.matcher(label);
-        return matcher.matches() ? matcher.group(1) : null;
+    private static CharSequence downloadStatus(CharSequence subtitle, String author) {
+        if (author == null || subtitle == null) return subtitle;
+        String text = subtitle.toString();
+        String prefix = author + MetaSeparator.DOT;
+        return text.startsWith(prefix) ? text.substring(prefix.length()) : text;
     }
 
     private static CharSequence join(CharSequence first, CharSequence second) {

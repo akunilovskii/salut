@@ -58,12 +58,14 @@ import io.reactivex.rxjava3.subjects.PublishSubject;
 @ConscryptMode(ConscryptMode.Mode.OFF)
 public class BrowseToolbarLayoutTest {
     @Test
+    @Config(qualifiers = "en-rUS-w411dp-h900dp-notnight-mdpi")
     public void videoCardFooterKeepsTheCompleteViewCountAndUsesAnIconOnlyForKnownLabels() {
         try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
             Activity activity = controller.get();
             activity.setTheme(R.style.Theme_NewTube);
             View card = activity.getLayoutInflater().inflate(R.layout.item_video_card, null);
             TextView meta = card.findViewById(R.id.video_meta);
+            TextView channel = card.findViewById(R.id.video_channel_name);
             VideoCardFooter footer = new VideoCardFooter(card);
             Video video = Video.from("video");
             String[][] examples = {
@@ -81,6 +83,48 @@ public class BrowseToolbarLayoutTest {
                 assertEquals(example[1] == null ? example[0] : example[1], meta.getText().toString());
                 assertEquals(example[2], meta.getContentDescription());
             }
+
+            video.cardInfo = null;
+            for (String[] example : new String[][] {
+                    {"Anton Petrov", "19K", "3h ago"},
+                    {"Weights & Wonders", "331K", "2d ago"}
+            }) {
+                video.secondTitle = String.join("  \u00a0  ", example);
+                footer.bind(video);
+                assertEquals(View.VISIBLE, channel.getVisibility());
+                assertEquals(example[0], channel.getText().toString());
+                assertEquals(example[1] + " • " + example[2], meta.getText().toString());
+                assertEquals(example[1] + " views • " + example[2], meta.getContentDescription().toString());
+                assertTrue(meta.getCompoundDrawablesRelative()[0] != null);
+            }
+
+            video.cardInfo = new VideoCardInfo("Structured channel", "@canonical", "1.2K views",
+                    "1.2 thousand views", "1 week ago");
+            footer.bind(video);
+            assertEquals("@canonical", channel.getText().toString());
+            assertEquals("1.2K • 1 week ago", meta.getText().toString());
+            assertEquals("1.2 thousand views • 1 week ago", meta.getContentDescription().toString());
+
+            video.cardInfo = new VideoCardInfo(null, null, null, null, "3h ago");
+            footer.bind(video);
+            assertEquals(View.GONE, channel.getVisibility());
+            assertEquals("3h ago", meta.getText().toString());
+            assertNull(meta.getCompoundDrawablesRelative()[0]);
+            assertNull(meta.getContentDescription());
+
+            video.cardInfo = null;
+            video.secondTitle = "93:14  \u00a0  Yesterday";
+            footer.bind(video);
+            assertEquals(View.GONE, channel.getVisibility());
+            assertEquals(View.GONE, meta.getVisibility());
+            assertNull(meta.getCompoundDrawablesRelative()[0]);
+
+            video.isLive = true;
+            video.secondTitle = "Live channel  \u00a0  255 watching now  \u00a0  ";
+            footer.bind(video);
+            assertEquals("Live channel", channel.getText().toString());
+            assertEquals("255 watching now", meta.getText().toString());
+            assertNull(meta.getCompoundDrawablesRelative()[0]);
         }
     }
 
