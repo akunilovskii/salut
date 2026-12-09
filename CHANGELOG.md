@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Phone Account menu:** Tap Donate below Settings to open the project's PayPal page in your browser or the PayPal app.
+
 - **Phone video cards:** Full-size cards show a two-line title above the channel, details, and the existing quick actions. Tap the title to play or the channel avatar or name to open the channel when available. A small play outline marks view counts, and screen readers still announce views. Live cards retain their watching count.
 
 - **Phone video descriptions:** Open a scrollable details panel beneath the video to see the channel, available stats, and description while playback continues. Long descriptions start with a preview that adapts to line wrapping and paragraph breaks, with YouTube emphasis, links, and timestamps preserved in both views. Tap a hashtag to search for it across Salut. The watch subtitle separates metrics with spaces. Close the panel to return to the same spot on the watch page. Shortened descriptions fade into the card above the disclosure. Expanded descriptions keep the same wrapping, and the chapter rail opens the chapter list or seeks directly. When the playback response omits broadcast times, the phone checks YouTube’s watch page in the background. Completed broadcasts switch from relative time to a calendar date after 24 hours and label an end estimated from the archived duration.
