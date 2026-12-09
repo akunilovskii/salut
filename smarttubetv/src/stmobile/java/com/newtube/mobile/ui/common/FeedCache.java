@@ -2,10 +2,15 @@ package com.newtube.mobile.ui.common;
 
 import android.content.Context;
 
+import com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -200,8 +205,8 @@ public final class FeedCache {
         File tmp = new File(dir, sectionId + ".tmp");
         File target = new File(dir, sectionId + ".snap");
         try (Writer out = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
-            out.write(Helpers.mergeList(videos)); // one Video.toString per item, %AR%-joined
-        } catch (IOException | RuntimeException e) {
+            out.write(encodeSnapshot(videos).toString());
+        } catch (IOException | JSONException | RuntimeException e) {
             Log.d(TAG, "Snapshot write failed for section %s: %s", sectionId, e.getMessage());
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
@@ -235,20 +240,69 @@ public final class FeedCache {
                 }
             }
             String content = new String(raw, StandardCharsets.UTF_8);
-            List<Video> result = new ArrayList<>();
-            for (String spec : Helpers.splitArray(content)) {
-                Video video = Video.fromString(spec);
-                // Feed cards are videos/playlists/channels; an all-null husk means corruption.
-                if (video != null && (video.videoId != null || video.playlistId != null || video.channelId != null)) {
-                    result.add(video);
-                }
-            }
-            return result;
-        } catch (IOException | RuntimeException e) {
+            return decodeSnapshot(content);
+        } catch (IOException | JSONException | RuntimeException e) {
             Log.d(TAG, "Snapshot read failed for section %s: %s", sectionId, e.getMessage());
             //noinspection ResultOfMethodCallIgnored
             file.delete();
             return null;
+        }
+    }
+
+    static JSONArray encodeSnapshot(List<Video> videos) throws JSONException {
+        JSONArray records = new JSONArray();
+        for (Video video : videos) {
+            JSONObject record = new JSONObject();
+            record.put("video", video.toString());
+            record.put("handle", video.channelHandle);
+            record.put("author", video.author);
+            record.put("upcoming", video.isUpcoming);
+            VideoCardInfo info = video.cardInfo;
+            if (info != null) {
+                JSONObject footer = new JSONObject();
+                footer.put("name", info.channelName);
+                footer.put("handle", info.channelHandle);
+                footer.put("views", info.viewCount);
+                footer.put("spokenViews", info.spokenViewCount);
+                footer.put("details", info.details == null ? null : info.details.toString());
+                record.put("footer", footer);
+            }
+            records.put(record);
+        }
+        return records;
+    }
+
+    static List<Video> decodeSnapshot(String content) throws JSONException {
+        List<Video> result = new ArrayList<>();
+        if (!content.startsWith("[")) {
+            // Older snapshots have one Video.toString per item, separated by %AR%.
+            for (String spec : Helpers.splitArray(content)) {
+                addValidCard(result, Video.fromString(spec));
+            }
+            return result;
+        }
+        JSONArray records = new JSONArray(content);
+        for (int i = 0; i < records.length(); i++) {
+            JSONObject record = records.getJSONObject(i);
+            Video video = Video.fromString(record.getString("video"));
+            if (video == null) continue;
+            video.channelHandle = record.optString("handle", null);
+            video.author = record.optString("author", null);
+            video.isUpcoming = record.optBoolean("upcoming");
+            JSONObject footer = record.optJSONObject("footer");
+            if (footer != null) {
+                video.cardInfo = new VideoCardInfo(footer.optString("name", null),
+                        footer.optString("handle", null), footer.optString("views", null),
+                        footer.optString("spokenViews", null), footer.optString("details", null));
+            }
+            addValidCard(result, video);
+        }
+        return result;
+    }
+
+    private static void addValidCard(List<Video> result, Video video) {
+        if (video != null && (video.videoId != null || video.playlistId != null || video.channelId != null)) {
+            result.add(video);
         }
     }
 
