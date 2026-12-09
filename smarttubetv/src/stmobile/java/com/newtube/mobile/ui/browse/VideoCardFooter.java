@@ -61,6 +61,9 @@ public final class VideoCardFooter {
             details = TextUtils.isEmpty(video.getSecondTitle()) ? video.getAuthor() : video.getSecondTitle();
         } else if (video.downloadId != null) {
             details = downloadStatus(video.getSecondTitle(), author);
+        } else if (playlistRow && name == null && TextUtils.isEmpty(details)
+                && (info == null || TextUtils.isEmpty(info.viewCount))) {
+            details = video.getSecondTitle();
         }
 
         String views = info == null ? null : info.viewCount;
