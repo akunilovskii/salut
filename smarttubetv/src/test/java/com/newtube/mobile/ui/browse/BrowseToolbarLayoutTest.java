@@ -141,6 +141,31 @@ public class BrowseToolbarLayoutTest {
     }
 
     @Test
+    public void videoFooterUsesStatsWhenTheVideoTileOpensAPlaylist() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = controller.get();
+            activity.setTheme(R.style.Theme_NewTube);
+            View card = activity.getLayoutInflater().inflate(R.layout.item_video_card, null);
+            TextView channel = card.findViewById(R.id.video_channel_name);
+            TextView meta = card.findViewById(R.id.video_meta);
+            VideoCardFooter footer = new VideoCardFooter(card);
+            Video video = Video.from("video");
+            video.videoId = null;
+            video.playlistId = "radio";
+            video.itemType = MediaItem.TYPE_VIDEO;
+            video.cardInfo = new VideoCardInfo("Artist", null, "21K", "21 thousand views", "4h ago");
+
+            footer.bind(video);
+            assertEquals("Artist", channel.getText().toString());
+            assertEquals("21 thousand views • 4h ago", meta.getContentDescription().toString());
+
+            video.itemType = MediaItem.TYPE_PLAYLIST;
+            footer.bind(video);
+            assertEquals(View.GONE, channel.getVisibility());
+        }
+    }
+
+    @Test
     @Config(qualifiers = "en-rUS-w411dp-h900dp-notnight-mdpi")
     public void lightPodcastToggleShowsEnglishHintOnlyWhenActivated() {
         assertPodcastHint("Podcast mode. Videos play as audio only", R.drawable.ic_mobile_podcast_outlined);
