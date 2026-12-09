@@ -161,6 +161,12 @@ public class BrowseToolbarLayoutTest {
             assertEquals(View.GONE, channel.getVisibility());
             assertEquals(video.secondTitle, stats.getText().toString());
             assertNull(stats.getCompoundDrawablesRelative()[0]);
+
+            video.secondTitle = "Канал  \u00a0  1 день назад";
+            holder.bind(video, false, true);
+            assertEquals("Канал", channel.getText().toString());
+            assertEquals("1 день назад", stats.getText().toString());
+            assertNull(stats.getCompoundDrawablesRelative()[0]);
         }
     }
 
