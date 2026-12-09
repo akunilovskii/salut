@@ -562,12 +562,16 @@
         <item name="android:layout_marginEnd">48dp</item>
         <item name="android:background">@drawable/bg_skeleton_block</item>
     </style>
-    <!-- The loading row shares the card's 12dp inset, 36dp avatar and 8dp title gap. -->
+    <style name="MobileSkeletonFeedTitle" parent="MobileSkeletonFeedLineWide">
+        <item name="android:layout_marginStart">16dp</item>
+        <item name="android:layout_marginEnd">16dp</item>
+    </style>
     <style name="MobileSkeletonFeedTextRow">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">horizontal</item>
-        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
     </style>
     <style name="MobileSkeletonFeedAvatar">
         <item name="android:layout_width">@dimen/mobile_card_avatar_size</item>
@@ -576,8 +580,6 @@
         <item name="android:layout_marginTop">12dp</item>
         <item name="android:layout_marginEnd">8dp</item>
         <item name="android:background">@drawable/bg_comment_skeleton_avatar</item>
-        <item name="android:tag">avatar</item>
-        <item name="android:visibility">gone</item>
     </style>
     <style name="MobileSkeletonFeedText">
         <item name="android:layout_width">0dp</item>

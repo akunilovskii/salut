@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -16,13 +16,13 @@ ROOT = Path(__file__).resolve().parents[2]
 class ReleaseTrainTest(unittest.TestCase):
     def test_full_intervals_cross_month_and_year_boundaries(self):
         for day, expected in {
-            "2026-11-25": None,
-            "2026-11-26": "2026-11-26",
-            "2026-12-09": "2026-11-26",
-            "2026-12-10": "2026-12-10",
-            "2026-12-24": "2026-12-24",
-            "2027-01-06": "2026-12-24",
-            "2027-01-07": "2027-01-07",
+            "2026-12-10": None,
+            "2026-12-11": None,
+            "2026-12-12": "2026-12-12",
+            "2026-12-19": "2026-12-12",
+            "2026-12-26": "2026-12-26",
+            "2027-01-02": "2026-12-26",
+            "2027-01-09": "2027-01-09",
         }.items():
             with self.subTest(day=day):
                 result = train.period(date.fromisoformat(day))
@@ -35,9 +35,9 @@ class ReleaseTrainTest(unittest.TestCase):
                 self.assertIsNone(train.roll_changelog(changelog, "1.19.0", date(2026, 11, 26)))
 
     def test_preparation_updates_note_version_and_code_together(self):
-        identity = {"versionName": "1.18.0", "versionCode": 11800}
-        changelog = "## Unreleased\n\n- **New** details.\n  Continued.\n\n## 1.18.0\n\n- Older\n"
-        gradle = 'versionCode 11800\nversionName "1.18.0"\n'
+        identity = {"versionName": "1.19.0", "versionCode": 11900}
+        changelog = "## Unreleased\n\n- **New** details.\n  Continued.\n\n## 1.19.0\n\n- Older\n"
+        gradle = 'versionCode 11900\nversionName "1.19.0"\n'
         with TemporaryDirectory() as tmp:
             base = Path(tmp)
             files = {key: base / key for key in ("IDENTITY", "CHANGELOG", "GRADLE")}
@@ -47,25 +47,25 @@ class ReleaseTrainTest(unittest.TestCase):
                   patch.object(train, "output", side_effect=["[]", "boundary", changelog]),
                   patch.object(train, "run") as run,
                   patch.dict(os.environ, {"SALUT_RELEASE_PR_TOKEN": "test-token"})):
-                train.prepare(identity, date(2026, 11, 26))
+                train.prepare(identity, datetime.fromisoformat("2026-12-12T06:23:00+00:00"))
             self.assertEqual(json.loads(files["IDENTITY"].read_text(encoding="utf-8")), {
-                "versionName": "1.19.0", "versionCode": 11900, "releasePeriod": "2026-11-26",
+                "versionName": "1.20.0", "versionCode": 12000, "releasePeriod": "2026-12-12",
             })
             self.assertEqual(files["GRADLE"].read_text(encoding="utf-8"),
-                             'versionCode 11900\nversionName "1.19.0"\n')
-            self.assertEqual(update_manifest.parse_changelog(files["CHANGELOG"])["1.19.0"], ["New"])
+                             'versionCode 12000\nversionName "1.20.0"\n')
+            self.assertEqual(update_manifest.parse_changelog(files["CHANGELOG"])["1.20.0"], ["New"])
             changelog = files["CHANGELOG"].read_text(encoding="utf-8")
-            self.assertIn("## 1.19.0 - 2026-11-26\n", changelog)
-            notes = train.extract_release_notes(changelog, "v1.19.0")
+            self.assertIn("## 1.20.0 - 2026-12-12\n", changelog)
+            notes = train.extract_release_notes(changelog, "v1.20.0")
             self.assertEqual(notes, "- **New** details.\n  Continued.\n")
-            git.assert_called_with("push", "origin", "HEAD:refs/heads/salut/release/v1.19.0")
+            git.assert_called_with("push", "origin", "HEAD:refs/heads/salut/release/v1.20.0")
             self.assertEqual(run.call_args.args[:3], ("gh", "pr", "create"))
 
     def test_empty_period_and_open_pull_request_do_not_write(self):
         for responses in (['[{"number":25,"isDraft":true}]'], ["[]", "boundary", "## Unreleased\n\n<!-- empty -->"]):
             with (patch.object(train, "output", side_effect=responses),
                   patch.object(train, "git_remote", return_value=""), patch.object(train, "run") as run):
-                train.prepare({"versionName": "1.18.0", "versionCode": 11800}, date(2026, 12, 9))
+                train.prepare({"versionName": "1.18.0", "versionCode": 11800}, datetime.fromisoformat("2026-12-12T06:23:00+00:00"))
             run.assert_not_called()
 
     def test_minor_release_resets_patch_and_checks_previous_android_code(self):
@@ -73,11 +73,44 @@ class ReleaseTrainTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             train.next_version({"versionName": "1.19.4", "versionCode": 11900})
 
-    def test_daily_check_skips_an_already_published_period(self):
+    def test_new_release_requires_the_local_window_and_an_unused_period(self):
         identity = {"versionName": "1.19.0", "versionCode": 11900, "releasePeriod": "2026-11-26"}
-        with patch.object(train, "release_state", return_value="published"), patch.object(train, "output") as output:
-            train.prepare(identity, date(2026, 12, 9))
-            output.assert_not_called()
+        for instant, cutoff in {
+            "2026-12-10T06:23:00+00:00": None,
+            "2026-12-12T04:59:59+00:00": None,
+            "2026-12-12T06:22:59+00:00": None,
+            "2026-12-12T06:23:00+00:00": "2026-12-12",
+            "2026-12-13T06:23:00+00:00": None,
+            "2026-12-19T06:23:00+00:00": None,
+            "2026-12-26T06:23:00+00:00": "2026-12-26",
+            "2027-01-09T06:23:00+00:00": "2027-01-09",
+            "2027-03-20T05:22:59+00:00": None,
+            "2027-03-20T05:23:00+00:00": "2027-03-20",
+        }.items():
+            with (self.subTest(instant=instant),
+                  patch.object(train, "release_state", return_value="published"),
+                  patch.object(train, "output", return_value="[]"),
+                  patch.object(train, "git_remote", return_value=""),
+                  patch.object(train, "prepare_release_files", return_value=False) as files,
+                  patch.object(train, "run") as run):
+                now = datetime.fromisoformat(instant)
+                train.prepare(identity, now)
+                if cutoff:
+                    day = date.fromisoformat(cutoff)
+                    self.assertEqual(train.release_boundary(day).astimezone(timezone.utc), now)
+                    files.assert_called_once_with(identity, "1.20.0", day)
+                    files.reset_mock()
+                    train.prepare(dict(identity, releasePeriod=cutoff), now)
+                files.assert_not_called()
+                run.assert_not_called()
+
+    def test_open_release_is_recovered_outside_the_window(self):
+        identity = {"versionName": "1.19.0", "versionCode": 11900}
+        with (patch.object(train, "output", return_value='[{"number": 41}]'),
+              patch.object(train, "continue_release") as resume):
+            train.prepare(identity, datetime.fromisoformat("2026-12-11T06:23:00+00:00"))
+        resume.assert_called_once_with({"number": 41}, identity, "1.20.0",
+                                       date(2026, 12, 11), "salut/release/v1.20.0")
 
     def test_automatic_merge_requires_exact_release_head_and_successful_test(self):
         identity = {"versionName": "1.19.0", "versionCode": 11900}
@@ -150,7 +183,7 @@ class ReleaseTrainTest(unittest.TestCase):
 
     def test_merged_unpublished_release_dispatches_retry(self):
         with patch.object(train, "release_state", return_value="draft"), patch.object(train, "run") as run:
-            train.prepare({"versionName": "1.18.1", "releasePeriod": "2026-12-09"}, date(2027, 1, 6))
+            train.prepare({"versionName": "1.18.1", "releasePeriod": "2026-12-09"}, datetime.fromisoformat("2027-01-06T06:23:00+00:00"))
         run.assert_called_once_with("gh", "workflow", "run", "release.yml", "--ref", "main",
                                     "-f", "validation=release-retry")
 

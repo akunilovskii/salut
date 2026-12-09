@@ -1,5 +1,6 @@
 package com.liskovsoft.youtubeapi.common.models.gen
 
+import com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo
 import com.liskovsoft.googlecommon.common.helpers.YouTubeHelper
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
 import com.liskovsoft.sharedutils.helpers.DateHelper
@@ -448,3 +449,66 @@ internal fun PopupActionItem.getOverlayPanelRenderer() = popup?.overlaySectionRe
 
 internal fun OverlayPanelRenderer.getCommandExecutorCommand() =
     content?.overlayPanelItemListRenderer?.items?.firstNotNullOfOrNull { it?.compactLinkRenderer?.serviceEndpoint?.commandExecutorCommand }
+
+
+internal fun ItemWrapper.readVideoCardInfo(): VideoCardInfo? {
+    getVideoItem()?.let { video ->
+        val bylines = listOfNotNull(video.ownerText, video.shortBylineText, video.longBylineText)
+        val handle = bylines.firstNotNullOfOrNull { it.channelHandle() }
+        val count = video.shortViewCountText ?: video.viewCountText
+        return videoCardInfo(video.getUserName() ?: video.ownerText?.getText(), handle, count, video.isLive(),
+            YouTubeHelper.createInfo(video.getPublishedTimeText(), video.getUpcomingEventText(),
+                video.videoInfo?.getText()?.takeIf { count == null }))
+    }
+    getTileItem()?.let { return it.readVideoCardInfo() }
+    getLockupItem()?.let { item ->
+        val lines = item.metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows
+            .orEmpty().map { row -> row?.metadataParts.orEmpty().mapNotNull { it?.text } }
+        return readVideoCardInfo(lines, item.isLive())
+    }
+    return null
+}
+
+private fun TextItem.channelHandle(): String? = runs?.firstNotNullOfOrNull { run ->
+    run?.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl
+        ?.takeIf { it.startsWith("/@") && it.length > 2 }?.substring(1)
+} ?: commandRuns?.firstNotNullOfOrNull { run ->
+    run?.onTap?.innertubeCommand?.browseEndpoint?.canonicalBaseUrl
+        ?.takeIf { it.startsWith("/@") && it.length > 2 }?.substring(1)
+}
+
+private fun TileItem.readVideoCardInfo(): VideoCardInfo? {
+    val lines = metadata?.tileMetadataRenderer?.lines.orEmpty().map { line ->
+        line?.lineRenderer?.items.orEmpty().mapNotNull { it?.lineItemRenderer?.text }
+            .filter { it.getText()?.trim()?.let { text -> text.isNotEmpty() && text != "•" && text != "·" } == true }
+    }
+    return readVideoCardInfo(lines, isLive())
+}
+
+private fun readVideoCardInfo(rows: List<List<TextItem>>, live: Boolean): VideoCardInfo? {
+    val lines = rows.filter { it.isNotEmpty() }
+    val byline = lines.firstOrNull()?.singleOrNull()?.takeIf {
+        // A channel byline is a separate line without a count accessibility label.
+        it.channelHandle() != null || it.runs.orEmpty().any { run ->
+            run?.navigationEndpoint?.browseEndpoint?.browseId?.startsWith("UC") == true
+        } || lines.size > 1 && it.getAccessibilityLabel() == null &&
+            it.toString().trim().firstOrNull()?.isDigit() == false
+    }
+    val metadata = if (byline == null) lines.flatten() else lines.drop(1).flatten()
+    val count = metadata.firstOrNull()?.takeIf {
+        // TV tiles mark the localized view/watch count with an accessibility label.
+        it.getAccessibilityLabel()?.any(Char::isDigit) == true && it.toString().any(Char::isDigit)
+    }
+    if (byline == null && count == null) return null
+    return videoCardInfo(byline?.getText(), byline?.channelHandle(), count, live,
+        YouTubeHelper.createInfo(*metadata.filter { it !== count }.map { it.getText() }.toTypedArray()))
+}
+
+private fun videoCardInfo(name: String?, handle: String?, count: TextItem?, live: Boolean,
+                          details: CharSequence?): VideoCardInfo {
+    val label = count?.getText()
+    val spoken = count?.getAccessibilityLabel() ?: label
+    return VideoCardInfo(name, handle,
+        label?.takeUnless { live }, spoken?.takeUnless { live },
+        if (live) YouTubeHelper.createInfo(spoken, details) else details)
+}
