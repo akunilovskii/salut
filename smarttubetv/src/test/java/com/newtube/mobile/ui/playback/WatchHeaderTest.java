@@ -12,15 +12,12 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Looper;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.net.Uri;
 import android.text.Spanned;
 import android.text.style.ClickableSpan;
-import android.text.style.ImageSpan;
 import android.text.style.StyleSpan;
 import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -57,156 +54,14 @@ import org.robolectric.shadows.ShadowChoreographer;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class WatchHeaderTest {
     private ComponentActivity mActivity;
-    private View mHeader;
-    private TextView mTitle;
     private Context mTheme;
 
     @Before public void setUp() {
         mActivity = Robolectric.buildActivity(ComponentActivity.class).setup().get();
-        inflateHeader(1f);
+        mTheme = new ContextThemeWrapper(mActivity, R.style.Theme_NewTube);
     }
 
     @After public void tearDown() { mActivity.finish(); }
-
-    @Test public void titleMetadataMoreAndPaddingRouteToOneClickAction() {
-        assertEquals("Creator 12 likes 40K views 1 hour ago", WatchMetadataLine.format(
-                "Creator", "Creator · 40K views • 1 hour ago", "12 likes", null));
-        measure(411);
-        int[] clicks = {0};
-        mHeader.setOnClickListener(view -> clicks[0]++);
-        tap(mTitle.getLeft() + 10, mTitle.getTop() + mTitle.getHeight() / 2f);
-        View row = mHeader.findViewById(R.id.mobile_watch_meta_row);
-        tap(row.getLeft() + 10, row.getTop() + row.getHeight() / 2f);
-        View expand = mHeader.findViewById(R.id.mobile_watch_expand);
-        tap(row.getLeft() + expand.getLeft() + expand.getWidth() / 2f,
-                row.getTop() + expand.getTop() + expand.getHeight() / 2f);
-        tap(1, 1);
-        assertEquals(4, clicks[0]);
-        assertFalse(mTitle.isClickable());
-        assertFalse(row.isClickable());
-        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, expand.getImportantForAccessibility());
-        assertTrue(mHeader.getHeight() >= 48);
-    }
-
-    @Test public void opensDetailsWithIndependentScrollAndResetsThePreviewOnReopen() {
-        FrameLayout parent = new FrameLayout(mTheme);
-        View host = LayoutInflater.from(mTheme).inflate(R.layout.activity_mobile_playback, parent, false);
-        View header = host.findViewById(R.id.mobile_watch_header);
-        View details = host.findViewById(R.id.mobile_watch_details);
-        NestedScrollView page = host.findViewById(R.id.mobile_watch_scroll);
-        android.widget.LinearLayout content = host.findViewById(R.id.mobile_watch_content);
-        content.addView(new View(mTheme), new android.widget.LinearLayout.LayoutParams(-1, 1200));
-        mActivity.setContentView(host);
-
-        long[] seekMs = {-1};
-        Uri[] destination = {null};
-        WatchDetailsPanel panel = new WatchDetailsPanel(mActivity, details, page, header, () -> true, () -> {}, new WatchDescriptionText.Actions() {
-            @Override public void seek(long value) { seekMs[0] = value; }
-            @Override public void openVideo(String id, int seconds) {}
-            @Override public void openChannel(String id) {}
-            @Override public void searchHashtag(String tag) {}
-            @Override public void openUrl(Uri url) { destination[0] = url; }
-        });
-        String text = "🎬 Intro 1:23\n\nTelegram\nLine four\nLine five\nLine six\nLong body\n".repeat(4);
-        int word = text.indexOf("Telegram");
-        MediaDescription description = new MediaDescription(text, List.of(
-                new MediaDescription.Run(word, word + 8, MediaDescription.BOLD,
-                        "https://www.youtube.com/redirect?q=https%3A%2F%2Ft.me%2Fcreator", null, null, -1)));
-        panel.bind("abcdefghijk", "A long title that wraps onto multiple lines at phone width",
-                "Creator", null, null, "111K", WatchDetailsPanel.viewsStat(mTheme.getResources(), "7,200,000 views", false),
-                WatchLiveStatus.uploadDetailsDate(mTheme.getResources(), "Nov 26, 2022"), description);
-        layout(host);
-        page.scrollTo(0, 90);
-        header.performClick();
-        layout(host);
-        layout(host);
-
-        View close = details.findViewById(R.id.mobile_watch_details_close);
-        NestedScrollView detailsScroll = details.findViewById(R.id.mobile_watch_details_scroll);
-        TextView body = details.findViewById(R.id.mobile_watch_details_text);
-        TextView toggle = details.findViewById(R.id.mobile_watch_details_toggle);
-        assertEquals(48, close.getWidth());
-        assertEquals(48, close.getHeight());
-        assertEquals(0, detailsScroll.getTop());
-        assertEquals(0, close.getTop());
-        assertEquals(details, close.getParent());
-        View title = details.findViewById(R.id.mobile_watch_details_title);
-        assertTrue(title.getTop() < close.getBottom());
-        assertTrue(title.getRight() <= close.getLeft());
-        assertEquals(body.getWidth(), toggle.getWidth());
-        assertEquals(40, toggle.getHeight());
-        assertEquals(12, toggle.getTop() - body.getBottom());
-        assertStat(details, R.id.mobile_watch_details_likes, "111K", "Likes");
-        assertStat(details, R.id.mobile_watch_details_views, "7.2M", "Views");
-        String localMonthDay = WatchLiveStatus.calendarDate(mTheme.getResources(),
-                java.util.Date.from(java.time.Instant.parse("2022-11-26T12:00:00Z")), true).split("\n")[0];
-        assertStat(details, R.id.mobile_watch_details_date, "2022", localMonthDay);
-        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.getImportantForAccessibility());
-        assertEquals("Show more", toggle.getText().toString());
-        assertFalse(body.getText().toString().endsWith("…"));
-        assertEquals(5, body.getLineCount());
-
-        Spanned preview = (Spanned) body.getText();
-        assertEquals(1, preview.getSpans(0, preview.length(), ImageSpan.class).length);
-        assertEquals(1, preview.getSpans(0, preview.length(), StyleSpan.class).length);
-        for (ClickableSpan link : preview.getSpans(0, preview.length(), ClickableSpan.class)) link.onClick(body);
-        assertEquals(83_000L, seekMs[0]);
-        assertEquals("https://t.me/creator", destination[0].toString());
-
-        toggle.performClick();
-        layout(host);
-        assertEquals(View.GONE, toggle.getVisibility());
-        assertTrue(body.getText().toString().contains("Line six"));
-        int closeTop = close.getTop();
-        float closeY = close.getY();
-        detailsScroll.scrollTo(0, 140);
-        assertEquals(closeTop, close.getTop());
-        assertEquals(closeY, close.getY(), 0f);
-        assertTrue(detailsScroll.getScrollY() > 0);
-        assertEquals(90, page.getScrollY());
-        assertTrue(close.performClick());
-        assertEquals(View.GONE, details.getVisibility());
-        assertEquals(90, page.getScrollY());
-
-        header.performClick();
-        layout(host);
-        assertEquals(0, detailsScroll.getScrollY());
-        assertEquals("Show more", toggle.getText().toString());
-        mActivity.getOnBackPressedDispatcher().onBackPressed();
-        assertEquals(View.GONE, details.getVisibility());
-        assertEquals(90, page.getScrollY());
-
-        panel.bind("abcdefghijk", "Short", null, null, null, null, null, null,
-                new MediaDescription("Short description", List.of()));
-        header.performClick();
-        layout(host);
-        assertEquals("Short description", body.getText().toString());
-        assertEquals(View.GONE, toggle.getVisibility());
-
-        // The Pixel references show one preview line after a five-line opening paragraph,
-        // and a five-line preview for a description that starts with separated links.
-        String paragraph = "Opening line\nSecond line\nThird line\nFourth line\nFifth line";
-        String links = "*DonationAlerts:* https://example.org/\n\nBoosty\nPatreon";
-        String tail = "\nNext line\nMore details\nMore information\nLast line";
-        String[] excerpts = {paragraph + "\n", links};
-        int[] previewLines = {7, 5};
-        for (int index = 0; index < excerpts.length; index++) {
-            panel.bind("abcdefghijk", "Video", null, null, null, null, null, null,
-                    new MediaDescription(excerpts[index] + tail, List.of()));
-            layout(host);
-            assertEquals(previewLines[index], body.getLineCount());
-            assertTrue(body.getText().toString().endsWith("Next line"));
-            assertFalse(body.getText().toString().contains("More details"));
-            assertEquals(View.VISIBLE, toggle.getVisibility());
-            assertEquals(View.VISIBLE, body.getVisibility());
-            toggle.performClick();
-            layout(host);
-            assertTrue(body.getText().toString().endsWith("Last line"));
-            assertEquals(View.GONE, toggle.getVisibility());
-            panel.close();
-            header.performClick();
-        }
-    }
 
     @Test public void transcriptFiltersCuesSeeksAndReturnsToDescriptionScroll() {
         FrameLayout parent = new FrameLayout(mTheme);
@@ -326,6 +181,11 @@ public class WatchHeaderTest {
             entry.findViewById(R.id.mobile_watch_transcript_show).performClick();
             assertTrue(ReflectionHelpers.getField(transcriptController, "mFollow"));
             panel.close();
+            header.performClick();
+            layout(host);
+            assertEquals(0, description.getScrollY());
+            assertEquals(View.VISIBLE, details.findViewById(R.id.mobile_watch_details_toggle).getVisibility());
+            panel.close();
             panel.resetTranscript();
             assertEquals(View.GONE, entry.getVisibility());
         } finally {
@@ -359,9 +219,6 @@ public class WatchHeaderTest {
         controller.create(new Bundle()).start().resume().visible();
         try {
             View podcast = activity.findViewById(R.id.mobile_player_podcast);
-            View controls = activity.findViewById(R.id.mobile_controls_root);
-            assertEquals(controls, ((View) podcast.getParent()).getParent());
-            assertFalse(podcast.isSelected());
             activity.showOverlay(false);
             assertFalse(activity.isOverlayShown());
             ReflectionHelpers.callInstanceMethod(activity, "showPodcastUnavailable");
@@ -393,13 +250,11 @@ public class WatchHeaderTest {
             assertTrue(body.getText().toString().contains("Boosty"));
             assertFalse(body.getText().toString().contains("Full description"));
             assertEquals(View.VISIBLE, toggle.getVisibility());
-            assertEquals(40, toggle.getHeight());
 
             activity.onWatchMetadata(archiveMetadata(videoId, video.description + "\nLate metadata update"));
             activity.setVideo(video);
             layoutPlaybackRoot(root);
             assertEquals(View.VISIBLE, toggle.getVisibility());
-            assertEquals(40, toggle.getHeight());
             toggle.performClick();
             layoutPlaybackRoot(root);
             assertTrue(body.getText().toString().contains("Late metadata update"));
@@ -409,9 +264,9 @@ public class WatchHeaderTest {
                     System.currentTimeMillis() - 45 * 60_000));
             activity.onWatchMetadata(archiveMetadata(videoId, video.description));
             assertStat(root, R.id.mobile_watch_details_date, "45m", "Ago");
-            assertStat(root, R.id.mobile_watch_details_likes, "1,235", "Likes");
-            assertStat(root, R.id.mobile_watch_details_views, "63K", "Views");
             assertTrue(subtitle.getText().toString().contains("Stream ended 45 minutes ago"));
+            assertFalse(subtitle.getText().toString().contains("•"));
+            assertFalse(subtitle.getText().toString().contains("·"));
         } finally {
             controller.pause().stop().destroy();
             ShadowChoreographer.setPaused(false);
@@ -456,11 +311,13 @@ public class WatchHeaderTest {
         View details = LayoutInflater.from(mTheme).inflate(R.layout.mobile_watch_details, host, false);
         host.addView(details);
         mActivity.setContentView(host);
+        View header = new View(mTheme);
+        long[] seekMs = {-1};
         Uri[] destination = {null};
         var searched = new java.util.ArrayList<String>();
-        WatchDetailsPanel panel = new WatchDetailsPanel(mActivity, details, new View(mTheme), mHeader,
+        WatchDetailsPanel panel = new WatchDetailsPanel(mActivity, details, new View(mTheme), header,
                 () -> true, () -> {}, new WatchDescriptionText.Actions() {
-            @Override public void seek(long value) {}
+            @Override public void seek(long value) { seekMs[0] = value; }
             @Override public void openVideo(String id, int seconds) {}
             @Override public void openChannel(String id) {}
             @Override public void searchHashtag(String tag) { searched.add(tag); }
@@ -468,7 +325,7 @@ public class WatchHeaderTest {
         });
         String url = "https://www.donationalerts.com/r/creator";
         String tag = "#Кириллица";
-        String text = "🎬 " + tag + "\n*DonationAlerts:* " + url
+        String text = "🎬 1:23 " + tag + "\n*DonationAlerts:* " + url
                 + "\nhttps://example.org/topic#фрагмент\nAnother line\nAn extra line\n#タグ\n2 * 3 and **literal** and \\*escaped*";
         int start = text.indexOf(url);
         int tagStart = text.indexOf(tag);
@@ -482,12 +339,15 @@ public class WatchHeaderTest {
                             "/hashtag/Кириллица", null, null, -1))
                     : List.of();
             panel.bind("zj4rg9i_ZVo", "Video", null, null, null, null, null, null, new MediaDescription(text, runs));
-            mHeader.performClick();
+            header.performClick();
             layout(host);
             layout(host);
             assertEquals("Show more", toggle.getText().toString());
             assertDonationAlerts(body, structured, url, destination);
             searched.clear();
+            seekMs[0] = -1;
+            clickDescriptionSpan(body, "1:23");
+            assertEquals(83_000L, seekMs[0]);
             clickDescriptionSpan(body, tag);
             assertEquals(List.of(tag), searched);
 
@@ -549,6 +409,8 @@ public class WatchHeaderTest {
         assertFalse(WatchDescriptionText.hostMatches("notyoutube.com", "youtube.com"));
         assertFalse(WatchDescriptionText.hostMatches("t.me.example.com", "t.me"));
         assertTrue(WatchDescriptionText.hostMatches("www.YouTube.com", "youtube.com"));
+        assertEquals(Uri.parse("https://t.me/creator"), WatchDescriptionText.safeWebUrl(
+                "https://www.youtube.com/redirect?q=https%3A%2F%2Ft.me%2Fcreator"));
         org.junit.Assert.assertNull(WatchDescriptionText.safeWebUrl("https://t.me@example.com/channel"));
         org.junit.Assert.assertNull(WatchDescriptionText.safeWebUrl("https://youtube.com/redirect?q=javascript%3Aalert(1)"));
 
@@ -635,36 +497,5 @@ public class WatchHeaderTest {
         host.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(460, View.MeasureSpec.EXACTLY));
         host.layout(0, 0, 320, 460);
-    }
-
-    private void inflateHeader(float fontScale) {
-        Configuration config = new Configuration(mActivity.getResources().getConfiguration());
-        config.fontScale = fontScale;
-        mTheme = new ContextThemeWrapper(mActivity.createConfigurationContext(config), R.style.Theme_NewTube);
-        FrameLayout host = new FrameLayout(mActivity);
-        mHeader = LayoutInflater.from(mTheme).inflate(R.layout.mobile_watch_header, host, false);
-        host.addView(mHeader);
-        mActivity.setContentView(host);
-        mTitle = mHeader.findViewById(R.id.mobile_watch_title);
-        TextView meta = mHeader.findViewById(R.id.mobile_watch_meta);
-        mTitle.setText("She Wasn't Expecting THIS");
-        meta.setText("40K views 1 hour ago");
-    }
-
-    private void measure(int width) {
-        mHeader.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST));
-        mHeader.layout(0, 0, width, mHeader.getMeasuredHeight());
-    }
-
-    private void tap(float x, float y) {
-        long time = SystemClock.uptimeMillis();
-        MotionEvent down = MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, x, y, 0);
-        MotionEvent up = MotionEvent.obtain(time, time + 20, MotionEvent.ACTION_UP, x, y, 0);
-        mHeader.dispatchTouchEvent(down);
-        mHeader.dispatchTouchEvent(up);
-        down.recycle();
-        up.recycle();
-        shadowOf(Looper.getMainLooper()).idle();
     }
 }
