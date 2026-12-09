@@ -1136,7 +1136,7 @@ public class MobileBrowseActivity extends MobileActivity
 
     private void updatePlaylistHeader() {
         boolean watchLater = mCurrentSectionId == BrowseSection.WATCH_LATER_ID;
-        mAdapter.setCompact(watchLater || mCurrentSectionId == MediaGroup.TYPE_HISTORY);
+        mAdapter.setCompact(watchLater || mCurrentSectionId == MediaGroup.TYPE_HISTORY, watchLater);
         Video playlist = mCurrentSectionId == BrowseSection.WATCH_LATER_ID && mPresenter != null
                 ? mPresenter.getWatchLaterPlaylist() : null;
         if (playlist != mHeaderPlaylist) {

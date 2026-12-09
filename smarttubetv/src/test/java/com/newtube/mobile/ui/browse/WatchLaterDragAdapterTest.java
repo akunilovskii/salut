@@ -23,7 +23,7 @@ public class WatchLaterDragAdapterTest {
     @Test public void dragMoveUpdatesTheListBeforeNotifyingRecyclerView() {
         VideoCardAdapter adapter = new VideoCardAdapter(null);
         Video a = video("a"), b = video("b"), c = video("c");
-        adapter.setCompact(true);
+        adapter.setCompact(true, true);
         adapter.submitList(Arrays.asList(a, b, c));
         int[] moves = {0};
         adapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
@@ -39,7 +39,7 @@ public class WatchLaterDragAdapterTest {
     @Test public void failureRestoresTheOriginalListSynchronously() {
         VideoCardAdapter adapter = new VideoCardAdapter(null);
         Video a = video("a"), b = video("b");
-        adapter.setCompact(true);
+        adapter.setCompact(true, true);
         adapter.submitList(Arrays.asList(a, b));
         adapter.moveCompactItem(1, 0);
         boolean[] committed = {false};

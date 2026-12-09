@@ -84,7 +84,8 @@ public final class VideoCardInfo {
         if (!live && !upcoming && name != null && isViewColumn(tail)) {
             return new VideoCardInfo(name, null, tail, null, null);
         }
-        return null;
+        // A channel with a second metadata column can carry a localized age or status.
+        return name == null ? null : new VideoCardInfo(name, null, null, null, tail);
     }
 
     /** Recover only recognizable fields from older saved subtitle text. */

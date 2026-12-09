@@ -94,8 +94,14 @@
             android:textSize="15sp"
             tools:text="A related video title that can wrap onto two lines" />
 
-        <!-- Shared subtitle: "Channel • views • date" (Video.getSecondTitle()). It wraps so the
-             date remains readable in Watch later, Up next and the playback queue. -->
+        <TextView
+            android:id="@+id/related_channel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/mobile_color_on_surface_secondary"
+            android:textSize="13sp"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/related_subtitle"
             android:layout_width="match_parent"

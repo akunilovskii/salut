@@ -54,6 +54,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     private static final int VIEW_TYPE_CHANNEL = 1;
     private static final int VIEW_TYPE_COMPACT = 2;
     private boolean mCompact;
+    private boolean mPlaylistRows;
     private boolean mDragHandlesEnabled;
     private List<Video> mCompactVideos;
     private DragActions mDragActions;
@@ -207,7 +208,9 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     }
 
     @SuppressLint("NotifyDataSetChanged")
-    public void setCompact(boolean compact) {
+    public void setCompact(boolean compact, boolean playlistRows) {
+        boolean metadataChanged = mPlaylistRows != playlistRows;
+        mPlaylistRows = playlistRows;
         if (mCompact != compact) {
             if (compact) {
                 List<Video> previous = new ArrayList<>(super.getCurrentList());
@@ -221,6 +224,8 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             }
             mCompact = compact;
             notifyDataSetChanged();
+        } else if (compact && metadataChanged) {
+            notifyItemRangeChanged(0, getItemCount());
         }
     }
 
@@ -257,7 +262,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
         if (holder instanceof RelatedVideoAdapter.RelatedViewHolder) {
             Video video = getItem(position);
-            ((RelatedVideoAdapter.RelatedViewHolder) holder).bind(video, false);
+            ((RelatedVideoAdapter.RelatedViewHolder) holder).bind(video, false, mPlaylistRows);
             bindDragHandle(holder, video);
             holder.itemView.setOnLongClickListener(view ->
                     mLongClickListener != null && mLongClickListener.onVideoLongClick(video));
