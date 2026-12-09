@@ -91,9 +91,18 @@ public final class VideoCardInfo {
     public static VideoCardInfo fromSavedSubtitle(CharSequence subtitle, String author, boolean live, boolean upcoming) {
         VideoCardInfo compact = fromCompactSubtitle(subtitle, live, upcoming);
         if (compact != null || subtitle == null) return compact;
+        String[] fields = BULLET_SEPARATOR.split(subtitle);
+        if (!live && !upcoming && (fields.length == 2 || fields.length == 3)
+                && compactViewCount(field(fields[1])) != null) {
+            String byline = field(fields[0]);
+            if (byline != null && !isMetadata(byline) && !hasCompactSeparator(byline)) {
+                return new VideoCardInfo(byline, null, field(fields[1]), null,
+                        fields.length == 3 ? field(fields[2]) : null);
+            }
+        }
         String count = null;
         String details = null;
-        for (String raw : BULLET_SEPARATOR.split(subtitle)) {
+        for (String raw : fields) {
             String part = field(raw);
             if (part == null || part.equals(author) || hasCompactSeparator(part)) continue;
             if (!live && !upcoming && compactViewCount(part) != null) {
