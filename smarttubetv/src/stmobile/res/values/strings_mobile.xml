@@ -277,6 +277,7 @@
     <string name="subscribe_unsubscribe_from_channel">Subscribe or unsubscribe</string>
     <string name="share_link">Share</string>
     <string name="mobile_you_pinned">Pinned</string>
+    <string name="mobile_you_donate" translatable="false">Donate</string>
     <string name="pin_unpin_from_sidebar">Pin to You</string>
     <string name="mobile_settings_experimental">Experimental</string>
     <!-- NEWTUBE(gestures): Settings > Player, the switches for the optional player swipes (#12). -->

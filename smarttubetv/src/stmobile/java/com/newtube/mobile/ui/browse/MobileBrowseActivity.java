@@ -1511,6 +1511,8 @@ public class MobileBrowseActivity extends MobileActivity
         addYouDivider();
         addYouRow(R.drawable.ic_mobile_settings, getString(R.string.header_settings),
                 this::openSettings);
+        addYouRow(R.drawable.ic_mobile_donate, getString(R.string.mobile_you_donate),
+                () -> Helpers.openLink(this, "https://paypal.me/akunilovskii"));
     }
 
     private void addYouSectionRow(BrowseSection section) {
