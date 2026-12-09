@@ -126,9 +126,15 @@ class ChannelAvatarParsingTest {
 
         val feed = """<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"
             xmlns:media="http://search.yahoo.com/mrss/">
-          <entry><yt:videoId>test</yt:videoId><author><name>RSS channel</name></author>
+          <entry><yt:videoId>test</yt:videoId><author>
+            <name>RSS channel</name>
+          </author>
             <published>2025-01-12T15:00:00+00:00</published>
-            <media:group><media:community><media:statistics views="19000"/></media:community></media:group>
+            <media:group>
+              <media:community>
+                <media:statistics views="19000"/>
+              </media:community>
+            </media:group>
           </entry>
           <entry><yt:videoId>missing</yt:videoId></entry>
         </feed>"""
