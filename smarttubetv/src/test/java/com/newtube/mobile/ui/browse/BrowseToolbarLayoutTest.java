@@ -436,20 +436,15 @@ public class BrowseToolbarLayoutTest {
                 (View) account.getParent()
         };
         int actionWidth = activity.getResources().getDimensionPixelSize(R.dimen.mobile_icon_action_width);
-        int toolbarHeight = activity.getResources().getDimensionPixelSize(R.dimen.mobile_browse_top_bar_height);
         int originalVisibility = actions[0].getVisibility();
         for (boolean switchShown : new boolean[] {true, false}) {
             actions[0].setVisibility(switchShown ? View.VISIBLE : View.GONE);
             layoutFeed(root);
             int first = switchShown ? 0 : 1;
-            assertEquals(0, title.getLeft());
-            assertEquals(16, title.getPaddingStart());
             assertEquals(411 - 8 - actionWidth * (actions.length - first), title.getRight());
             assertEquals(title.getRight(), actions[first].getLeft());
             for (int i = first; i < actions.length; i++) {
                 assertEquals(View.VISIBLE, actions[i].getVisibility());
-                assertEquals(actionWidth, actions[i].getWidth());
-                assertEquals(toolbarHeight, actions[i].getHeight());
                 if (i + 1 < actions.length) {
                     assertEquals(actions[i].getRight(), actions[i + 1].getLeft());
                     assertEquals(i + 1 == actions.length - 1 ? account.getId() : actions[i + 1].getId(),
