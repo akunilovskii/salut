@@ -11,21 +11,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.ui.common.MetaSeparator;
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 final class VideoCardFooter {
-    // Only replace a known views label after a complete count, including its magnitude.
-    private static final Pattern COUNT = Pattern.compile(
-            "[\\p{Z}\\s\\p{Cf}]*([\\p{Nd}]+(?:[.,'’\\u066B\\u066C\\u00A0\\u202F ][\\p{Nd}]+)*"
-                    + "(?:[\\p{Z}\\s]?(?:[KMBT]|thousand|million|billion|Tr|N|тыс\\.?|млн\\.?|млрд\\.?|"
-                    + "tys\\.?|mln|mil|mi|Mio\\.?|Mrd\\.?|ألف|مليون|مليار|हज़ार|लाख|करोड़|[万萬亿億만억천]))?)"
-                    + "(?:[\\p{Z}\\s\\p{Cf}]+(?:views?|просмотр(?:ов|а)?|перегляд(?:ів|и)?|lượt xem|"
-                    + "vistas?|visualiza(?:ção|ções)|vues?|Aufruf(?:e)?|wyświetleń|مشاهدة|مشاهدات)"
-                    + "|[\\p{Z}\\s\\p{Cf}]*(?:回視聴|次观看|次觀看|조회수|회))"
-                    + "[\\p{Z}\\s\\p{Cf}]*",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-
     private final TextView mName;
     private final TextView mMeta;
     private final View mIdentity;
@@ -61,7 +47,7 @@ final class VideoCardFooter {
             details = video.getAuthor();
         }
 
-        String count = info == null || video.isLive || video.isUpcoming ? null : compactCount(info.viewCount);
+        String count = info == null || video.isLive || video.isUpcoming ? null : VideoCardInfo.compactViewCount(info.viewCount, info.spokenViewCount);
         if (info != null && count == null && !TextUtils.isEmpty(info.viewCount)) {
             details = join(info.viewCount, details);
         }
@@ -89,12 +75,6 @@ final class VideoCardFooter {
     private static String legacyName(Video video) {
         // Feed wrappers can supply a badge or even the entire subtitle in the legacy author field.
         return video.isSynced || video.mediaItem == null || video.downloadId != null ? video.author : null;
-    }
-
-    private static String compactCount(String label) {
-        if (label == null) return null;
-        Matcher matcher = COUNT.matcher(label);
-        return matcher.matches() ? matcher.group(1) : null;
     }
 
     private static CharSequence join(CharSequence first, CharSequence second) {

@@ -1,6 +1,8 @@
 package com.liskovsoft.youtubeapi.browse.v2
 
 import com.google.gson.Gson
+import com.liskovsoft.youtubeapi.common.models.gen.ItemWrapper
+import com.liskovsoft.youtubeapi.common.models.impl.mediaitem.WrapperMediaItem
 import com.liskovsoft.youtubeapi.browse.v2.gen.BrowseResultTV
 import com.liskovsoft.youtubeapi.browse.v2.gen.MusicChannelHeaderResult
 import com.liskovsoft.youtubeapi.browse.v2.gen.getAvatarUrl
@@ -68,6 +70,26 @@ class ChannelAvatarParsingTest {
         val header = gson.fromJson(readResource("browse/music/2026.10.20_channel_header_immersive.json"), MusicChannelHeaderResult::class.java)
 
         assertNotNull(header.getAvatarUrl())
+    }
+
+    @Test
+    fun homeTileKeepsTheChannelCountAndAgeFromASingleRow() {
+        val wrapper = gson.fromJson("""
+            {"tileRenderer":{"metadata":{"tileMetadataRenderer":{"lines":[{"lineRenderer":{"items":[
+                {"lineItemRenderer":{"text":{"simpleText":"Channel 42"}}},
+                {"lineItemRenderer":{"text":{"simpleText":" \u00a0 "}}},
+                {"lineItemRenderer":{}},
+                {"lineItemRenderer":{"text":{"simpleText":"21K","accessibility":{"accessibilityData":{"label":"21 thousand views"}}}}},
+                {"lineItemRenderer":{"text":{"simpleText":" \u00a0 "}}},
+                {"lineItemRenderer":{"text":{"simpleText":"4h ago","accessibility":{"accessibilityData":{"label":"4 hours ago"}}}}}
+            ]}}]}}}}
+        """.trimIndent(), ItemWrapper::class.java)
+
+        val info = requireNotNull(WrapperMediaItem(wrapper).getVideoCardInfo())
+        assertEquals("Channel 42", info.channelName)
+        assertEquals("21K", info.viewCount)
+        assertEquals("21 thousand views", info.spokenViewCount)
+        assertEquals("4h ago", info.details.toString())
     }
 
     @Test

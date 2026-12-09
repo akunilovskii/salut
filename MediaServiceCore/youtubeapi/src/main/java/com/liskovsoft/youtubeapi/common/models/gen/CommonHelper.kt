@@ -482,6 +482,18 @@ private fun TileItem.readVideoCardInfo(): VideoCardInfo? {
         line?.lineRenderer?.items.orEmpty().mapNotNull { it?.lineItemRenderer?.text }
             .filter { it.getText()?.trim()?.let { text -> text.isNotEmpty() && text != "•" && text != "·" } == true }
     }
+    // Some Home tiles put the byline, a bare count and the age in one row.
+    // Its spoken views label distinguishes the count from an age or a live audience.
+    val inline = lines.singleOrNull()
+    if (inline != null && inline.size >= 2) {
+        val channel = inline.first()
+        val count = inline[1]
+        if (channel.getAccessibilityLabel() == null &&
+            VideoCardInfo.compactViewCount(count.getText(), count.getAccessibilityLabel()) != null) {
+            return videoCardInfo(channel.getText(), channel.channelHandle(), count, isLive(),
+                YouTubeHelper.createInfo(*inline.drop(2).map { it.getText() }.toTypedArray()))
+        }
+    }
     return readVideoCardInfo(lines, isLive())
 }
 

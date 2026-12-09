@@ -22,6 +22,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.VideoCardInfo;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.BrowseSection;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsGroup;
@@ -68,6 +69,8 @@ public class BrowseToolbarLayoutTest {
             Video video = Video.from("video");
             String[][] examples = {
                     {"1 Tr lượt xem", "1 Tr", "1 triệu lượt xem"},
+                    {"21K", "21K", "21 thousand views"},
+                    {"21K", null, null},
                     {"2 million views", "2 million", "2 million views"},
                     {"1.2万回視聴", "1.2万", "1.2万回視聴"},
                     {"1 MegaX views", null, null},
@@ -81,6 +84,18 @@ public class BrowseToolbarLayoutTest {
                 assertEquals(example[1] == null ? example[0] : example[1], meta.getText().toString());
                 assertEquals(example[2], meta.getContentDescription());
             }
+            video.videoId = null;
+            video.playlistId = "radio";
+            video.itemType = MediaItem.TYPE_VIDEO;
+            video.cardInfo = new VideoCardInfo("Artist", null, "21K", "21 thousand views", "4h ago");
+            footer.bind(video);
+            TextView name = card.findViewById(R.id.video_channel_name);
+            assertEquals("Artist", name.getText().toString());
+            assertEquals("21 thousand views • 4h ago", meta.getContentDescription().toString());
+
+            video.itemType = MediaItem.TYPE_PLAYLIST;
+            footer.bind(video);
+            assertEquals(View.GONE, name.getVisibility());
         }
     }
 
