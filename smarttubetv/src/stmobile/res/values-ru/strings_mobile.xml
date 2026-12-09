@@ -461,4 +461,10 @@
     <string name="mobile_watch_transcript_unavailable">Расшифровка на этом языке недоступна</string>
     <string name="mobile_watch_transcript_no_matches">Совпадений нет</string>
     <string name="mobile_watch_transcript_close">Закрыть расшифровку</string>
+    <plurals name="mobile_card_spoken_views">
+        <item quantity="one">%s просмотр</item>
+        <item quantity="few">%s просмотра</item>
+        <item quantity="many">%s просмотров</item>
+        <item quantity="other">%s просмотра</item>
+    </plurals>
 </resources>

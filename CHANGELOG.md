@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Phone video cards:** Home cards that arrive with a compact subtitle now show the channel on its own line, with views and age below. Cards hide missing fields and keep live, upcoming, and download status distinct.
+
 - **Phone Account menu:** Tap Donate below Settings to open the project's PayPal page in your browser or the PayPal app.
 
 - **Phone video cards:** Full-size cards show a two-line title above the channel, details, and the existing quick actions. Tap the title to play or the channel avatar or name to open the channel when available. A small play outline marks view counts, and screen readers still announce views. Live cards retain their watching count.
