@@ -166,7 +166,7 @@ public class MobileChannelUploadsActivity extends MobileActivity
     private void applyHeader(Video opener) {
         boolean isPlaylist = opener != null && opener.getPlaylistId() != null;
 
-        mAdapter.setCompact(isPlaylist);
+        mAdapter.setCompact(isPlaylist, isPlaylist);
         mHeaderAdapter.setPlaylist(isPlaylist ? opener : null);
         applyToolbarTitleAlpha();
     }
