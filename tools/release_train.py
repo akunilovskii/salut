@@ -1,11 +1,12 @@
 """Prepare a biweekly release PR and resume publication of its merged revision."""
 import argparse
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+from zoneinfo import ZoneInfo
 
 from tools.release_notes import extract_release_notes
 from tools.update_manifest import version_code
@@ -15,7 +16,10 @@ CHANGELOG = Path("CHANGELOG.md")
 GRADLE = Path("smarttubetv/build.gradle")
 DIST = Path("smarttubetv/build/outputs/renamed_apks/stmobileRelease")
 NOTES = Path("build/maintenance/release-notes.md")
-FIRST_RELEASE_PERIOD = date(2026, 11, 26)
+FIRST_RELEASE_PERIOD = date(2026, 12, 12)
+LEGACY_FIRST_RELEASE_PERIOD = date(2026, 11, 26)
+RELEASE_ZONE = ZoneInfo("America/New_York")
+RELEASE_TIME = time(1, 23)
 INTERVAL = timedelta(days=14)
 
 
@@ -35,6 +39,12 @@ def git_remote(*args):
 def period(today):
     elapsed = (today - FIRST_RELEASE_PERIOD) // INTERVAL
     return FIRST_RELEASE_PERIOD + elapsed * INTERVAL if elapsed >= 0 else None
+
+
+def release_boundary(cutoff):
+    if cutoff < FIRST_RELEASE_PERIOD:
+        return datetime.combine(cutoff, time.min, timezone.utc)
+    return datetime.combine(cutoff, RELEASE_TIME, RELEASE_ZONE)
 
 
 def roll_changelog(changelog, version, release_date):
@@ -99,7 +109,7 @@ def release_files(identity, version, cutoff, changelog, gradle):
 
 def prepare_release_files(identity, version, cutoff):
     boundary = output("git", "rev-list", "--first-parent",
-                      f"--before={cutoff}T00:00:00Z", "-1", "HEAD")
+                      f"--before={release_boundary(cutoff).isoformat()}", "-1", "HEAD")
     if not boundary or not roll_changelog(output("git", "show", f"{boundary}:{CHANGELOG}"), version, cutoff):
         return False
     files = release_files(identity, version, cutoff, CHANGELOG.read_text(encoding="utf-8"),
@@ -146,7 +156,9 @@ def continue_release(pr, identity, version, cutoff, branch):
     base = output("git", "merge-base", main, head)
     # A delayed PR still belongs to its original period even when the next window opens.
     candidate = date.fromisoformat(json.loads(read_revision(head, IDENTITY))["releasePeriod"])
-    if (period(candidate) != candidate or candidate > cutoff or
+    # Accept an already-started Thursday release from before the schedule change.
+    anchor = LEGACY_FIRST_RELEASE_PERIOD if candidate < FIRST_RELEASE_PERIOD else FIRST_RELEASE_PERIOD
+    if (candidate < anchor or (candidate - anchor) % INTERVAL or candidate > cutoff or
             (identity.get("releasePeriod") and candidate <= date.fromisoformat(identity["releasePeriod"]))):
         raise ValueError("Unexpected period for the pending release")
     verify_release_branch(base, head, version, candidate)
@@ -171,7 +183,7 @@ def continue_release(pr, identity, version, cutoff, branch):
             raise ValueError("GitHub did not confirm the release merge")
 
 
-def prepare(identity, today):
+def prepare(identity, now):
     tag = "v" + identity["versionName"]
     if identity.get("releasePeriod") and release_state(tag) != "published":
         # workflow_dispatch is permitted with GITHUB_TOKEN.
@@ -179,10 +191,8 @@ def prepare(identity, today):
             "-f", "validation=release-retry")
         return
 
-    cutoff = period(today)
-    last_period = identity.get("releasePeriod")
-    if cutoff is None or (last_period and cutoff <= date.fromisoformat(last_period)):
-        return
+    local_now = now.astimezone(RELEASE_ZONE)
+    today = local_now.date()
 
     version = next_version(identity)
     branch = f"salut/release/v{version}"
@@ -192,13 +202,17 @@ def prepare(identity, today):
     if existing:
         if len(existing) != 1:
             raise ValueError("Ambiguous release pull request")
-        continue_release(existing[0], identity, version, cutoff, branch)
+        continue_release(existing[0], identity, version, today, branch)
         return
 
     ref = f"refs/heads/{branch}"
     has_branch = bool(git_remote("ls-remote", "--heads", "origin", ref))
     if not has_branch:
-        if not prepare_release_files(identity, version, cutoff):
+        last_period = identity.get("releasePeriod")
+        if (period(today) != today or local_now < release_boundary(today) or
+                (last_period and today <= date.fromisoformat(last_period))):
+            return
+        if not prepare_release_files(identity, version, today):
             return
         run("git", "add", "--", str(CHANGELOG), str(GRADLE), str(IDENTITY))
         run("git", "-c", "user.name=Salut Release", "-c",
@@ -271,7 +285,7 @@ def main():
     else:
         identity = json.loads(IDENTITY.read_text(encoding="utf-8"))
         if args.command == "prepare":
-            prepare(identity, datetime.now(timezone.utc).date())
+            prepare(identity, datetime.now(timezone.utc))
         else:
             select(identity, args.retry)
 
