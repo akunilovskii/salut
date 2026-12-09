@@ -97,6 +97,10 @@ public class YouTubeMediaItem implements MediaItem {
         return mCardInfo;
     }
 
+    public void setVideoCardInfo(VideoCardInfo cardInfo) {
+        mCardInfo = cardInfo;
+    }
+
     public static YouTubeMediaItem from(TileItem item) {
         YouTubeMediaItem video = new YouTubeMediaItem();
 
