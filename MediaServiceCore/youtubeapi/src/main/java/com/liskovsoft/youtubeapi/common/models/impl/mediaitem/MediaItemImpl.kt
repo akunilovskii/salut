@@ -21,6 +21,8 @@ internal class WrapperMediaItem(private val itemWrapper: ItemWrapper): BaseMedia
             YouTubeHelper.createInfo(subTitle)
         }
     }
+    private val cardInfo by lazy { itemWrapper.readVideoCardInfo() }
+    override fun getVideoCardInfo() = cardInfo
     override val subTitle by lazy { itemWrapper.getSubTitle() } // quality tag (e.g. 4K, LIVE) or full second title
     override val userName by lazy { itemWrapper.getUserName() }
     override val publishedTime by lazy { itemWrapper.getPublishedTime() }
