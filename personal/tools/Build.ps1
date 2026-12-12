@@ -13,10 +13,13 @@ if (-not $Native -and -not $ToolchainRoot -and $env:SALUT_BUILD_CONTAINER -ne '1
 }
 $Manifest = Get-Content -LiteralPath (Join-Path $ProjectRoot 'personal/manifest.json') -Raw | ConvertFrom-Json
 $JavaExecutable = if ($IsWindows) { 'java.exe' } else { 'java' }
-$KeyPath = Join-Path $ProjectRoot $Manifest.application.key
+$KeyPath = if ($env:SALUT_SIGNING_KEY) { $env:SALUT_SIGNING_KEY } else { Join-Path $ProjectRoot $Manifest.application.key }
 if ((Test-Path -LiteralPath $KeyPath) -and
     (Get-FileHash -LiteralPath $KeyPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Manifest.application.keyFileSha256) {
     throw 'The retained signing key changed. Restore its exact bytes before building.'
+}
+if (($GradleArguments -contains '-PsalutRelease') -and -not (Test-Path -LiteralPath $KeyPath)) {
+    throw 'Set SALUT_SIGNING_KEY to the retained release key before publishing.'
 }
 
 if (-not $ToolchainRoot) {

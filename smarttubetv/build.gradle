@@ -123,7 +123,16 @@ abstract class EmbeddedArtProfileTask extends DefaultTask {
     }
 }
 
-def salutKeyFile = rootProject.file('personal/keys/debug.keystore')
+def salutKey = System.getenv('SALUT_SIGNING_KEY')
+def salutKeyFile = rootProject.file(salutKey ?: 'personal/keys/debug.keystore')
+if (project.hasProperty('salutRelease')) {
+    def releaseIdentity = new groovy.json.JsonSlurper().parse(rootProject.file('personal/release.json'))
+    if (!salutKeyFile.isFile() || java.security.MessageDigest.getInstance('SHA-256')
+            .digest(salutKeyFile.bytes).encodeHex().toString() != releaseIdentity.keyFileSha256) {
+        throw new GradleException('Salut publication requires the retained signing identity')
+    }
+}
+
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
@@ -227,9 +236,7 @@ android {
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
-            if (project.hasProperty('salutRelease')) {
-                signingConfig = null
-            } else if (keystorePropertiesFile.exists()) {
+            if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
         }

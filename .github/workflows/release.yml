@@ -180,22 +180,36 @@ jobs:
           RELEASE_TAG: ${{ needs.release-plan.outputs.tag }}
         run: python -X utf8 -m tools.release_notes --tag "$RELEASE_TAG" --out build/maintenance/release-notes.md
       - name: Build unsigned APKs
-        shell: pwsh
+        shell: bash
+        env:
+          TAG: ${{ needs.release-plan.outputs.tag }}
         run: |
-          # Older merged revisions still require a key with -PsalutRelease.
-          $arguments = @('-PsalutRelease')
-          if (Select-String -Quiet -SimpleMatch 'SALUT_SIGNING_KEY' smarttubetv/build.gradle) {
-            if (Test-Path keystore.properties) { throw 'Unexpected signing configuration' }
-            $path = 'smarttubetv/build.gradle'
-            $source = Get-Content -Raw $path
-            $line = '            signingConfig signingConfigs.debug'
-            if ($source.Split([string[]]@($line), [StringSplitOptions]::None).Length -ne 2) {
-              throw 'Unknown legacy signing configuration'
-            }
-            [IO.File]::WriteAllText($path, $source.Replace($line, '            signingConfig = null'))
-            $arguments = @()
-          }
-          ./personal/tools/Build.ps1 -Tasks ':smarttubetv:assembleStmobileRelease' -GradleArguments $arguments
+          set -euo pipefail
+          test ! -e keystore.properties
+          test ! -L keystore.properties
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('smarttubetv/build.gradle')
+          text = path.read_text()
+          before = "if (project.hasProperty('salutRelease')) {"
+          signing = '            signingConfig signingConfigs.debug\n'
+          if text.count(before) != 1 or text.count(signing) != 1:
+              raise SystemExit("Unexpected release signing configuration")
+          text = text.replace(before, "if (project.hasProperty('salutRelease') && !project.hasProperty('salutUnsignedPreview')) {")
+          text = text.replace(signing, "            signingConfig project.hasProperty('salutUnsignedPreview') ? null : signingConfigs.debug\n")
+          path.write_text(text)
+          PY
+          bash ./gradlew --console=plain --max-workers=4 \
+            :smarttubetv:assembleStmobileRelease -PsalutRelease -PsalutUnsignedPreview
+          # CopyRenamedApks uses version and ABI metadata, stripping AGP's -unsigned suffix.
+          dist=smarttubetv/build/outputs/renamed_apks/stmobileRelease
+          shopt -s nullglob
+          apks=("$dist"/*.apk)
+          test "${#apks[@]}" = 4
+          for abi in arm64-v8a armeabi-v7a x86 universal; do
+            apk="$dist/Salut_${TAG#v}_$abi.apk"
+            test -f "$apk" && test ! -L "$apk" || exit 1
+          done
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         id: unsigned
         with:
@@ -257,6 +271,31 @@ jobs:
                 test "$(grep "certificate SHA-256 digest:" /tmp/signature)" = "Signer #1 certificate SHA-256 digest: d010882dc3856e18090e6b7fe090bca1eeac6b38f1ece4b74bed98a38fb9f13a"
                 chmod 644 "$out"
               done'
+      - name: Verify all signed variants before staging any APK
+        run: |
+          docker run --rm -i --network none --read-only --tmpfs /tmp --env TAG \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,src=$PWD/signed,dst=/signed,readonly" "$TOOLCHAIN" bash -seuo pipefail <<'VERIFY'
+          version=${TAG#v}
+          IFS=. read -r major minor patch <<< "$version"
+          code=$((10#$major * 10000 + 10#$minor * 100 + 10#$patch))
+          tools=/opt/android-sdk/build-tools/37.0.0
+          for abi in arm64-v8a armeabi-v7a x86 universal; do
+            apk="/signed/Salut_${version}_$abi.apk"
+            "$tools/zipalign" -c -P 16 4 "$apk"
+            "$tools/aapt" dump badging "$apk" > /tmp/badging
+            package=$(grep '^package: ' /tmp/badging)
+            [[ "$package " == "package: name='io.github.aleixrodriala.arc.debug' versionCode='$code' versionName='$version' "* ]]
+            if grep -q 'application-debuggable' /tmp/badging; then exit 1; fi
+            libs=$(grep '^native-code:' /tmp/badging | xargs)
+            if [[ $abi == universal ]]; then
+              [[ $libs == 'native-code: arm64-v8a armeabi-v7a' || $libs == 'native-code: armeabi-v7a arm64-v8a' ]]
+            else
+              [[ $libs == "native-code: $abi" ]]
+            fi
+            sha256sum "$apk"
+          done
+          VERIFY
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         id: signed
         with:
