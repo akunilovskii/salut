@@ -1,3 +1,4 @@
+from contextlib import chdir
 from datetime import date, datetime, timedelta, timezone
 import json
 import os
@@ -5,6 +6,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from textwrap import dedent
 from unittest.mock import call, patch
 
 from tools import release_train as train
@@ -372,3 +374,64 @@ class ReleaseTrainTest(unittest.TestCase):
             self.assertFalse(outputs.exists())
             train.select(identity, True, now)
             self.assertEqual(outputs.read_text(), "tag=v1.20.0\nrevision=original\n")
+
+    def test_empty_slot_on_first_parent_stays_empty_after_real_next_day_commit(self):
+        identity = {"versionName": "1.19.0", "versionCode": 11900}
+        with TemporaryDirectory() as tmp, chdir(tmp):
+            train.run("git", "init", "-q", "-b", "main")
+            for day, notes in ((12, ""), (13, "- New after the cutoff\n")):
+                stamp = f"2026-12-{day}T01:59:59-05:00"
+                train.CHANGELOG.write_text("## Unreleased\n\n" + notes + "\n## 1.19.0\n- Old\n")
+                train.run("git", "add", "CHANGELOG.md")
+                with patch.dict(os.environ, GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp):
+                    train.run("git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                              "commit", "-qm", str(day))
+                self.assertFalse(train.prepare_release_files(identity, "1.20.0", date(2026, 12, 12)))
+            self.assertIn("New after the cutoff", train.CHANGELOG.read_text())
+            train.GRADLE.parent.mkdir()
+            train.GRADLE.write_text('versionCode 11900\nversionName "1.19.0"\n')
+            train.IDENTITY.parent.mkdir()
+            self.assertTrue(train.prepare_release_files(identity, "1.20.0", date(2026, 12, 26)))
+            self.assertIn("## 1.20.0 - 2026-12-26", train.CHANGELOG.read_text())
+
+    def test_preview_transform_runs_only_in_ci_and_preserves_updater(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        build = workflow.split("      - name: Build unsigned APKs\n")[1].split("      - uses:")[0]
+        transform = dedent(build.split("python3 - <<'PY'\n")[1].split("\n          PY\n")[0])
+        original = train.GRADLE.read_text()
+        self.assertIn("System.getenv('SALUT_SIGNING_KEY')", original)
+        self.assertIn("releaseIdentity.keyFileSha256", original)
+        self.assertNotIn("salutUnsignedPreview", original)
+        self.assertIn("test ! -e keystore.properties", build)
+        self.assertIn(":smarttubetv:assembleStmobileRelease -PsalutRelease -PsalutUnsignedPreview", build)
+        self.assertNotIn("-Pfdroid", build)
+        self.assertIn("outputs/renamed_apks/stmobileRelease", build)
+        self.assertIn('Salut_${version}_${nameTag.get()}${abi}.apk', original)
+        with TemporaryDirectory() as tmp, chdir(tmp):
+            train.GRADLE.parent.mkdir()
+            train.GRADLE.write_text(original)
+            exec(transform, {})
+            updated = train.GRADLE.read_text()
+            self.assertIn("&& !project.hasProperty('salutUnsignedPreview')", updated)
+            self.assertIn("project.hasProperty('salutUnsignedPreview') ? null : signingConfigs.debug", updated)
+            self.assertIn(''' "IN_APP_UPDATES", project.hasProperty('fdroid') ? "false" : "true"''', updated)
+            with self.assertRaises(SystemExit):
+                exec(transform, {})
+
+    def test_local_release_build_still_mounts_and_checks_retained_key(self):
+        native = (ROOT / "personal/tools/Build.ps1").read_text()
+        linux = (ROOT / "personal/tools/Invoke-LinuxBuild.ps1").read_text()
+        for helper in (native, linux):
+            self.assertIn("$env:SALUT_SIGNING_KEY", helper)
+            self.assertIn("-PsalutRelease", helper)
+            self.assertIn("keyFileSha256", helper)
+        self.assertIn("dst=/run/salut-signing.keystore,readonly", linux)
+        self.assertIn("tools/verify_release.py", linux)
+
+    def test_signed_upload_follows_all_apk_checks(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        signer = workflow.split("\n  sign:\n")[1].split("\n  verify:\n")[0]
+        before = signer.split("uses: actions/upload-artifact@")[0]
+        for check in ("certificate SHA-256 digest:", "zipalign", "dump badging", "application-debuggable",
+                      "native-code:", "versionCode=", "versionName=", "sha256sum"):
+            self.assertIn(check, before)
