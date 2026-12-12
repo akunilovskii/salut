@@ -23,9 +23,9 @@ Source stays in your checkout; Linux build output and caches use a Docker volume
 
 For an explicit native fallback, use `-Native` with JDK 21, Android Platform 37.0 and Build Tools 37.0.0 configured through JAVA_HOME and ANDROID_HOME. Supplying `-ToolchainRoot` also selects the native toolchain. Windows/macOS native phone tests retain per-class JVM isolation. Native output and Linux volume caches are separate.
 
-Official releases require the retained signing key through SALUT_SIGNING_KEY and `-PsalutRelease`. A local release container receives that file through a read-only mount; the key is never copied into the image. Development builds use a development key and cannot replace official builds.
+Use `-PsalutRelease` to build unsigned release APKs. Development builds use a development key and cannot replace official builds.
 
-GitHub Actions uses Ubuntu 24.04 to test each push and pull request. A version tag matching personal/release.json runs the tests, builds signed release APKs, verifies their package, version and certificate, and publishes the APKs, SHA256SUMS and salut.json update feed in GitHub Releases. The maintainer supplies SALUT_SIGNING_KEY_BASE64 through GitHub Secrets. GitHub release notes contain only the tagged version section from CHANGELOG.md; Unreleased and earlier versions are excluded. See CHANGELOG.md for release history and personal/features.json for the behavior inventory.
+GitHub Actions uses Ubuntu 24.04 to test each push to main and pull request. For a merged release, an isolated offline job signs the four unsigned APKs using SALUT_SIGNING_KEY_BASE64 from GitHub Secrets. A separate job verifies package, version, ABI and certificate and creates SHA256SUMS and the salut.json update feed. Only the publication job can write the verified release to GitHub. GitHub release notes contain only the tagged version section from CHANGELOG.md; Unreleased and earlier versions are excluded. See CHANGELOG.md for release history and personal/features.json for the behavior inventory.
 
 ## License and attribution
 
