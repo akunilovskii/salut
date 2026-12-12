@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.20.0 - 2026-12-12
+
 - **Phone playlists:** Watch later and other playlist headers use a solid theme background behind the cover mosaic. Video rows show the channel separately, with views and publication date below.
 
 - **Phone video cards:** Home cards that arrive with a compact subtitle now show the channel on its own line, with views and age below. Cards hide missing fields and keep live, upcoming, and download status distinct.
