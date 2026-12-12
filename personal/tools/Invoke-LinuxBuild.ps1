@@ -30,11 +30,6 @@ if ($Action -in @('Prepare', 'Run')) {
             & (Join-Path $PSScriptRoot 'Test.ps1') -Native @Arguments
         } else {
             & (Join-Path $PSScriptRoot 'Build.ps1') -Native -Tasks $Configuration.Tasks -GradleArguments $Configuration.GradleArguments
-            if ($Configuration.GradleArguments -contains '-PsalutRelease' -and
-                $Configuration.Tasks -contains ':smarttubetv:assembleStmobileRelease') {
-                $Release = Get-Content -LiteralPath (Join-Path $ProjectRoot 'personal/release.json') -Raw | ConvertFrom-Json
-                & python -B -X utf8 (Join-Path $ProjectRoot 'tools/verify_release.py') --tag "v$($Release.versionName)" --dist (Join-Path $ProjectRoot 'smarttubetv/build/outputs/renamed_apks/stmobileRelease')
-            }
         }
         $Succeeded = $true
     } finally {
@@ -100,15 +95,6 @@ if ($Action -eq 'Build') {
     $ApkDirectory = Join-Path $ProjectRoot 'smarttubetv/build/outputs/renamed_apks'
     New-Item -ItemType Directory -Force -Path $ApkDirectory | Out-Null
     $RunArguments += @('--mount', "type=bind,src=$ApkDirectory,dst=/host-apks")
-    if ($GradleArguments -contains '-PsalutRelease') {
-        $Manifest = Get-Content -LiteralPath (Join-Path $ProjectRoot 'personal/manifest.json') -Raw | ConvertFrom-Json
-        $Key = if ($env:SALUT_SIGNING_KEY) { $env:SALUT_SIGNING_KEY } else { Join-Path $ProjectRoot $Manifest.application.key }
-        if (-not (Test-Path -LiteralPath $Key) -or
-            (Get-FileHash -LiteralPath $Key -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Manifest.application.keyFileSha256) {
-            throw 'Set SALUT_SIGNING_KEY to the retained release key.'
-        }
-        $RunArguments += @('--mount', "type=bind,src=$([IO.Path]::GetFullPath($Key)),dst=/run/salut-signing.keystore,readonly", '--env', 'SALUT_SIGNING_KEY=/run/salut-signing.keystore')
-    }
 }
 $Revision = & git -C $ProjectRoot rev-parse HEAD
 $Dirty = @(& git -C $ProjectRoot status --porcelain --untracked-files=normal).Count -ne 0

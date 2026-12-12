@@ -14,9 +14,9 @@ class BuildImageContractTest(unittest.TestCase):
         self.assertEqual(lock['recipeSha256'], hashlib.sha256(recipe).hexdigest(),
                          'Publish and qualify the changed recipe, then update its image reference.')
         workflow = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
-        jobs = dict(re.findall(r'^  (test|benchmark|release):\n(.*?)(?=^  [a-z][a-z-]*:|\Z)',
+        jobs = dict(re.findall(r'^  (test|benchmark|release|verify):\n(.*?)(?=^  [a-z][a-z-]*:|\Z)',
                                workflow, re.M | re.S))
-        self.assertEqual(set(jobs), {'test', 'benchmark', 'release'})
+        self.assertEqual(set(jobs), {'test', 'benchmark', 'release', 'verify'})
         for job, body in jobs.items():
             with self.subTest(job=job):
                 self.assertIn('    container:\n      image: ' + lock['image'] + '\n', body)
