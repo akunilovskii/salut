@@ -435,3 +435,20 @@ class ReleaseTrainTest(unittest.TestCase):
         for check in ("certificate SHA-256 digest:", "zipalign", "dump badging", "application-debuggable",
                       "native-code:", "versionCode=", "versionName=", "sha256sum"):
             self.assertIn(check, before)
+
+    def test_signer_accepts_only_stable_v_tags_and_unprefixed_apk_versions(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        step = workflow.split("      - name: Check input and pull pinned signer\n")[1]
+        checks = dedent(step.split("        run: |\n")[1].split("          mkdir signed")[0])
+        with TemporaryDirectory() as tmp:
+            unsigned = Path(tmp) / "unsigned"
+            unsigned.mkdir()
+            for abi in ("arm64-v8a", "armeabi-v7a", "x86", "universal"):
+                (unsigned / f"Salut_1.20.0_{abi}.apk").touch()
+            for tag in ("v1.20.0", "1.20.0", "v1.20", "v1.20.0-rc1", "v1x20x0"):
+                with self.subTest(tag=tag):
+                    result = subprocess.run(["bash", "-c", checks], cwd=tmp, env=dict(os.environ, TAG=tag))
+                    self.assertEqual(result.returncode == 0, tag == "v1.20.0")
+            (unsigned / "Salut_1.20.0_x86.apk").rename(unsigned / "Salut_v1.20.0_x86.apk")
+            result = subprocess.run(["bash", "-c", checks], cwd=tmp, env=dict(os.environ, TAG="v1.20.0"))
+            self.assertNotEqual(result.returncode, 0)
