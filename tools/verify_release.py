@@ -31,15 +31,20 @@ def verify(dist, tag):
     if set(dist.glob("*.apk")) != set(apks) or not all(apk.is_file() for apk in apks):
         raise ValueError("Release must contain exactly the four expected APKs")
     for apk in apks:
+        abi = apk.stem.split("_")[-1]
+        expected = {"arm64-v8a", "armeabi-v7a"} if abi == "universal" else {abi}
         badging = sdk_command("aapt", "dump", "badging", apk)
         package = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging)
         if not package or package.groups() != (identity["packageName"], str(identity["versionCode"]), version):
             raise ValueError(f"Unexpected package or version: {apk.name}")
         if "application-debuggable" in badging:
             raise ValueError(f"Public release is debuggable: {apk.name}")
+        native = re.search(r"^native-code:(.*)$", badging, re.M)
+        if not native or set(re.findall(r"'([^']+)'", native[1])) != expected:
+            raise ValueError(f"Unexpected native libraries: {apk.name}")
         signatures = sdk_command("apksigner", "verify", "--print-certs", apk)
-        digests = re.findall(r"certificate SHA-256 digest: ([0-9a-fA-F]+)", signatures)
-        if not digests or set(value.lower() for value in digests) != {identity["certificateSha256"]}:
+        digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (.*)$", signatures, re.M)
+        if [value.lower() for value in digests] != [identity["certificateSha256"]]:
             raise ValueError(f"Unexpected signing certificate: {apk.name}")
         print(f"Verified package, version and certificate: {apk.name}")
     subprocess.run([sys.executable, str(ROOT / "tools/update_manifest.py"),

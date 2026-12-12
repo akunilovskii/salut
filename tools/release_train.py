@@ -1,5 +1,6 @@
 """Prepare a biweekly release PR and resume publication of its merged revision."""
 import argparse
+import hashlib
 from datetime import date, datetime, time, timedelta, timezone
 import json
 import os
@@ -14,12 +15,12 @@ from tools.update_manifest import version_code
 IDENTITY = Path("personal/release.json")
 CHANGELOG = Path("CHANGELOG.md")
 GRADLE = Path("smarttubetv/build.gradle")
-DIST = Path("smarttubetv/build/outputs/renamed_apks/stmobileRelease")
-NOTES = Path("build/maintenance/release-notes.md")
+DIST = Path("bundle")
+NOTES = DIST / "release-notes.md"
 FIRST_RELEASE_PERIOD = date(2026, 12, 12)
 LEGACY_FIRST_RELEASE_PERIOD = date(2026, 11, 26)
 RELEASE_ZONE = ZoneInfo("America/New_York")
-RELEASE_TIME = time(1, 23)
+RELEASE_TIME = time(2)
 INTERVAL = timedelta(days=14)
 
 
@@ -45,6 +46,14 @@ def release_boundary(cutoff):
     if cutoff < FIRST_RELEASE_PERIOD:
         return datetime.combine(cutoff, time.min, timezone.utc)
     return datetime.combine(cutoff, RELEASE_TIME, RELEASE_ZONE)
+
+
+def due_period(now):
+    local = now.astimezone(RELEASE_ZONE)
+    day = local.date()
+    if local.time() < RELEASE_TIME:
+        day -= timedelta(days=1)
+    return period(day)
 
 
 def roll_changelog(changelog, version, release_date):
@@ -141,6 +150,20 @@ def authorize_release():
     os.environ["GH_TOKEN"] = token
 
 
+def validate_pending(head, identity, version, cutoff):
+    main = output("git", "rev-parse", "HEAD")
+    base = output("git", "merge-base", main, head)
+    # A delayed PR still belongs to its original period even when the next window opens.
+    candidate = date.fromisoformat(json.loads(read_revision(head, IDENTITY))["releasePeriod"])
+    # Accept an already-started Thursday release from before the schedule change.
+    anchor = LEGACY_FIRST_RELEASE_PERIOD if candidate < FIRST_RELEASE_PERIOD else FIRST_RELEASE_PERIOD
+    if (candidate < anchor or (candidate - anchor) % INTERVAL or candidate > cutoff or
+            (identity.get("releasePeriod") and candidate <= date.fromisoformat(identity["releasePeriod"]))):
+        raise ValueError("Unexpected period for the pending release")
+    verify_release_branch(base, head, version, candidate)
+    return main, base, candidate
+
+
 def continue_release(pr, identity, version, cutoff, branch):
     if pr["isDraft"]:
         return
@@ -152,16 +175,7 @@ def continue_release(pr, identity, version, cutoff, branch):
     head = output("git", "rev-parse", "FETCH_HEAD")
     if head != pr["headRefOid"]:
         return
-    main = output("git", "rev-parse", "HEAD")
-    base = output("git", "merge-base", main, head)
-    # A delayed PR still belongs to its original period even when the next window opens.
-    candidate = date.fromisoformat(json.loads(read_revision(head, IDENTITY))["releasePeriod"])
-    # Accept an already-started Thursday release from before the schedule change.
-    anchor = LEGACY_FIRST_RELEASE_PERIOD if candidate < FIRST_RELEASE_PERIOD else FIRST_RELEASE_PERIOD
-    if (candidate < anchor or (candidate - anchor) % INTERVAL or candidate > cutoff or
-            (identity.get("releasePeriod") and candidate <= date.fromisoformat(identity["releasePeriod"]))):
-        raise ValueError("Unexpected period for the pending release")
-    verify_release_branch(base, head, version, candidate)
+    main, base, candidate = validate_pending(head, identity, version, cutoff)
     if base != main:
         if not prepare_release_files(identity, version, candidate):
             return
@@ -185,14 +199,17 @@ def continue_release(pr, identity, version, cutoff, branch):
 
 def prepare(identity, now):
     tag = "v" + identity["versionName"]
+    if identity.get("releasePeriod") and now < release_boundary(date.fromisoformat(identity["releasePeriod"])):
+        return "not_due"
     if identity.get("releasePeriod") and release_state(tag) != "published":
         # workflow_dispatch is permitted with GITHUB_TOKEN.
         run("gh", "workflow", "run", "release.yml", "--ref", "main",
             "-f", "validation=release-retry")
-        return
+        return "publication_retry"
 
-    local_now = now.astimezone(RELEASE_ZONE)
-    today = local_now.date()
+    due = due_period(now)
+    # Legacy branches can still be pending before the first Saturday.
+    cutoff = due or min(now.astimezone(RELEASE_ZONE).date(), FIRST_RELEASE_PERIOD - timedelta(days=1))
 
     version = next_version(identity)
     branch = f"salut/release/v{version}"
@@ -202,18 +219,20 @@ def prepare(identity, now):
     if existing:
         if len(existing) != 1:
             raise ValueError("Ambiguous release pull request")
-        continue_release(existing[0], identity, version, today, branch)
-        return
+        continue_release(existing[0], identity, version, cutoff, branch)
+        return "pending"
 
     ref = f"refs/heads/{branch}"
     has_branch = bool(git_remote("ls-remote", "--heads", "origin", ref))
-    if not has_branch:
+    if has_branch:
+        git_remote("fetch", "--no-tags", "origin", ref)
+        validate_pending(output("git", "rev-parse", "FETCH_HEAD"), identity, version, cutoff)
+    else:
         last_period = identity.get("releasePeriod")
-        if (period(today) != today or local_now < release_boundary(today) or
-                (last_period and today <= date.fromisoformat(last_period))):
-            return
-        if not prepare_release_files(identity, version, today):
-            return
+        if not due or (last_period and due <= date.fromisoformat(last_period)):
+            return "not_due"
+        if not prepare_release_files(identity, version, due):
+            return "empty"
         run("git", "add", "--", str(CHANGELOG), str(GRADLE), str(IDENTITY))
         run("git", "-c", "user.name=Salut Release", "-c",
             "user.email=41898282+github-actions[bot]@users.noreply.github.com",
@@ -225,10 +244,11 @@ def prepare(identity, now):
     run("gh", "pr", "create", "--base", "main", "--head", branch,
         "--title", f"Salut v{version}",
         "--body", "Prepared from the user-facing Unreleased notes. The release train merges the verified revision after the required checks pass.")
+    return "recovered" if has_branch else "prepared"
 
 
-def select(identity, retry):
-    if not identity.get("releasePeriod"):
+def select(identity, retry, now):
+    if not identity.get("releasePeriod") or now < release_boundary(date.fromisoformat(identity["releasePeriod"])):
         return
     version = identity["versionName"]
     tag = f"v{version}"
@@ -243,6 +263,18 @@ def select(identity, retry):
         return
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
         stream.write(f"tag={tag}\nrevision={revision}\n")
+
+
+def verify_draft_assets(tag, assets):
+    rows = json.loads(output("gh", "api", "--paginate", "repos/{owner}/{repo}/releases",
+                             "--jq", f".[] | select(.tag_name == {json.dumps(tag)}) | {{assets, draft}}"))
+    expected = {}
+    for path in assets:
+        with path.open("rb") as stream:
+            expected[path.name] = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
+    actual = {asset["name"]: asset["digest"] for asset in rows["assets"]}
+    if not rows["draft"] or actual != expected or len(actual) != len(rows["assets"]):
+        raise ValueError("Draft assets differ from the verified release")
 
 
 def publish(tag, revision):
@@ -265,8 +297,10 @@ def publish(tag, revision):
     else:
         run("gh", "release", "edit", tag, "--title", f"Salut {tag}", "--notes-file", str(NOTES))
 
-    assets = sorted(DIST.glob(f"Salut_{tag[1:]}_*.apk")) + [DIST / "salut.json", DIST / "SHA256SUMS"]
+    assets = [DIST / f"Salut_{tag[1:]}_{abi}.apk" for abi in ("arm64-v8a", "armeabi-v7a", "x86", "universal")]
+    assets.extend([DIST / "salut.json", DIST / "SHA256SUMS"])
     run("gh", "release", "upload", tag, "--clobber", *map(str, assets))
+    verify_draft_assets(tag, assets)
     run("gh", "release", "edit", tag, "--draft=false", "--latest")
 
 
@@ -285,9 +319,11 @@ def main():
     else:
         identity = json.loads(IDENTITY.read_text(encoding="utf-8"))
         if args.command == "prepare":
-            prepare(identity, datetime.now(timezone.utc))
+            now = datetime.now(timezone.utc)
+            result = prepare(identity, now)
+            print(json.dumps({"duePeriod": due_period(now), "outcome": result}, default=str))
         else:
-            select(identity, args.retry)
+            select(identity, args.retry, datetime.now(timezone.utc))
 
 
 if __name__ == "__main__":

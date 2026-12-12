@@ -2,7 +2,9 @@ name: Prepare Salut release
 
 on:
   schedule:
-    - cron: '23 1 * * 6'
+    - cron: '0 2 * * *'
+      timezone: America/New_York
+    - cron: '17 8 * * *'
       timezone: America/New_York
   workflow_dispatch:
   workflow_run:
