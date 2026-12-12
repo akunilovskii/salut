@@ -161,6 +161,9 @@ jobs:
     container:
       image: ghcr.io/akunilovskii/salut-build@sha256:b78be3c132cf30006095144240ec6cb58f01141ac6ba9107ca866ccbbcff1146
     timeout-minutes: 90
+    env:
+      SALUT_CACHE_NAMESPACE: salut-deps-v1
+      SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
     outputs:
       artifact: ${{ steps.unsigned.outputs.artifact-id }}
     steps:
@@ -168,6 +171,17 @@ jobs:
         with:
           ref: ${{ needs.release-plan.outputs.revision }}
           persist-credentials: false
+      - name: Restore dependency cache
+        id: dependencies
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/gradle-user-home/caches/modules-2
+            build/gradle-user-home/wrapper
+            build/robolectric-maven
+          key: ${{ env.SALUT_CACHE_NAMESPACE }}-${{ runner.os }}-${{ runner.arch }}-java21-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle.properties', '**/gradle.lockfile', '**/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'personal/robolectric-runtimes.json') }}
+          restore-keys: ${{ env.SALUT_CACHE_NAMESPACE }}-${{ runner.os }}-${{ runner.arch }}-java21-
       - name: Check release tooling on the original revision
         if: needs.release-plan.outputs.revision != github.sha
         run: bash tools/test_release_tooling.sh
@@ -199,6 +213,7 @@ jobs:
           text = text.replace(signing, "            signingConfig project.hasProperty('salutUnsignedPreview') ? null : signingConfigs.debug\n")
           path.write_text(text)
           PY
+          export GRADLE_USER_HOME="$GITHUB_WORKSPACE/build/gradle-user-home"
           bash ./gradlew --console=plain --max-workers=4 \
             :smarttubetv:assembleStmobileRelease -PsalutRelease -PsalutUnsignedPreview
           # CopyRenamedApks uses version and ABI metadata, stripping AGP's -unsigned suffix.
