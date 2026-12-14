@@ -1,15 +1,20 @@
 from contextlib import chdir
 from datetime import date, datetime, timedelta, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from textwrap import dedent
 from unittest.mock import call, patch
 
+from zipfile import ZipFile
+
 from tools import release_train as train
+from tools.release_adapters import StaticAssets, checksums
 from tools import update_manifest, verify_release
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,7 +50,9 @@ class ReleaseTrainTest(unittest.TestCase):
             files = {key: base / key for key in ("IDENTITY", "CHANGELOG", "GRADLE")}
             for key, content in (("CHANGELOG", changelog), ("GRADLE", gradle)):
                 files[key].write_text(content, encoding="utf-8")
-            with (patch.multiple(train, **files), patch.object(train, "git_remote", return_value="") as git,
+            with (patch.object(train, "CHANGELOG", files["CHANGELOG"]),
+                  patch.object(train.ANDROID, "identity", files["IDENTITY"]),
+                  patch.object(train.ANDROID, "gradle", files["GRADLE"]), patch.object(train, "git_remote", return_value="") as git,
                   patch.object(train, "output", side_effect=["[]", "boundary", changelog]),
                   patch.object(train, "run") as run,
                   patch.dict(os.environ, {"SALUT_RELEASE_PR_TOKEN": "test-token"})):
@@ -71,9 +78,9 @@ class ReleaseTrainTest(unittest.TestCase):
             run.assert_not_called()
 
     def test_minor_release_resets_patch_and_checks_previous_android_code(self):
-        self.assertEqual(train.next_version({"versionName": "1.19.4", "versionCode": 11904}), "1.20.0")
+        self.assertEqual(train.ANDROID.next_version({"versionName": "1.19.4", "versionCode": 11904}), "1.20.0")
         with self.assertRaises(ValueError):
-            train.next_version({"versionName": "1.19.4", "versionCode": 11900})
+            train.ANDROID.next_version({"versionName": "1.19.4", "versionCode": 11900})
 
     def test_new_release_requires_the_local_window_and_an_unused_period(self):
         identity = {"versionName": "1.19.0", "versionCode": 11900, "releasePeriod": "2026-11-26"}
@@ -100,7 +107,7 @@ class ReleaseTrainTest(unittest.TestCase):
                 if cutoff:
                     day = date.fromisoformat(cutoff)
                     self.assertLessEqual(train.release_boundary(day).astimezone(timezone.utc), now)
-                    files.assert_called_once_with(identity, "1.20.0", day)
+                    files.assert_called_once_with(identity, "1.20.0", day, train.ANDROID)
                     files.reset_mock()
                     train.prepare(dict(identity, releasePeriod=cutoff), now)
                 files.assert_not_called()
@@ -112,7 +119,7 @@ class ReleaseTrainTest(unittest.TestCase):
               patch.object(train, "continue_release") as resume):
             train.prepare(identity, datetime.fromisoformat("2026-12-11T06:23:00+00:00"))
         resume.assert_called_once_with({"number": 41}, identity, "1.20.0",
-                                       date(2026, 12, 11), "salut/release/v1.20.0")
+                                       date(2026, 12, 11), "salut/release/v1.20.0", train.ANDROID)
 
     def test_automatic_merge_requires_exact_release_head_and_successful_test(self):
         identity = {"versionName": "1.19.0", "versionCode": 11900}
@@ -132,7 +139,7 @@ class ReleaseTrainTest(unittest.TestCase):
                   patch.object(train, "authorize_release") as authorize, patch.object(train, "run") as run):
                 train.continue_release(pr, identity, "1.20.0", date(2026, 12, 24), branch)
                 if expected:
-                    verify.assert_called_once_with(base, head, "1.20.0", cutoff)
+                    verify.assert_called_once_with(base, head, "1.20.0", cutoff, train.ANDROID)
                     command.assert_called_with("gh", "api", "--method", "PUT", "repos/{owner}/{repo}/pulls/41/merge",
                                                "-f", f"sha={head}", "-f", "merge_method=merge", "--jq", ".merged")
                 else:
@@ -141,18 +148,18 @@ class ReleaseTrainTest(unittest.TestCase):
 
     def test_release_branch_rejects_changes_outside_generated_files_and_modes(self):
         cutoff = date(2026, 12, 10)
-        source = {train.IDENTITY: '{"versionName":"1.19.0","versionCode":11900}',
-                  train.GRADLE: 'versionCode 11900\nversionName "1.19.0"\n',
+        source = {train.ANDROID.identity: '{"versionName":"1.19.0","versionCode":11900}',
+                  train.ANDROID.gradle: 'versionCode 11900\nversionName "1.19.0"\n',
                   train.CHANGELOG: "## Unreleased\n\n- New feature.\n"}
-        generated = train.release_files(json.loads(source[train.IDENTITY]), "1.20.0", cutoff,
-                                        source[train.CHANGELOG], source[train.GRADLE])
+        generated = train.release_files(json.loads(source[train.ANDROID.identity]), "1.20.0", cutoff,
+                                        source.__getitem__, train.ANDROID)
         paths = "\n".join(path.as_posix() for path in generated)
         for listing, summary, script, valid in (
             (paths, "", "", True), (paths + "\nother.py", "", "", False),
             (paths, " mode change 100644 => 100755", "", False), (paths, "", "// edited", False),
         ):
             candidate = dict(generated)
-            candidate[train.GRADLE] += script
+            candidate[train.ANDROID.gradle] += script
             def read(ref, path):
                 return (source if ref == "base" else candidate)[path]
             with patch.object(train, "read_revision", side_effect=read), patch.object(train, "output", side_effect=[listing, summary]):
@@ -168,13 +175,15 @@ class ReleaseTrainTest(unittest.TestCase):
               patch.object(train, "read_revision", return_value='{"releasePeriod":"2026-12-10"}'),
               patch.object(train, "output", side_effect=["old", "main", "base", "tree", "new"]) as git,
               patch.object(train, "git_remote") as remote, patch.object(train, "verify_release_branch") as verify,
-              patch.object(train, "prepare_release_files", return_value=True), patch.object(train, "authorize_release"),
+              patch.object(train, "prepare_release_files", return_value=[
+                  train.CHANGELOG, train.ANDROID.gradle, train.ANDROID.identity]),
+              patch.object(train, "authorize_release"),
               patch.object(train, "run") as run):
             train.continue_release(pr, {}, "1.20.0", date(2026, 12, 10), "salut/release/v1.20.0")
-            verify.assert_called_once_with("base", "old", "1.20.0", date(2026, 12, 10))
+            verify.assert_called_once_with("base", "old", "1.20.0", date(2026, 12, 10), train.ANDROID)
             self.assertIn(("tree", "-p", "old", "-p", "main"), [c.args[6:11] for c in git.call_args_list])
             remote.assert_called_with("push", "origin", "new:refs/heads/salut/release/v1.20.0")
-            run.assert_called_once_with("git", "add", "--", str(train.CHANGELOG), str(train.GRADLE), str(train.IDENTITY))
+            run.assert_called_once_with("git", "add", "--", str(train.CHANGELOG), str(train.ANDROID.gradle), str(train.ANDROID.identity))
 
     def test_release_service_leaves_a_human_authored_pr_alone(self):
         with patch.dict(os.environ, SALUT_RELEASE_APP_SLUG="release"), patch.object(train, "git_remote") as git:
@@ -191,12 +200,19 @@ class ReleaseTrainTest(unittest.TestCase):
 
     def test_retry_resumes_draft_and_failed_upload_never_publishes(self):
         tag = "v1.18.1"
+        tmp = self.enterContext(TemporaryDirectory())
+        dist = Path(tmp)
+        assets = train.ANDROID.assets(dist, tag)
+        for path in assets:
+            path.write_bytes(path.name.encode())
+        (dist / "SHA256SUMS").write_text(checksums(assets))
+        (dist / "release-notes.md").write_text("- Fix")
         remote = "tested\trefs/tags/v1.18.1"
         with (patch.object(train, "git_remote", return_value=remote),
               patch.object(train, "release_state", return_value="draft"),
               patch.object(train, "run", side_effect=[None, subprocess.CalledProcessError(1, "gh")]) as run):
             with self.assertRaises(subprocess.CalledProcessError):
-                train.publish(tag, "tested")
+                train.publish(tag, "tested", dist=dist)
         self.assertEqual(len(run.call_args_list), 2)
         self.assertEqual(run.call_args.args[:4], ("gh", "release", "upload", tag))
 
@@ -204,8 +220,10 @@ class ReleaseTrainTest(unittest.TestCase):
               patch.object(train, "release_state", return_value="draft"),
               patch.object(train, "verify_draft_assets") as check,
               patch.object(train, "run") as run):
-            train.publish(tag, "tested")
-        check.assert_called_once()
+            train.publish(tag, "tested", dist=dist)
+        check.assert_called_once_with(tag, [dist / f"Salut_1.18.1_{abi}.apk"
+                                            for abi in ("arm64-v8a", "armeabi-v7a", "x86", "universal")]
+                                     + [dist / "salut.json", dist / "SHA256SUMS"])
         self.assertEqual(run.call_args_list[-1],
                          call("gh", "release", "edit", tag, "--draft=false", "--latest"))
 
@@ -231,7 +249,8 @@ class ReleaseTrainTest(unittest.TestCase):
             for libs in ("'arm64-v8a'", "'armeabi-v7a'", "'x86'", "'armeabi-v7a' 'arm64-v8a'"):
                 results.extend([badging + "\nnative-code: " + libs, signature])
             with patch.object(verify_release, "sdk_command", side_effect=results):
-                verify_release.verify(dist, tag)
+                train.verify(train.ANDROID, dist, tag)
+            self.assertTrue((dist / "release-notes.md").read_text().strip())
             manifest = json.loads((dist / "salut.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest[version]["versionCode"], identity["versionCode"])
             self.assertTrue(manifest[version]["changelog"])
@@ -254,7 +273,7 @@ class ReleaseTrainTest(unittest.TestCase):
                   patch.object(train, "git_remote", return_value=""),
                   patch.object(train, "prepare_release_files", return_value=False) as prepare):
                 self.assertEqual(train.prepare(identity, datetime.fromisoformat(instant)), "empty")
-                prepare.assert_called_once_with(identity, "1.20.0", date(2027, 1, 9))
+                prepare.assert_called_once_with(identity, "1.20.0", date(2027, 1, 9), train.ANDROID)
 
     def test_later_notes_cannot_reopen_empty_boundary(self):
         identity = {"versionName": "1.19.0", "versionCode": 11900}
@@ -277,7 +296,7 @@ class ReleaseTrainTest(unittest.TestCase):
               patch.object(train, "verify_release_branch") as verify,
               patch.object(train, "authorize_release"), patch.object(train, "run") as run):
             self.assertEqual(train.prepare(identity, datetime(2027, 1, 10, tzinfo=timezone.utc)), "recovered")
-            verify.assert_called_once_with("base", "head", "1.20.0", date(2026, 12, 12))
+            verify.assert_called_once_with("base", "head", "1.20.0", date(2026, 12, 12), train.ANDROID)
             self.assertEqual([c.args[0] for c in remote.call_args_list], ["ls-remote", "fetch"])
             self.assertEqual([c.args[:3] for c in run.call_args_list], [("gh", "pr", "create")])
 
@@ -309,7 +328,7 @@ class ReleaseTrainTest(unittest.TestCase):
                     train.verify_draft_assets("v1.19.0", [path])
 
     def test_wrong_abi_or_nonexact_signer_blocks_manifest(self):
-        identity = json.loads(train.IDENTITY.read_text())
+        identity = json.loads(train.ANDROID.identity.read_text())
         version = identity["versionName"]
         badge = (f"package: name='{identity['packageName']}' versionCode='{identity['versionCode']}' "
                  f"versionName='{version}'\nnative-code: 'arm64-v8a'")
@@ -341,7 +360,7 @@ class ReleaseTrainTest(unittest.TestCase):
         for forbidden in ("checkout@", "gradlew", "Build.ps1", "python", "github.token", "contents: write"):
             self.assertNotIn(forbidden, signer)
         for required in ("permissions: {}", "--network none", "--read-only", "--tmpfs /tmp",
-                         "artifact-ids:", "apksigner", "zipalign", json.loads(train.IDENTITY.read_text())["certificateSha256"]):
+                         "artifact-ids:", "apksigner", "zipalign", json.loads(train.ANDROID.identity.read_text())["certificateSha256"]):
             self.assertIn(required, signer)
         self.assertNotIn("contents: write", build + verify)
         self.assertIn("needs: [release-plan, verify]", publish)
@@ -388,35 +407,148 @@ class ReleaseTrainTest(unittest.TestCase):
                               "commit", "-qm", str(day))
                 self.assertFalse(train.prepare_release_files(identity, "1.20.0", date(2026, 12, 12)))
             self.assertIn("New after the cutoff", train.CHANGELOG.read_text())
-            train.GRADLE.parent.mkdir()
-            train.GRADLE.write_text('versionCode 11900\nversionName "1.19.0"\n')
-            train.IDENTITY.parent.mkdir()
+            train.ANDROID.gradle.parent.mkdir()
+            train.ANDROID.gradle.write_text('versionCode 11900\nversionName "1.19.0"\n')
+            train.ANDROID.identity.parent.mkdir()
             self.assertTrue(train.prepare_release_files(identity, "1.20.0", date(2026, 12, 26)))
             self.assertIn("## 1.20.0 - 2026-12-26", train.CHANGELOG.read_text())
 
     def test_preview_transform_runs_only_in_ci_and_preserves_updater(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
         build = workflow.split("      - name: Build unsigned APKs\n")[1].split("      - uses:")[0]
-        transform = dedent(build.split("python3 - <<'PY'\n")[1].split("\n          PY\n")[0])
-        original = train.GRADLE.read_text()
+        self.assertIn("tools.release_train --target android build --source ..", build)
+        self.assertIn("working-directory: release-tools", build)
+        self.assertIn("ref: ${{ github.sha }}\n          path: release-tools", workflow)
+        self.assertIn("tools.release_train --target android verify", workflow)
+        self.assertIn("tools.release_train --target android publish", workflow)
+        adapter = train.ANDROID
+        original = adapter.gradle.read_text()
         self.assertIn("System.getenv('SALUT_SIGNING_KEY')", original)
         self.assertIn("releaseIdentity.keyFileSha256", original)
         self.assertNotIn("salutUnsignedPreview", original)
-        self.assertIn("test ! -e keystore.properties", build)
-        self.assertIn(":smarttubetv:assembleStmobileRelease -PsalutRelease -PsalutUnsignedPreview", build)
-        self.assertNotIn("-Pfdroid", build)
-        self.assertIn("outputs/renamed_apks/stmobileRelease", build)
         self.assertIn('Salut_${version}_${nameTag.get()}${abi}.apk', original)
+        # Simulate a pre-adapter checkout with no tools at all.
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            (source / adapter.identity).parent.mkdir()
+            (source / adapter.identity).write_text('{"versionName":"1.18.1"}')
+            (source / train.CHANGELOG).write_text("## 1.18.1\n- Original notes")
+            gradle = source / adapter.gradle
+            gradle.parent.mkdir()
+            gradle.write_text(original)
+
+            def assemble(command, cwd, check, env):
+                self.assertEqual(cwd, source)
+                self.assertTrue(check)
+                self.assertEqual(env["GRADLE_USER_HOME"], str(source.resolve() / "build/gradle-user-home"))
+                self.assertEqual(command, ["bash", "./gradlew", "--console=plain", "--max-workers=4",
+                                           ":smarttubetv:assembleStmobileRelease", "-PsalutRelease", "-PsalutUnsignedPreview"])
+                updated = gradle.read_text()
+                self.assertIn("&& !project.hasProperty('salutUnsignedPreview')", updated)
+                self.assertIn("project.hasProperty('salutUnsignedPreview') ? null : signingConfigs.debug", updated)
+                self.assertIn(""" "IN_APP_UPDATES", project.hasProperty('fdroid') ? "false" : "true" """.strip(), updated)
+                output = source / "smarttubetv/build/outputs/renamed_apks/stmobileRelease"
+                output.mkdir(parents=True)
+                for abi in ("arm64-v8a", "armeabi-v7a", "x86", "universal"):
+                    (output / f"Salut_1.18.1_{abi}.apk").touch()
+            dist = source / "unsigned"
+            with patch("subprocess.run", side_effect=assemble):
+                train.build(adapter, source, dist, "v1.18.1")
+            self.assertEqual(gradle.read_text(), original)
+            self.assertEqual(len(list(dist.glob("*.apk"))), 4)
+            with patch("subprocess.run") as run:
+                (source / "keystore.properties").touch()
+                with self.assertRaisesRegex(ValueError, "keystore"):
+                    adapter.build(source, dist, "v1.18.1")
+                (source / "keystore.properties").unlink()
+                gradle.write_text(original * 2)
+                with self.assertRaisesRegex(ValueError, "configuration"):
+                    adapter.build(source, dist, "v1.18.1")
+                run.assert_not_called()
+
+    def test_verify_restores_original_metadata_without_replacing_current_tools(self):
         with TemporaryDirectory() as tmp, chdir(tmp):
-            train.GRADLE.parent.mkdir()
-            train.GRADLE.write_text(original)
-            exec(transform, {})
-            updated = train.GRADLE.read_text()
-            self.assertIn("&& !project.hasProperty('salutUnsignedPreview')", updated)
-            self.assertIn("project.hasProperty('salutUnsignedPreview') ? null : signingConfigs.debug", updated)
-            self.assertIn(''' "IN_APP_UPDATES", project.hasProperty('fdroid') ? "false" : "true"''', updated)
-            with self.assertRaises(SystemExit):
-                exec(transform, {})
+            train.run("git", "init", "-q", "-b", "main")
+            files = [train.ANDROID.identity, train.ANDROID.gradle, train.CHANGELOG, Path("CHANGELOG.es.md")]
+            for path in files:
+                path.parent.mkdir(exist_ok=True)
+                path.write_text("original")
+            train.run("git", "add", ".")
+            train.run("git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                      "commit", "-qm", "Before adapters")
+            for path in files:
+                path.write_text("later")
+            tool = Path("tools/release_adapters.py")
+            tool.parent.mkdir()
+            tool.write_text("current")
+            train.run("git", "add", ".")
+            with (patch.object(sys, "argv", ["release_train", "--target", "android", "verify",
+                                            "--tag", "v1.18.1", "--revision", "HEAD"]),
+                  patch.object(train, "verify") as verify):
+                train.main()
+            verify.assert_called_once_with(train.ANDROID, Path("bundle"), "v1.18.1")
+            self.assertTrue(all(path.read_text() == "original" for path in files))
+            self.assertEqual(tool.read_text(), "current")
+
+    def test_static_release_packages_and_publishes_only_named_zip_and_checksums(self):
+        adapter = StaticAssets("docs")
+        identity = {"versionName": "2.3.4"}
+        tag = "v2.4.0"
+        with TemporaryDirectory() as tmp, chdir(tmp):
+            train.CHANGELOG.write_text("## Unreleased\n- New docs\n## 2.3.4\n- Old")
+            files = train.release_files(identity, adapter.next_version(identity), date(2027, 1, 9),
+                                        Path.read_text, adapter)
+            self.assertEqual(set(files), {train.CHANGELOG, Path("release.json")})
+            for path, content in files.items():
+                path.write_text(content)
+            self.assertEqual(json.loads(adapter.identity.read_text()),
+                             {"versionName": "2.4.0", "releasePeriod": "2027-01-09"})
+            Path("public/css").mkdir(parents=True)
+            Path("public/css/site.css").write_bytes(b"body {}")
+            dist = Path("bundle")
+            train.build(adapter, Path.cwd(), dist, tag)
+            archive = dist / "docs-v2.4.0.zip"
+            with ZipFile(archive) as package:
+                self.assertEqual(package.namelist(), ["css/site.css"])
+                self.assertEqual(package.read("css/site.css"), b"body {}")
+            train.verify(adapter, dist, tag)
+            self.assertEqual((dist / "release-notes.md").read_text(), "- New docs\n")
+            sums = dist / "SHA256SUMS"
+            self.assertEqual(sums.read_text(), hashlib.sha256(archive.read_bytes()).hexdigest() + "  docs-v2.4.0.zip\n")
+            draft = {"draft": True, "assets": [
+                {"name": p.name, "digest": "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()}
+                for p in (archive, sums)]}
+            with (patch.object(train, "git_remote", return_value=""),
+                  patch.object(train, "output", side_effect=["", json.dumps(draft)]),
+                  patch.object(train, "run") as run):
+                train.publish(tag, "tested", adapter)
+            self.assertEqual(run.call_args_list, [
+                call("gh", "api", "--method", "POST", "repos/{owner}/{repo}/git/refs",
+                     "-f", "ref=refs/tags/v2.4.0", "-f", "sha=tested", "--silent"),
+                call("gh", "release", "create", tag, "--verify-tag", "--draft", "--title",
+                     "docs v2.4.0", "--notes-file", "bundle/release-notes.md"),
+                call("gh", "release", "upload", tag, "--clobber", str(archive), str(sums)),
+                call("gh", "release", "edit", tag, "--draft=false", "--latest")])
+
+    def test_static_packaging_rejects_links_and_unsafe_names(self):
+        with self.assertRaises(ValueError):
+            StaticAssets("../site")
+        with TemporaryDirectory() as tmp, chdir(tmp):
+            Path("public").mkdir()
+            Path("public/link").symlink_to("../outside")
+            with self.assertRaisesRegex(ValueError, "links"):
+                StaticAssets("site").build(Path.cwd(), Path.cwd(), "v1.0.0")
+
+    def test_changed_payload_stops_before_tag_or_draft_creation(self):
+        with (TemporaryDirectory() as tmp, patch.object(train, "git_remote", return_value=""),
+              patch.object(train, "release_state", return_value="missing"), patch.object(train, "run") as run):
+            dist = Path(tmp)
+            (dist / "release-notes.md").write_text("- New")
+            (dist / "site-v1.0.0.zip").write_bytes(b"changed")
+            (dist / "SHA256SUMS").write_text("0" * 64 + "  site-v1.0.0.zip\n")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                train.publish("v1.0.0", "tested", StaticAssets("site"), dist)
+            run.assert_not_called()
 
     def test_local_release_build_still_mounts_and_checks_retained_key(self):
         native = (ROOT / "personal/tools/Build.ps1").read_text()

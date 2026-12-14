@@ -31,9 +31,7 @@ class BuildImageContractTest(unittest.TestCase):
         self.assertIn('SALUT_CACHE_NAMESPACE: salut-deps-v1', release)
         self.assertLess(release.index('actions/checkout@'), release.index(restore))
         self.assertLess(release.index(restore), release.index('Test the original release revision'))
-        self.assertLess(release.index(restore), release.index('path.write_text(text)'))
-        self.assertLess(release.index('export GRADLE_USER_HOME="$GITHUB_WORKSPACE/build/gradle-user-home"'),
-                        release.index('bash ./gradlew'))
+        self.assertLess(release.index(restore), release.index('tools.release_train --target android build'))
         self.assertNotIn('--offline', release)
         self.assertEqual(release.count('actions/cache'), 1)
         self.assertNotIn('actions/cache', downstream)
