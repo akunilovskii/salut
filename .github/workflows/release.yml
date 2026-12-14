@@ -189,47 +189,24 @@ jobs:
         if: needs.release-plan.outputs.revision != github.sha
         shell: pwsh
         run: ./personal/tools/Test.ps1
-      - name: Prepare version-specific release notes
-        env:
-          RELEASE_TAG: ${{ needs.release-plan.outputs.tag }}
-        run: python -X utf8 -m tools.release_notes --tag "$RELEASE_TAG" --out build/maintenance/release-notes.md
+      # The selected revision can predate adapters. Run current tools separately
+      # after recovery tests, keeping the original source and dependency cache.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: release-tools
+          sparse-checkout: tools
+          persist-credentials: false
       - name: Build unsigned APKs
-        shell: bash
+        working-directory: release-tools
         env:
           TAG: ${{ needs.release-plan.outputs.tag }}
-        run: |
-          set -euo pipefail
-          test ! -e keystore.properties
-          test ! -L keystore.properties
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path('smarttubetv/build.gradle')
-          text = path.read_text()
-          before = "if (project.hasProperty('salutRelease')) {"
-          signing = '            signingConfig signingConfigs.debug\n'
-          if text.count(before) != 1 or text.count(signing) != 1:
-              raise SystemExit("Unexpected release signing configuration")
-          text = text.replace(before, "if (project.hasProperty('salutRelease') && !project.hasProperty('salutUnsignedPreview')) {")
-          text = text.replace(signing, "            signingConfig project.hasProperty('salutUnsignedPreview') ? null : signingConfigs.debug\n")
-          path.write_text(text)
-          PY
-          export GRADLE_USER_HOME="$GITHUB_WORKSPACE/build/gradle-user-home"
-          bash ./gradlew --console=plain --max-workers=4 \
-            :smarttubetv:assembleStmobileRelease -PsalutRelease -PsalutUnsignedPreview
-          # CopyRenamedApks uses version and ABI metadata, stripping AGP's -unsigned suffix.
-          dist=smarttubetv/build/outputs/renamed_apks/stmobileRelease
-          shopt -s nullglob
-          apks=("$dist"/*.apk)
-          test "${#apks[@]}" = 4
-          for abi in arm64-v8a armeabi-v7a x86 universal; do
-            apk="$dist/Salut_${TAG#v}_$abi.apk"
-            test -f "$apk" && test ! -L "$apk" || exit 1
-          done
+        run: python -X utf8 -m tools.release_train --target android build --source .. --tag "$TAG"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         id: unsigned
         with:
           name: unsigned-${{ github.run_attempt }}
-          path: smarttubetv/build/outputs/renamed_apks/stmobileRelease/*.apk
+          path: release-tools/unsigned/*.apk
           if-no-files-found: error
           retention-days: 1
 
@@ -344,9 +321,7 @@ jobs:
           TAG: ${{ needs.release-plan.outputs.tag }}
           REVISION: ${{ needs.release-plan.outputs.revision }}
         run: |
-          git -c safe.directory="$GITHUB_WORKSPACE" restore --source="$REVISION" -- personal/release.json smarttubetv/build.gradle 'CHANGELOG*.md'
-          python -m tools.release_notes --tag "$TAG" --out bundle/release-notes.md
-          python tools/verify_release.py --tag "$TAG" --dist bundle
+          python -m tools.release_train --target android verify --tag "$TAG" --revision "$REVISION"
           cd bundle
           sha256sum SHA256SUMS release-notes.md > evidence
           echo "digest=$(sha256sum evidence | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -385,7 +360,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.release-plan.outputs.tag }}
           RELEASE_REVISION: ${{ needs.release-plan.outputs.revision }}
-        run: python -m tools.release_train publish --tag "$RELEASE_TAG" --revision "$RELEASE_REVISION"
+        run: python -m tools.release_train --target android publish --tag "$RELEASE_TAG" --revision "$RELEASE_REVISION"
 
   build-image:
     if: ${{ github.repository == 'akunilovskii/salut' && github.event_name == 'workflow_dispatch' && inputs.validation == 'build-image' }}
