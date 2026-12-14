@@ -9,6 +9,7 @@ import hashlib
 import io
 import ipaddress
 import json
+import re
 import secrets
 import socket
 import sqlite3
@@ -17,7 +18,9 @@ import threading
 import time
 import unicodedata
 import uuid
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import MappingProxyType
 
 MAX_BODY = 32768
 MAX_STATUS_BODY = 128
@@ -29,6 +32,84 @@ IMAGE_TIMEOUT = 60
 MAX_IMAGE_BODY = 4 + MAX_BODY + MAX_IMAGES * (4 + MAX_IMAGE_BYTES)
 
 
+LIMITS = dict(screen=80, function=200, description=6000, steps=4000,
+              expected=4000, appVersion=64, androidVersion=32)
+REQUIRED = {'schemaVersion', 'reportId', 'kind', 'screen', 'description',
+            'appVersion', 'androidVersion'}
+
+
+CORE = frozenset(('schemaVersion', 'reportId', 'kind'))
+
+
+def unique(pairs):
+    obj = {}
+    for key, item in pairs:
+        if key in obj:
+            raise ValueError('Duplicate key')
+        obj[key] = item
+    return obj
+
+
+@dataclass(frozen=True)
+class _Policy:
+    path: str
+    fields: MappingProxyType
+    required: frozenset
+    max_body: int
+    max_images: int
+    max_image_bytes: int
+    max_image_pixels: int
+    per_ip: int
+    total: int
+    media: str
+
+    @property
+    def image_body(self):
+        return 4 + self.max_body + self.max_images * (4 + self.max_image_bytes)
+
+
+SALUT = _Policy('/v1/feedback', MappingProxyType(LIMITS.copy()), frozenset(REQUIRED),
+                MAX_BODY, MAX_IMAGES, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, 10, 120, IMAGE_REQUEST)
+
+
+def validate_policy(config):
+    """Snapshot an operator-supplied portable policy before serving requests."""
+    caps = dict(max_body=MAX_BODY, max_images=MAX_IMAGES, max_image_bytes=MAX_IMAGE_BYTES,
+                max_image_pixels=MAX_IMAGE_PIXELS, per_ip=SALUT.per_ip, total=SALUT.total)
+    keys = caps.keys() | {'version', 'path', 'fields', 'required'}
+    if not isinstance(config, dict) or config.keys() != keys:
+        raise ValueError('Invalid policy keys')
+    if type(config['version']) is not int or config['version'] != 1:
+        raise ValueError('Invalid policy version')
+    path = config['path']
+    if (not isinstance(path, str) or len(path) > 256 or path == '/healthz'
+            or not re.fullmatch(r'(/[A-Za-z0-9_-]+)+', path)):
+        raise ValueError('Invalid policy path')
+    fields, required = config['fields'], config['required']
+    allowed = dict(SALUT.fields, platformVersion=32)
+    del allowed['androidVersion']
+    if not isinstance(fields, dict) or fields.keys() - allowed.keys():
+        raise ValueError('Invalid policy fields')
+    if (not isinstance(required, list) or not all(isinstance(k, str) for k in required)
+            or len(set(required)) != len(required) or set(required) - fields.keys()
+            or 'description' not in required):
+        raise ValueError('Invalid required fields')
+    for key, cap in caps.items():
+        minimum = 0 if key == 'max_images' else 1
+        if type(config[key]) is not int or not minimum <= config[key] <= cap:
+            raise ValueError('Invalid policy limit')
+    for key, limit in fields.items():
+        if type(limit) is not int or not 1 <= limit <= allowed[key]:
+            raise ValueError('Invalid field limit')
+    return _Policy(path, MappingProxyType(dict(fields)), CORE.union(required),
+                   media='application/vnd.feedback', **{k: config[k] for k in caps})
+
+
+def load_policy(filename):
+    with open(filename, encoding='utf-8') as source:
+        return validate_policy(json.load(source, object_pairs_hook=unique))
+
+
 class TextTooLarge(ValueError):
     pass
 
@@ -37,7 +118,7 @@ class InvalidImages(ValueError):
     pass
 
 
-def unpack_images(body):
+def unpack_images(body, policy=SALUT):
     """Read a length-prefixed UTF-8 JSON envelope followed by 1–3 images."""
     def read(limit):
         header = stream.read(4)
@@ -53,13 +134,13 @@ def unpack_images(body):
 
     stream = io.BytesIO(body)
     text_length = int.from_bytes(body[:4], 'big')
-    if text_length > MAX_BODY:
+    if text_length > policy.max_body:
         raise TextTooLarge()
-    message = read(MAX_BODY)
+    message = read(policy.max_body)
     images = []
     try:
-        while stream.tell() < len(body) and len(images) < MAX_IMAGES:
-            images.append(check_image(read(MAX_IMAGE_BYTES)))
+        while stream.tell() < len(body) and len(images) < policy.max_images:
+            images.append(check_image(read(policy.max_image_bytes), policy))
         if not images or stream.tell() != len(body):
             raise ValueError('Invalid image count')
     except ValueError as error:
@@ -67,12 +148,12 @@ def unpack_images(body):
     return message, images
 
 
-def check_image(data):
+def check_image(data, policy=SALUT):
     from PIL import Image
 
     try:
         with Image.open(io.BytesIO(data), formats=('PNG', 'JPEG')) as image:
-            if (image.width * image.height > MAX_IMAGE_PIXELS
+            if (image.width * image.height > policy.max_image_pixels
                     or getattr(image, 'n_frames', 1) != 1
                     or image.get_format_mimetype() == 'image/apng'):
                 raise ValueError('Invalid image dimensions or animation')
@@ -84,11 +165,6 @@ def check_image(data):
     except (OSError, SyntaxError, struct.error, Image.DecompressionBombError) as error:
         raise ValueError('Invalid image') from error
     return fmt, data
-
-LIMITS = dict(screen=80, function=200, description=6000, steps=4000,
-              expected=4000, appVersion=64, androidVersion=32)
-REQUIRED = {'schemaVersion', 'reportId', 'kind', 'screen', 'description',
-            'appVersion', 'androidVersion'}
 
 
 def connect(database):
@@ -105,10 +181,10 @@ def connect(database):
     return db
 
 
-def normalize(value):
-    if not isinstance(value, dict) or not REQUIRED <= value.keys():
+def normalize(value, policy=SALUT):
+    if not isinstance(value, dict) or not policy.required <= value.keys():
         raise ValueError('Missing fields')
-    if value.keys() - (REQUIRED | LIMITS.keys()):
+    if value.keys() - (CORE | policy.fields.keys()):
         raise ValueError('Unknown fields')
     if type(value['schemaVersion']) is not int or value['schemaVersion'] != 1:
         raise ValueError('Invalid schema')
@@ -118,7 +194,7 @@ def normalize(value):
     if value['kind'] not in ('bug', 'enhancement'):
         raise ValueError('Invalid kind')
     result['kind'] = value['kind']
-    for key, limit in LIMITS.items():
+    for key, limit in policy.fields.items():
         text = value.get(key, '')
         if not isinstance(text, str):
             raise ValueError('Invalid text')
@@ -127,6 +203,8 @@ def normalize(value):
             raise ValueError('Invalid length or Unicode')
         if key == 'description' and not text:
             raise ValueError('Empty description')
+        if policy is not SALUT and key in policy.required and not text:
+            raise ValueError('Empty required field')
         result[key] = text
     return result
 
@@ -182,7 +260,14 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address, database, concurrency=16, timeout=10,
-                 per_ip=10, total=120, trusted_proxies=()):
+                 per_ip=None, total=None, trusted_proxies=(), *, policy=SALUT):
+        if not isinstance(policy, _Policy):
+            raise ValueError('Expected a validated policy')
+        if policy is not SALUT and (per_ip is not None or total is not None):
+            raise ValueError('Policy already sets rate limits')
+        self.policy = policy
+        per_ip = policy.per_ip if per_ip is None else per_ip
+        total = policy.total if total is None else total
         self.database = database
         self.slots = threading.BoundedSemaphore(concurrency)
         self.image_slots = threading.BoundedSemaphore(min(2, concurrency))
@@ -259,9 +344,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         image_slot = False
         try:
-            checking = self.path == '/v1/feedback/status'
-            if not checking and self.path != '/v1/feedback':
+            policy = getattr(self.server, 'policy', SALUT)
+            checking = self.path == policy.path + '/status'
+            if not checking and self.path != policy.path:
                 raise ValueError()
+            if policy is not SALUT:
+                # BaseHTTPRequestHandler collapses leading slashes in self.path.
+                if (self.requestline.split()[1] != self.path
+                        or len(self.headers.get_all('Content-Type', [])) != 1
+                        or 'Transfer-Encoding' in self.headers
+                        or len(self.headers.get_all('X-Salut-Client-IP', [])) > 1):
+                    raise ValueError()
             address = str(ipaddress.ip_address(self.client_address[0]))
             if address in self.server.trusted_proxies:
                 address = str(ipaddress.ip_address(self.headers.get('X-Salut-Client-IP', '')))
@@ -274,12 +367,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError()
             length = int(lengths[0])
             content_type = self.headers.get_content_type()
-            if self.headers.get('Transfer-Encoding') or content_type not in ('application/json', IMAGE_REQUEST):
+            if (self.headers.get('Transfer-Encoding')
+                    or content_type not in ('application/json', policy.media)):
                 raise ValueError()
-            with_images = content_type == IMAGE_REQUEST
-            if checking and with_images:
+            with_images = content_type == policy.media
+            if with_images and (checking or not policy.max_images):
                 raise ValueError()
-            limit = MAX_STATUS_BODY if checking else MAX_IMAGE_BODY if with_images else MAX_BODY
+            limit = policy.image_body if with_images else policy.max_body
+            if checking:
+                limit = MAX_STATUS_BODY
             if length > limit:
                 self.reply(413, {'error': 'Body too large'})
                 return
@@ -301,18 +397,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not chunk or time.monotonic() > deadline:
                     raise ValueError()
                 body.extend(chunk)
-            def unique(pairs):
-                obj = {}
-                for key, item in pairs:
-                    if key in obj:
-                        raise ValueError()
-                    obj[key] = item
-                return obj
             if checking:
                 self.check_status(json.loads(body.decode('utf-8'), object_pairs_hook=unique))
                 return
-            message, images = unpack_images(body) if with_images else (body, ())
-            value = normalize(json.loads(message.decode('utf-8'), object_pairs_hook=unique))
+            message, images = unpack_images(body, policy) if with_images else (body, ())
+            value = normalize(json.loads(message.decode('utf-8'), object_pairs_hook=unique), policy)
             db = connect(self.server.database)
             try:
                 code = accept(db, value, images)
@@ -358,15 +447,26 @@ def main():
     parser.add_argument('--database', default='/data/feedback.sqlite')
     parser.add_argument('--concurrency', type=int, default=16)
     parser.add_argument('--timeout', type=float, default=10)
-    parser.add_argument('--per-ip', type=int, default=10)
-    parser.add_argument('--global-limit', type=int, default=120)
+    parser.add_argument('--policy', action='append', help='Trusted portable JSON policy file')
+    parser.add_argument('--per-ip', type=int)
+    parser.add_argument('--global-limit', type=int)
     parser.add_argument('--trusted-proxy', action='append', default=[])
     args = parser.parse_args()
-    if min(args.concurrency, args.timeout, args.per_ip, args.global_limit) <= 0:
+    policy = SALUT
+    if args.policy is not None:
+        if len(args.policy) != 1:
+            parser.error('Specify only one policy')
+        if args.per_ip is not None or args.global_limit is not None:
+            parser.error('--policy cannot be combined with rate overrides')
+        try:
+            policy = load_policy(args.policy[0])
+        except (ValueError, OSError, RecursionError):
+            parser.error('Cannot read or validate policy')
+    if any(x is not None and x <= 0 for x in (args.concurrency, args.timeout, args.per_ip, args.global_limit)):
         parser.error('Limits must be positive')
     connect(args.database).close()
     with Server((args.bind, args.port), args.database, args.concurrency, args.timeout,
-                args.per_ip, args.global_limit, args.trusted_proxy) as server:
+                args.per_ip, args.global_limit, args.trusted_proxy, policy=policy) as server:
         server.serve_forever()
 
 
