@@ -7,6 +7,7 @@
 - **Downloads:** Resuming checks that the server returned the requested bytes before appending data.
 
 - **Phone notices:** Watch later result notices keep their final anchor gap when the message and Undo action change their size.
+- **Private phone test builds:** authorized testers can enroll one device through `salut-preview://activate`, share its device fingerprint, check gated builds, and explicitly download a verified APK. Enrollment, polling and the private APK cache are device-scoped and separate from Salut's public updater and feed.
 
 ## 1.20.0 - 2026-12-12
 
