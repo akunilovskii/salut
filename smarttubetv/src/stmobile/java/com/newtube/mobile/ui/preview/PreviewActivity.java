@@ -35,7 +35,7 @@ public final class PreviewActivity extends MobileActivity {
         ScrollView scroll=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);int pad=(int)(20*getResources().getDisplayMetrics().density);content.setPadding(pad,pad,pad,pad);scroll.addView(content);setContentView(scroll);
         if(activation)showActivation();else showBuilds(null,null);
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(!isActivation(intent.getData()))finish();else {content.removeAllViews();showActivation();}}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(isActivation(intent.getData())){selectedSha=null;content.removeAllViews();showActivation();}else if(intent.getData()==null&&PreviewChannel.isEnrolled(this)){selectedSha=intent.getStringExtra(EXTRA_SHA);showBuilds(null,null);}else finish();}
     private boolean isActivation(Uri u){return u!=null&&"salut-preview".equals(u.getScheme())&&"activate".equals(u.getEncodedAuthority())&&(u.getEncodedPath()==null||u.getEncodedPath().isEmpty())&&u.getEncodedQuery()==null&&u.getEncodedFragment()==null;}
     private void showActivation(){title(R.string.preview_title);text(R.string.preview_enroll_explanation);text(getString(R.string.preview_fingerprint,PreviewChannel.fingerprint(this))).setTextIsSelectable(true);
         button(R.string.preview_copy_fingerprint,()->{ClipboardManager m=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Salut device fingerprint",PreviewChannel.fingerprint(this)));});
