@@ -23,6 +23,7 @@
     <string name="preview_install_failed">Не удалось проверить или установить эту сборку.</string>
     <string name="preview_notification_channel">Тестовые сборки Salut</string>
     <string name="preview_notification_title">Доступна тестовая сборка</string>
+    <string name="preview_notification_stable">Стабильное обновление · %1$s</string>
     <string name="preview_notification_open">Открыть сборку</string>
     <string name="mobile_notification_selected">Выбрано</string>
     <string name="mobile_player_back">Назад</string>

@@ -1,60 +1,335 @@
 package com.newtube.mobile.ui.preview;
 
+import android.Manifest;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
 import androidx.annotation.Nullable;
-
 import com.liskovsoft.sharedutils.helpers.FileHelpers;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.preview.PreviewChannel;
 import com.newtube.mobile.ui.common.MobileActivity;
-
 import java.io.File;
 import java.text.DateFormat;
 import java.util.Date;
 
 /** Private preview enrollment screen and explicitly user-driven build installer. */
 public final class PreviewActivity extends MobileActivity {
-    private static final String EXTRA_SHA="salut.preview.sha256";
-    private LinearLayout content;
-    private String selectedSha;
-    public static Intent intent(Context c,boolean activate){return intent(c,activate,null);}
-    public static Intent intent(Context c,boolean activate,String sha){Intent i=new Intent(c,PreviewActivity.class);if(activate)i.setData(Uri.parse("salut-preview://activate"));else if(sha!=null)i.putExtra(EXTRA_SHA,sha);return i;}
-    @Override protected void onCreate(@Nullable Bundle state){super.onCreate(state);boolean activation=isActivation(getIntent().getData());selectedSha=getIntent().getData()==null?getIntent().getStringExtra(EXTRA_SHA):null;
-        if(!activation&&!PreviewChannel.isEnrolled(this)){finish();return;}
-        if(getIntent().getData()!=null&&!activation){finish();return;}
-        ScrollView scroll=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);int pad=(int)(20*getResources().getDisplayMetrics().density);content.setPadding(pad,pad,pad,pad);scroll.addView(content);setContentView(scroll);
-        if(activation)showActivation();else showBuilds(null,null);
+  private static final String EXTRA_SHA = "salut.preview.sha256";
+  private static final int INSTALL_REQUEST = 4711;
+  private static final int NOTIFICATION_PERMISSION_REQUEST = 4712;
+
+  private LinearLayout content;
+  private String selectedSha;
+  private int downloadRun;
+  private boolean installerPending;
+
+  public static Intent intent(Context context, boolean activate) {
+    return intent(context, activate, null);
+  }
+
+  public static Intent intent(Context context, boolean activate, @Nullable String sha256) {
+    Intent intent = new Intent(context, PreviewActivity.class);
+    if (activate) {
+      intent.setData(Uri.parse("salut-preview://activate"));
+    } else if (sha256 != null) {
+      intent.putExtra(EXTRA_SHA, sha256);
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(isActivation(intent.getData())){selectedSha=null;content.removeAllViews();showActivation();}else if(intent.getData()==null&&PreviewChannel.isEnrolled(this)){selectedSha=intent.getStringExtra(EXTRA_SHA);showBuilds(null,null);}else finish();}
-    private boolean isActivation(Uri u){return u!=null&&"salut-preview".equals(u.getScheme())&&"activate".equals(u.getEncodedAuthority())&&(u.getEncodedPath()==null||u.getEncodedPath().isEmpty())&&u.getEncodedQuery()==null&&u.getEncodedFragment()==null;}
-    private void showActivation(){title(R.string.preview_title);text(R.string.preview_enroll_explanation);text(getString(R.string.preview_fingerprint,PreviewChannel.fingerprint(this))).setTextIsSelectable(true);
-        button(R.string.preview_copy_fingerprint,()->{ClipboardManager m=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Salut device fingerprint",PreviewChannel.fingerprint(this)));});
-        button(R.string.preview_check_authorization,()->{if(!PreviewChannel.isEnrolled(this))PreviewChannel.enroll(this);check();});
-        if(PreviewChannel.isEnrolled(this))button(R.string.preview_unlink,()->{PreviewChannel.unlink(this);content.removeAllViews();showActivation();});
+    return intent;
+  }
+
+  @Override
+  protected void onCreate(@Nullable Bundle state) {
+    super.onCreate(state);
+    boolean activation = isActivation(getIntent().getData());
+    selectedSha = getIntent().getData() == null ? getIntent().getStringExtra(EXTRA_SHA) : null;
+    if (!activation && !PreviewChannel.isEnrolled(this)) {
+      finish();
+      return;
     }
-    private void check(){if(!PreviewChannel.isEnrolled(this))PreviewChannel.enroll(this);content.removeAllViews();title(R.string.preview_title);text(R.string.preview_checking);PreviewChannel.check(this,(listing,error)->runOnUiThread(()->{if(isFinishing())return;if(error!=null){content.removeAllViews();title(R.string.preview_title);text(R.string.preview_check_failed);button(R.string.preview_check_authorization,this::check);}else showBuilds(listing,null);}),true);}
-    private void showBuilds(PreviewChannel.Listing listing,Exception error){content.removeAllViews();title(R.string.preview_title);
-        if(!PreviewChannel.isEnrolled(this)){text(R.string.preview_not_enrolled);return;}
-        if(listing==null){text(R.string.preview_checking);PreviewChannel.check(this,(l,e)->runOnUiThread(()->showBuilds(l,e)),false);return;}
-        if(error!=null)text(R.string.preview_check_failed);if(listing.builds.isEmpty())text(R.string.preview_no_builds);
-        if(selectedSha!=null)for(PreviewChannel.Build b:listing.builds)if(selectedSha.equals(b.sha256))buildRow(b);
-        for(PreviewChannel.Build b:listing.builds)if(!b.sha256.equals(selectedSha))buildRow(b);if(listing.stable!=null)buildRow(listing.stable);
-        button(R.string.preview_check_again,()->check());button(R.string.preview_unlink,()->{PreviewChannel.unlink(this);finish();});
+    if (getIntent().getData() != null && !activation) {
+      finish();
+      return;
     }
-    private void buildRow(PreviewChannel.Build b){text(b.stable?getString(R.string.preview_stable,b.title):getString(R.string.preview_build,b.pr,b.key,b.title));if(!b.stable)text(getString(R.string.preview_summary,b.summary,b.head.substring(0,7),DateFormat.getDateTimeInstance().format(new Date(b.expiresAt))));else text(R.string.preview_stable_note);if(PreviewChannel.isInstalled(this,b))text(R.string.preview_currently_installed);button(R.string.preview_install,()->install(b));}
-    private void install(PreviewChannel.Build b){content.addView(new android.widget.ProgressBar(this));button(R.string.preview_cancel,PreviewChannel::cancelDownload);new Thread(()->{try{File apk=PreviewChannel.download(this,b);runOnUiThread(()->{android.net.Uri uri=FileHelpers.getFileUri(this,apk);if(uri==null){text(R.string.preview_install_failed);return;}Intent i=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(i);});}catch(Exception e){runOnUiThread(()->{if(!isFinishing())text(R.string.preview_install_failed);});}},"salut-preview-download").start();}
-    private void title(int id){TextView v=text(id);v.setTextSize(24);v.setPadding(0,0,0,16);}
-    private TextView text(int id){return text(getString(id));}
-    private TextView text(String value){TextView v=new TextView(this);v.setText(value);v.setTextSize(16);v.setPadding(0,8,0,8);content.addView(v);return v;}
-    private Button button(int id,Runnable action){Button b=new Button(this);b.setText(id);b.setOnClickListener(v->action.run());content.addView(b);return b;}
+
+    ScrollView scroll = new ScrollView(this);
+    content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    int padding = (int) (20 * getResources().getDisplayMetrics().density);
+    content.setPadding(padding, padding, padding, padding);
+    scroll.addView(content);
+    setContentView(scroll);
+
+    if (activation) {
+      showActivation();
+    } else {
+      checkBuilds();
+    }
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    if (isActivation(intent.getData())) {
+      selectedSha = null;
+      content.removeAllViews();
+      showActivation();
+    } else if (intent.getData() == null && PreviewChannel.isEnrolled(this)) {
+      selectedSha = intent.getStringExtra(EXTRA_SHA);
+      checkBuilds();
+    } else {
+      finish();
+    }
+  }
+
+  private boolean isActivation(@Nullable Uri uri) {
+    return uri != null
+        && "salut-preview".equals(uri.getScheme())
+        && "activate".equals(uri.getEncodedAuthority())
+        && (uri.getEncodedPath() == null || uri.getEncodedPath().isEmpty())
+        && uri.getEncodedQuery() == null
+        && uri.getEncodedFragment() == null;
+  }
+
+  private void showActivation() {
+    title(R.string.preview_title);
+    text(R.string.preview_enroll_explanation);
+    text(getString(R.string.preview_fingerprint, PreviewChannel.fingerprint(this)))
+        .setTextIsSelectable(true);
+    button(
+        R.string.preview_copy_fingerprint,
+        () -> {
+          ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+          clipboard.setPrimaryClip(
+              ClipData.newPlainText("Salut device fingerprint", PreviewChannel.fingerprint(this)));
+        });
+    button(R.string.preview_check_authorization, this::checkBuilds);
+    if (PreviewChannel.isEnrolled(this)) {
+      button(
+          R.string.preview_unlink,
+          () -> {
+            PreviewChannel.unlink(this);
+            content.removeAllViews();
+            showActivation();
+          });
+    }
+  }
+
+  private void checkBuilds() {
+    if (!PreviewChannel.isEnrolled(this)) {
+      PreviewChannel.enroll(this);
+    }
+    content.removeAllViews();
+    title(R.string.preview_title);
+    text(R.string.preview_checking);
+    PreviewChannel.check(
+        this,
+        (listing, error) ->
+            runOnUiThread(
+                () -> {
+                  if (isFinishing() || isDestroyed()) {
+                    return;
+                  }
+                  if (error != null || listing == null) {
+                    showCheckError();
+                    return;
+                  }
+                  requestNotificationPermissionAfterGrant();
+                  showBuilds(listing);
+                }),
+        true);
+  }
+
+  private void showCheckError() {
+    content.removeAllViews();
+    title(R.string.preview_title);
+    text(R.string.preview_check_failed);
+    // A failed or superseded poll is never treated as a successful empty listing.
+    button(R.string.preview_check_again, this::checkBuilds);
+    if (PreviewChannel.isEnrolled(this)) {
+      button(
+          R.string.preview_unlink,
+          () -> {
+            PreviewChannel.unlink(this);
+            finish();
+          });
+    }
+  }
+
+  private void showBuilds(PreviewChannel.Listing listing) {
+    content.removeAllViews();
+    title(R.string.preview_title);
+    if (!PreviewChannel.isAuthorized(this)) {
+      text(R.string.preview_check_failed);
+      button(R.string.preview_check_again, this::checkBuilds);
+      return;
+    }
+    if (listing.builds.isEmpty()) {
+      text(R.string.preview_no_builds);
+    }
+    if (selectedSha != null) {
+      for (PreviewChannel.Build build : listing.builds) {
+        if (selectedSha.equals(build.sha256)) {
+          buildRow(build);
+        }
+      }
+    }
+    for (PreviewChannel.Build build : listing.builds) {
+      if (!build.sha256.equals(selectedSha)) {
+        buildRow(build);
+      }
+    }
+    if (listing.stable != null) {
+      buildRow(listing.stable);
+    }
+    button(R.string.preview_check_again, this::checkBuilds);
+    button(
+        R.string.preview_unlink,
+        () -> {
+          PreviewChannel.unlink(this);
+          finish();
+        });
+  }
+
+  private void requestNotificationPermissionAfterGrant() {
+    if (Build.VERSION.SDK_INT < 33 || !PreviewChannel.isAuthorized(this)) {
+      return;
+    }
+    if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        && !PreviewChannel.wasNotificationPermissionRequested(this)) {
+      PreviewChannel.markNotificationPermissionRequested(this);
+      requestPermissions(
+          new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_PERMISSION_REQUEST);
+    }
+  }
+
+  private void buildRow(PreviewChannel.Build build) {
+    if (build.stable) {
+      text(getString(R.string.preview_stable, build.title));
+      text(R.string.preview_stable_note);
+    } else {
+      text(getString(R.string.preview_build, build.pr, build.key, build.title));
+      text(
+          getString(
+              R.string.preview_summary,
+              build.summary,
+              build.head.substring(0, 7),
+              DateFormat.getDateTimeInstance().format(new Date(build.expiresAt))));
+    }
+    if (PreviewChannel.isInstalled(this, build)) {
+      text(R.string.preview_currently_installed);
+    }
+    button(R.string.preview_install, () -> install(build));
+  }
+
+  private void install(PreviewChannel.Build build) {
+    final int run = ++downloadRun;
+    ProgressBar progress = new ProgressBar(this);
+    content.addView(progress);
+    button(
+        R.string.preview_cancel,
+        () -> {
+          downloadRun++;
+          PreviewChannel.cancelDownload();
+        });
+
+    new Thread(
+            () -> {
+              try {
+                File apk = PreviewChannel.download(this, build);
+                runOnUiThread(
+                    () -> {
+                      if (run != downloadRun || !PreviewChannel.isEnrolled(this)) {
+                        PreviewChannel.completeInstaller(this);
+                        return;
+                      }
+                      Uri uri = FileHelpers.getFileUri(this, apk);
+                      if (uri == null) {
+                        PreviewChannel.completeInstaller(this);
+                        text(R.string.preview_install_failed);
+                        return;
+                      }
+                      PreviewChannel.markInstallerPending(this, build.sha256);
+                      installerPending = true;
+                      Intent installer =
+                          new Intent(Intent.ACTION_VIEW)
+                              .setDataAndType(uri, "application/vnd.android.package-archive")
+                              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                      try {
+                        startActivityForResult(installer, INSTALL_REQUEST);
+                      } catch (RuntimeException error) {
+                        installerPending = false;
+                        PreviewChannel.completeInstaller(this);
+                        text(R.string.preview_install_failed);
+                      }
+                    });
+              } catch (Exception error) {
+                runOnUiThread(
+                    () -> {
+                      if (run == downloadRun && !isFinishing()) {
+                        text(R.string.preview_install_failed);
+                      }
+                    });
+              }
+            },
+            "salut-preview-download")
+        .start();
+  }
+
+  @Override
+  protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
+    if (requestCode == INSTALL_REQUEST) {
+      installerPending = false;
+      PreviewChannel.completeInstaller(this);
+    }
+  }
+
+  @Override
+  protected void onDestroy() {
+    if (!installerPending) {
+      downloadRun++;
+      PreviewChannel.cancelDownload();
+    }
+    super.onDestroy();
+  }
+
+  private void title(int resource) {
+    TextView view = text(resource);
+    view.setTextSize(24);
+    view.setPadding(0, 0, 0, 16);
+  }
+
+  private TextView text(int resource) {
+    return text(getString(resource));
+  }
+
+  private TextView text(String value) {
+    TextView view = new TextView(this);
+    view.setText(value);
+    view.setTextSize(16);
+    view.setPadding(0, 8, 0, 8);
+    content.addView(view);
+    return view;
+  }
+
+  private Button button(int resource, Runnable action) {
+    Button button = new Button(this);
+    button.setText(resource);
+    button.setOnClickListener(view -> action.run());
+    content.addView(button);
+    return button;
+  }
 }
