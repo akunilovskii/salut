@@ -38,7 +38,6 @@ public final class PreviewChannel {
   private static final String PENDING_FILE = "salut-preview-pending-install";
   private static final String JOB = "salut-preview-poll";
   private static final long THROTTLE_MS = TimeUnit.MINUTES.toMillis(15);
-  private static final long PENDING_MAX_AGE_MS = TimeUnit.HOURS.toMillis(24);
 
   private static volatile long sLastPoll;
   private static volatile Listing sLastListing;
@@ -656,6 +655,13 @@ public final class PreviewChannel {
     }
   }
 
+  @Nullable
+  public static String pendingInstallerSha(Context context) {
+    synchronized (PreviewChannel.class) {
+      return pendingInstallSha(context);
+    }
+  }
+
   private static String pendingInstallSha(Context context) {
     File marker = new File(context.getNoBackupFilesDir(), PENDING_FILE);
     try (FileInputStream in = new FileInputStream(marker);
@@ -664,12 +670,7 @@ public final class PreviewChannel {
       int count;
       while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
       String[] values = new String(out.toByteArray(), StandardCharsets.US_ASCII).split("\\n");
-      if (values.length != 2 || !validSha256(values[0])) {
-        marker.delete();
-        return null;
-      }
-      long created = Long.parseLong(values[1]);
-      if (System.currentTimeMillis() - created > PENDING_MAX_AGE_MS) {
+      if (values.length < 1 || !validSha256(values[0])) {
         marker.delete();
         return null;
       }
