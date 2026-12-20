@@ -307,7 +307,7 @@ public class MobileSnackbarTest {
         button.setTranslationY(anchorAtBottom ? content.getHeight() - button.getHeight() : 0);
         sCallbacks.onActivityResumed(host);
         String progressText = host.getString(R.string.mobile_watch_later_adding);
-        String resultText = "Added to Watch later. This video is available in your saved playlist now.";
+        String resultText = "Added to Watch later.\nThis video is available in your saved playlist now and can be returned to the list with Undo.";
         String undoText = host.getString(R.string.mobile_undo);
         MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, progressText,
                 MobileSnackbar.anchor(button));
