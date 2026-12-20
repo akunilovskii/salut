@@ -1509,6 +1509,10 @@ public class MobileBrowseActivity extends MobileActivity
         }
 
         addYouDivider();
+        if (com.newtube.mobile.preview.PreviewChannel.isAuthorized(this)) {
+            addYouRow(R.drawable.ic_mobile_update, getString(R.string.preview_menu),
+                    () -> startActivity(com.newtube.mobile.ui.preview.PreviewActivity.intent(this, false)));
+        }
         addYouRow(R.drawable.ic_mobile_settings, getString(R.string.header_settings),
                 this::openSettings);
         addYouRow(R.drawable.ic_mobile_donate, getString(R.string.mobile_you_donate),
@@ -2247,6 +2251,11 @@ public class MobileBrowseActivity extends MobileActivity
     @Override
     protected void onResume() {
         super.onResume();
+        // No work or network request exists until a tester explicitly enrolls from the deep link.
+        com.newtube.mobile.preview.PreviewChannel.check(this, (listing, error) -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (mYouShowing) rebuildYouRows();
+        }), false);
         SwitchAudioButton.bindVolumeController(this);
 
         if (mPresenter != null) {
