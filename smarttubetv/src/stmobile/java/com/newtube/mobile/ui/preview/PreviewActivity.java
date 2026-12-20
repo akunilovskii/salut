@@ -83,7 +83,7 @@ public final class PreviewActivity extends MobileActivity {
     closeButton.setLayoutParams(new LinearLayout.LayoutParams(touchTarget, touchTarget));
     closeButton.setBackgroundResource(R.drawable.bg_toolbar_touch);
     closeButton.setImageResource(R.drawable.ic_sheet_close);
-    closeButton.setContentDescription(R.string.mobile_sheet_close);
+    closeButton.setContentDescription(getString(R.string.mobile_sheet_close));
     closeButton.setScaleType(android.widget.ImageView.ScaleType.CENTER);
     closeButton.setOnClickListener(view -> finish());
     header.addView(closeButton);
