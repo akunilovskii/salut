@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Phone notices:** Anchored Watch later confirmations, including operation results, appear after their final position is set. Tracking the anchor does not pause window drawing after the first layout.
+- **Phone notices:** Watch later result notices keep their final anchor gap when the message and Undo action change their size.
 
 ## 1.20.0 - 2026-12-12
 
