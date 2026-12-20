@@ -1,6 +1,8 @@
 package com.newtube.mobile.preview;
 
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.net.URL;
@@ -93,6 +95,16 @@ public class PreviewProtocolTest {
     } finally {
       PreviewChannel.releaseDownloadSlot();
     }
+  }
+
+  @Test
+  public void throttledCheckWithoutCachedListingReturnsAnErrorInsteadOfNullSuccess() {
+    PreviewChannel.deliverCachedOrError(
+        (listing, error) -> {
+          assertNull(listing);
+          assertNotNull(error);
+        },
+        "Check again");
   }
 
   private static String repeat(char c, int n) {
