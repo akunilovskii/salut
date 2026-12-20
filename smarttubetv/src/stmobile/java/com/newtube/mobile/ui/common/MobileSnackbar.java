@@ -315,7 +315,7 @@ public final class MobileSnackbar {
     private static void display(Activity activity, Pending pending) {
         pending.host = new WeakReference<>(activity);
         pending.bar = make(activity, pending.text, pending.action, pending.onAction,
-                pending.durationMs, pending.anchor);
+                pending.durationMs, pending.anchor, pending);
     }
 
     /** Begins an operation initiated by a phone control, including one in a closing menu. */
@@ -359,6 +359,7 @@ public final class MobileSnackbar {
             Activity front = sResumed != null ? sResumed.get() : null;
             if (mPending.bar != null && mPending.bar.isShownOrQueued()
                     && host == front && canHost(host)) {
+                mPending.awaitAnchorPosition();
                 finishTransient(mPending.bar, text, action,
                         onAction == null ? null : () -> withAnchor(mPending.anchor, onAction));
             } else if (sPending != mPending && sPosted != mPending) {
@@ -446,11 +447,18 @@ public final class MobileSnackbar {
     @Nullable
     private static Snackbar make(Activity activity, CharSequence text, @Nullable CharSequence action,
                              @Nullable Runnable onAction, int durationMs, @Nullable Anchor anchor) {
+        return make(activity, text, action, onAction, durationMs, anchor, null);
+    }
+
+    @Nullable
+    private static Snackbar make(Activity activity, CharSequence text, @Nullable CharSequence action,
+                             @Nullable Runnable onAction, int durationMs, @Nullable Anchor anchor,
+                             @Nullable Pending pending) {
         View root = activity.findViewById(android.R.id.content);
         if (root == null) {
             return null;
         }
-        Snackbar snackbar = configureNotice(activity, root, text, action, onAction, durationMs, anchor);
+        Snackbar snackbar = configureNotice(activity, root, text, action, onAction, durationMs, anchor, pending);
         sLast = new WeakReference<>(snackbar);
         sLastText = text;
         snackbar.show();
@@ -459,6 +467,12 @@ public final class MobileSnackbar {
 
     static Snackbar configureNotice(Activity activity, View root, CharSequence text, @Nullable CharSequence action,
                                     @Nullable Runnable onAction, int durationMs, @Nullable Anchor anchor) {
+        return configureNotice(activity, root, text, action, onAction, durationMs, anchor, null);
+    }
+
+    private static Snackbar configureNotice(Activity activity, View root, CharSequence text,
+                                    @Nullable CharSequence action, @Nullable Runnable onAction,
+                                    int durationMs, @Nullable Anchor anchor, @Nullable Pending pending) {
         Snackbar snackbar = Snackbar.make(root, text,
                 durationMs == Snackbar.LENGTH_INDEFINITE || durationMs > 0 ? durationMs : action != null ? ACTION_DURATION_MS : PLAIN_DURATION_MS);
         if (snackbar.getView().getBackground() != null) {
@@ -481,16 +495,20 @@ public final class MobileSnackbar {
         final ViewGroup host = parent;
         Rect anchorBounds = new Rect();
         NoticeWidth sizing = new NoticeWidth(bar, message);
-        if (anchor != null) bar.setAlpha(0f);
-        boolean[] initialPositioning = {anchor != null};
+        AnchorPositioning positioning = anchor == null ? null : new AnchorPositioning();
+        if (positioning != null) {
+            positioning.awaitingStableLayout = true;
+            bar.setAlpha(0f);
+            if (pending != null) pending.positioning = positioning;
+        }
         ViewTreeObserver.OnPreDrawListener trackAnchor = () -> {
             boolean changed = updateGeometry(bar, host, anchor, anchorBounds, sizing);
-            if (!initialPositioning[0]) return true;
+            if (positioning == null || !positioning.awaitingStableLayout) return true;
             // An anchored notice starts with the host's ordinary bottom margins. Keep its first
             // measured layout from being drawn there before the anchor-aware margins take effect.
             if (bar.getMeasuredHeight() > 0 && !changed) {
                 bar.setAlpha(1f);
-                initialPositioning[0] = false;
+                positioning.awaitingStableLayout = false;
                 return true;
             }
             return !changed;
@@ -701,7 +719,14 @@ public final class MobileSnackbar {
         @Nullable WeakReference<Activity> host;
         boolean dismissed;
         @Nullable final Anchor anchor;
+        @Nullable AnchorPositioning positioning;
         long enqueuedAtMs;
+
+        void awaitAnchorPosition() {
+            if (positioning == null || bar == null) return;
+            positioning.awaitingStableLayout = true;
+            bar.getView().setAlpha(0f);
+        }
 
         Pending(CharSequence text, @Nullable CharSequence action, @Nullable Runnable onAction, int durationMs, @Nullable Anchor anchor) {
             this.anchor = anchor;
@@ -710,5 +735,9 @@ public final class MobileSnackbar {
             this.onAction = onAction;
             this.durationMs = durationMs;
         }
+    }
+
+    private static final class AnchorPositioning {
+        boolean awaitingStableLayout;
     }
 }
