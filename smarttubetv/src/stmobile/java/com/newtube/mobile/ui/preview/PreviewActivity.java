@@ -397,6 +397,11 @@ public final class PreviewActivity extends MobileActivity {
   }
 
   @Override
+  protected boolean isBackStackScreen() {
+    return false;
+  }
+
+  @Override
   protected void onDestroy() {
     if (!installerPending) {
       downloadRun++;
