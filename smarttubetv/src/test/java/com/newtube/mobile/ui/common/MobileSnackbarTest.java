@@ -302,18 +302,27 @@ public class MobileSnackbarTest {
 
     @Test
     public void operationKeepsTheSameNoticeAndStartsUndoTimeOnConfirmation() {
-        sCallbacks.onActivityResumed(host);
-        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT);
-        idle(5_000);
         ViewGroup content = host.findViewById(android.R.id.content);
+        View button = new View(host);
+        content.addView(button, new android.widget.FrameLayout.LayoutParams(48, 48));
+        sCallbacks.onActivityResumed(host);
+        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT,
+                MobileSnackbar.anchor(button));
+        idle(5_000);
         TextView message = content.findViewById(com.google.android.material.R.id.snackbar_text);
+        View bar = message;
+        while (bar.getParent() != content) bar = (View) bar.getParent();
         assertEquals(TEXT, message.getText().toString());
+        assertEquals(4, bar.getTop() - button.getBottom());
 
         AtomicInteger undos = new AtomicInteger();
         progress.complete(DONE, "Undo", undos::incrementAndGet);
+        assertEquals("result waits for its anchor-aware layout", 0f, bar.getAlpha(), 0f);
         idle(3_000);
         assertEquals(message, content.findViewById(com.google.android.material.R.id.snackbar_text));
         assertEquals(DONE, message.getText().toString());
+        assertEquals(1f, bar.getAlpha(), 0f);
+        assertEquals(4, bar.getTop() - button.getBottom());
         assertTrue(content.findViewById(com.google.android.material.R.id.snackbar_action).performClick());
         assertEquals(1, undos.get());
     }

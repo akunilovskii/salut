@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Phone notices:** Anchored Watch later confirmations appear in their final position beside the tapped item without an initial jump.
+- **Phone notices:** Anchored Watch later confirmations, including operation results, appear after their final position is set. Tracking the anchor does not pause window drawing after the first layout.
 
 ## 1.20.0 - 2026-12-12
 
