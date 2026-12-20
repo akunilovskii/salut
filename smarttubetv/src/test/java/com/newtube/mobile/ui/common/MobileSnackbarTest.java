@@ -308,6 +308,7 @@ public class MobileSnackbarTest {
         sCallbacks.onActivityResumed(host);
         String progressText = host.getString(R.string.mobile_watch_later_adding);
         String resultText = "Added to Watch later.\nThis video is available in your saved playlist now and can be returned to the list with Undo.";
+        String normalizedResultText = resultText.replace('\n', ' ');
         String undoText = host.getString(R.string.mobile_undo);
         MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, progressText,
                 MobileSnackbar.anchor(button));
@@ -322,7 +323,7 @@ public class MobileSnackbarTest {
         int[] firstResult = {0, 0, 0, 0, 0, 0, 0, 0};
         ViewTreeObserver.OnPreDrawListener captureFirstResult = () -> {
             if (firstResult[0] == 0
-                    && message.getText().toString().replace('\n', ' ').equals(resultText)) {
+                    && message.getText().toString().replace('\n', ' ').equals(normalizedResultText)) {
                 firstResult[0] = 1;
                 firstResult[1] = bar.getWidth();
                 firstResult[2] = bar.getHeight();
@@ -348,7 +349,7 @@ public class MobileSnackbarTest {
 
         assertEquals("the result reuses the operation notice", message,
                 content.findViewById(com.google.android.material.R.id.snackbar_text));
-        assertEquals(resultText, message.getText().toString().replace('\n', ' '));
+        assertEquals(normalizedResultText, message.getText().toString().replace('\n', ' '));
         assertEquals("the first drawn result has final geometry", 1, firstResult[0]);
         assertTrue("result width changes", progressWidth != firstResult[1]);
         assertTrue("result height changes", progressHeight != firstResult[2]);
