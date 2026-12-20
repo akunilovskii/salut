@@ -264,7 +264,7 @@ public final class PreviewChannel {
         .start();
   }
 
-  private static void deliverCachedOrError(@Nullable Callback callback, String message) {
+  static void deliverCachedOrError(@Nullable Callback callback, String message) {
     if (callback == null) return;
     Listing listing = sLastListing;
     if (listing != null) callback.done(listing, null);

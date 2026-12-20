@@ -95,17 +95,21 @@ final class PreviewNotifications {
         build.stable
             ? context.getString(R.string.preview_notification_stable, build.title)
             : build.key + " · " + build.title;
-    manager.notify(
-        notificationId(build.sha256),
-        new NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_mobile_update)
-            .setContentTitle(context.getString(R.string.preview_notification_title))
-            .setContentText(text)
-            .setContentIntent(tap)
-            .setAutoCancel(true)
-            .addAction(0, context.getString(R.string.preview_notification_open), tap)
-            .build());
-    return true;
+    try {
+      manager.notify(
+          notificationId(build.sha256),
+          new NotificationCompat.Builder(context, CHANNEL)
+              .setSmallIcon(R.drawable.ic_mobile_update)
+              .setContentTitle(context.getString(R.string.preview_notification_title))
+              .setContentText(text)
+              .setContentIntent(tap)
+              .setAutoCancel(true)
+              .addAction(0, context.getString(R.string.preview_notification_open), tap)
+              .build());
+      return true;
+    } catch (SecurityException ignored) {
+      return false;
+    }
   }
 
   private static int notificationId(String sha256) {
