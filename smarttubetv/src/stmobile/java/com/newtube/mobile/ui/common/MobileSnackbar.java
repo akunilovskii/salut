@@ -481,34 +481,38 @@ public final class MobileSnackbar {
         final ViewGroup host = parent;
         Rect anchorBounds = new Rect();
         NoticeWidth sizing = new NoticeWidth(bar, message);
-        Runnable geometry = () -> updateGeometry(bar, host, anchor, anchorBounds, sizing);
+        if (anchor != null) bar.setAlpha(0f);
         ViewTreeObserver.OnPreDrawListener trackAnchor = () -> {
-            geometry.run();
-            return true;
+            boolean changed = updateGeometry(bar, host, anchor, anchorBounds, sizing);
+            if (anchor == null) return true;
+            // An anchored notice starts with the host's ordinary bottom margins. Keep its first
+            // measured layout from being drawn there before the anchor-aware margins take effect.
+            if (bar.getMeasuredHeight() > 0 && !changed) bar.setAlpha(1f);
+            return !changed;
         };
         ViewCompat.setOnApplyWindowInsetsListener(bar, (view, insets) -> {
-            geometry.run();
+            updateGeometry(bar, host, anchor, anchorBounds, sizing);
             return WindowInsetsCompat.CONSUMED;
         });
         View.OnLayoutChangeListener listener =
-                (v, l, t, r, b, ol, ot, or, ob) -> geometry.run();
+                (v, l, t, r, b, ol, ot, or, ob) -> updateGeometry(bar, host, anchor, anchorBounds, sizing);
         host.addOnLayoutChangeListener(listener);
         bar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) {
                 host.getViewTreeObserver().addOnPreDrawListener(trackAnchor);
-                geometry.run();
+                updateGeometry(bar, host, anchor, anchorBounds, sizing);
             }
             @Override public void onViewDetachedFromWindow(View view) {
                 host.removeOnLayoutChangeListener(listener);
                 host.getViewTreeObserver().removeOnPreDrawListener(trackAnchor);
             }
         });
-        geometry.run();
+        updateGeometry(bar, host, anchor, anchorBounds, sizing);
         return snackbar;
     }
 
-    private static void updateGeometry(View bar, ViewGroup host, @Nullable Anchor anchor, Rect bounds, NoticeWidth sizing) {
-        if (!(bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
+    private static boolean updateGeometry(View bar, ViewGroup host, @Nullable Anchor anchor, Rect bounds, NoticeWidth sizing) {
+        if (!(bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return false;
         View window = host.getRootView();
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(host);
         androidx.core.graphics.Insets safe = insets == null ? androidx.core.graphics.Insets.NONE
@@ -554,10 +558,12 @@ public final class MobileSnackbar {
                 margins.rightMargin = right + freeSpace - offset;
             }
         }
-        if (oldWidth != margins.width || oldLeft != margins.leftMargin
-                || oldRight != margins.rightMargin || oldBottom != margins.bottomMargin) {
+        boolean changed = oldWidth != margins.width || oldLeft != margins.leftMargin
+                || oldRight != margins.rightMargin || oldBottom != margins.bottomMargin;
+        if (changed) {
             bar.setLayoutParams(margins);
         }
+        return changed;
     }
 
     private static final class NoticeWidth implements TextWatcher {
