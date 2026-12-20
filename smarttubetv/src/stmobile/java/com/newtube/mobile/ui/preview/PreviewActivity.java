@@ -9,7 +9,9 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -32,6 +34,7 @@ public final class PreviewActivity extends MobileActivity {
   private static final int NOTIFICATION_PERMISSION_REQUEST = 4712;
 
   private LinearLayout content;
+  private TextView screenTitle;
   private String selectedSha;
   private int downloadRun;
   private boolean downloadActive;
@@ -66,29 +69,57 @@ public final class PreviewActivity extends MobileActivity {
       return;
     }
 
+    int padding = (int) (20 * getResources().getDisplayMetrics().density);
+    int touchTarget = (int) (48 * getResources().getDisplayMetrics().density);
+
+    LinearLayout root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+
+    LinearLayout header = new LinearLayout(this);
+    header.setOrientation(LinearLayout.HORIZONTAL);
+    header.setGravity(Gravity.CENTER_VERTICAL);
+
+    ImageButton closeButton = new ImageButton(this);
+    closeButton.setLayoutParams(new LinearLayout.LayoutParams(touchTarget, touchTarget));
+    closeButton.setBackgroundResource(R.drawable.bg_toolbar_touch);
+    closeButton.setImageResource(R.drawable.ic_sheet_close);
+    closeButton.setContentDescription(R.string.mobile_sheet_close);
+    closeButton.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+    closeButton.setOnClickListener(view -> finish());
+    header.addView(closeButton);
+
+    screenTitle = new TextView(this);
+    screenTitle.setTextSize(24);
+    screenTitle.setGravity(Gravity.CENTER_VERTICAL);
+    screenTitle.setPadding(padding, 0, 0, 0);
+    header.addView(screenTitle, new LinearLayout.LayoutParams(0, touchTarget, 1));
+    root.addView(header, new LinearLayout.LayoutParams(-1, touchTarget));
+
     ScrollView scroll = new ScrollView(this);
     content = new LinearLayout(this);
     content.setOrientation(LinearLayout.VERTICAL);
-    int padding = (int) (20 * getResources().getDisplayMetrics().density);
-    content.setPadding(padding, padding, padding, padding);
+    content.setPadding(0, padding, 0, padding);
     scroll.addView(content);
     scroll.setClipToPadding(true);
     ViewCompat.setOnApplyWindowInsetsListener(
-        scroll,
+        root,
         (view, insets) -> {
           int topInset =
               insets.getInsets(
                       WindowInsetsCompat.Type.statusBars()
                           | WindowInsetsCompat.Type.displayCutout())
                   .top;
-          if (view.getPaddingTop() != topInset) {
-            view.setPadding(
-                view.getPaddingLeft(), topInset, view.getPaddingRight(), view.getPaddingBottom());
+          if (view.getPaddingLeft() != padding
+              || view.getPaddingTop() != topInset
+              || view.getPaddingRight() != padding
+              || view.getPaddingBottom() != 0) {
+            view.setPadding(padding, topInset, padding, 0);
           }
           return insets;
         });
-    setContentView(scroll);
-    ViewCompat.requestApplyInsets(scroll);
+    root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    setContentView(root);
+    ViewCompat.requestApplyInsets(root);
 
     if (activation) {
       showActivation();
@@ -376,9 +407,7 @@ public final class PreviewActivity extends MobileActivity {
   }
 
   private void title(int resource) {
-    TextView view = text(resource);
-    view.setTextSize(24);
-    view.setPadding(0, 0, 0, 16);
+    screenTitle.setText(resource);
   }
 
   private TextView text(int resource) {
