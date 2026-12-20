@@ -32,6 +32,7 @@ public final class PreviewActivity extends MobileActivity {
   private LinearLayout content;
   private String selectedSha;
   private int downloadRun;
+  private boolean downloadActive;
   private boolean installerPending;
 
   public static Intent intent(Context context, boolean activate) {
@@ -53,7 +54,8 @@ public final class PreviewActivity extends MobileActivity {
     super.onCreate(state);
     boolean activation = isActivation(getIntent().getData());
     selectedSha = getIntent().getData() == null ? getIntent().getStringExtra(EXTRA_SHA) : null;
-    if (!activation && !PreviewChannel.isEnrolled(this)) {
+    String pendingSha = PreviewChannel.pendingInstallerSha(this);
+    if (!activation && !PreviewChannel.isEnrolled(this) && pendingSha == null) {
       finish();
       return;
     }
@@ -72,6 +74,8 @@ public final class PreviewActivity extends MobileActivity {
 
     if (activation) {
       showActivation();
+    } else if (pendingSha != null) {
+      showPendingInstaller(pendingSha);
     } else {
       checkBuilds();
     }
@@ -85,6 +89,10 @@ public final class PreviewActivity extends MobileActivity {
       selectedSha = null;
       content.removeAllViews();
       showActivation();
+    } else if (intent.getData() == null && PreviewChannel.pendingInstallerSha(this) != null) {
+      selectedSha = null;
+      content.removeAllViews();
+      showPendingInstaller(PreviewChannel.pendingInstallerSha(this));
     } else if (intent.getData() == null && PreviewChannel.isEnrolled(this)) {
       selectedSha = intent.getStringExtra(EXTRA_SHA);
       checkBuilds();
@@ -235,13 +243,22 @@ public final class PreviewActivity extends MobileActivity {
   }
 
   private void install(PreviewChannel.Build build) {
+    if (downloadActive || installerPending || isFinishing()) {
+      return;
+    }
+
+    downloadActive = true;
     final int run = ++downloadRun;
     ProgressBar progress = new ProgressBar(this);
     content.addView(progress);
     button(
         R.string.preview_cancel,
         () -> {
+          if (!downloadActive) {
+            return;
+          }
           downloadRun++;
+          downloadActive = false;
           PreviewChannel.cancelDownload();
         });
 
@@ -252,33 +269,18 @@ public final class PreviewActivity extends MobileActivity {
                 runOnUiThread(
                     () -> {
                       if (run != downloadRun || !PreviewChannel.isEnrolled(this)) {
+                        downloadActive = false;
                         PreviewChannel.completeInstaller(this);
                         return;
                       }
-                      Uri uri = FileHelpers.getFileUri(this, apk);
-                      if (uri == null) {
-                        PreviewChannel.completeInstaller(this);
-                        text(R.string.preview_install_failed);
-                        return;
-                      }
-                      PreviewChannel.markInstallerPending(this, build.sha256);
-                      installerPending = true;
-                      Intent installer =
-                          new Intent(Intent.ACTION_VIEW)
-                              .setDataAndType(uri, "application/vnd.android.package-archive")
-                              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                      try {
-                        startActivityForResult(installer, INSTALL_REQUEST);
-                      } catch (RuntimeException error) {
-                        installerPending = false;
-                        PreviewChannel.completeInstaller(this);
-                        text(R.string.preview_install_failed);
-                      }
+                      downloadActive = false;
+                      openInstaller(apk, build.sha256);
                     });
               } catch (Exception error) {
                 runOnUiThread(
                     () -> {
                       if (run == downloadRun && !isFinishing()) {
+                        downloadActive = false;
                         text(R.string.preview_install_failed);
                       }
                     });
@@ -288,12 +290,60 @@ public final class PreviewActivity extends MobileActivity {
         .start();
   }
 
+  private void showPendingInstaller(String sha256) {
+    content.removeAllViews();
+    title(R.string.preview_title);
+    text(R.string.preview_pending_install);
+    File apk = PreviewChannel.cachedApk(this, sha256);
+    if (apk != null) {
+      button(R.string.preview_resume_install, () -> openInstaller(apk, sha256));
+    } else {
+      text(R.string.preview_pending_apk_missing);
+    }
+    button(
+        R.string.preview_cancel_pending,
+        () -> {
+          PreviewChannel.completeInstaller(this);
+          if (PreviewChannel.isEnrolled(this)) {
+            checkBuilds();
+          } else {
+            finish();
+          }
+        });
+  }
+
+  private void openInstaller(File apk, String sha256) {
+    Uri uri = FileHelpers.getFileUri(this, apk);
+    if (uri == null) {
+      showPendingInstaller(sha256);
+      return;
+    }
+
+    PreviewChannel.markInstallerPending(this, sha256);
+    installerPending = true;
+    Intent installer =
+        new Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    try {
+      startActivityForResult(installer, INSTALL_REQUEST);
+    } catch (RuntimeException error) {
+      installerPending = false;
+      showPendingInstaller(sha256);
+    }
+  }
+
   @Override
   protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
     super.onActivityResult(requestCode, resultCode, data);
     if (requestCode == INSTALL_REQUEST) {
       installerPending = false;
       PreviewChannel.completeInstaller(this);
+      if (PreviewChannel.isEnrolled(this)) {
+        checkBuilds();
+      } else {
+        finish();
+      }
     }
   }
 
@@ -301,6 +351,7 @@ public final class PreviewActivity extends MobileActivity {
   protected void onDestroy() {
     if (!installerPending) {
       downloadRun++;
+      downloadActive = false;
       PreviewChannel.cancelDownload();
     }
     super.onDestroy();

@@ -25,6 +25,10 @@
     <string name="preview_cancel">Cancel download</string>
     <string name="preview_downloading">Downloading and verifying APK…</string>
     <string name="preview_install_failed">This build could not be verified or installed.</string>
+    <string name="preview_pending_install">An installation was interrupted. Resume it or clear the pending install before downloading another build.</string>
+    <string name="preview_resume_install">Resume installation</string>
+    <string name="preview_cancel_pending">Cancel pending install</string>
+    <string name="preview_pending_apk_missing">The pending APK is missing. Clear this pending install to continue.</string>
     <string name="preview_notification_channel">Salut test builds</string>
     <string name="preview_notification_title">A test build is available</string>
     <string name="preview_notification_stable">Stable update · %1$s</string>

@@ -21,6 +21,10 @@
     <string name="preview_cancel">Отменить загрузку</string>
     <string name="preview_downloading">Скачиваем и проверяем APK…</string>
     <string name="preview_install_failed">Не удалось проверить или установить эту сборку.</string>
+    <string name="preview_pending_install">Установка была прервана. Продолжите её или отмените ожидающую установку перед загрузкой другой сборки.</string>
+    <string name="preview_resume_install">Продолжить установку</string>
+    <string name="preview_cancel_pending">Отменить ожидающую установку</string>
+    <string name="preview_pending_apk_missing">Ожидаемый APK не найден. Отмените эту установку, чтобы продолжить.</string>
     <string name="preview_notification_channel">Тестовые сборки Salut</string>
     <string name="preview_notification_title">Доступна тестовая сборка</string>
     <string name="preview_notification_stable">Стабильное обновление · %1$s</string>
