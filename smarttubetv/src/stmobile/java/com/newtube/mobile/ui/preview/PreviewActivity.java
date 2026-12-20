@@ -15,6 +15,8 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.annotation.Nullable;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.liskovsoft.sharedutils.helpers.FileHelpers;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.preview.PreviewChannel;
@@ -70,7 +72,23 @@ public final class PreviewActivity extends MobileActivity {
     int padding = (int) (20 * getResources().getDisplayMetrics().density);
     content.setPadding(padding, padding, padding, padding);
     scroll.addView(content);
+    scroll.setClipToPadding(true);
+    ViewCompat.setOnApplyWindowInsetsListener(
+        scroll,
+        (view, insets) -> {
+          int topInset =
+              insets.getInsets(
+                      WindowInsetsCompat.Type.statusBars()
+                          | WindowInsetsCompat.Type.displayCutout())
+                  .top;
+          if (view.getPaddingTop() != topInset) {
+            view.setPadding(
+                view.getPaddingLeft(), topInset, view.getPaddingRight(), view.getPaddingBottom());
+          }
+          return insets;
+        });
     setContentView(scroll);
+    ViewCompat.requestApplyInsets(scroll);
 
     if (activation) {
       showActivation();
