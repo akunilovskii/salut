@@ -482,12 +482,17 @@ public final class MobileSnackbar {
         Rect anchorBounds = new Rect();
         NoticeWidth sizing = new NoticeWidth(bar, message);
         if (anchor != null) bar.setAlpha(0f);
+        boolean[] initialPositioning = {anchor != null};
         ViewTreeObserver.OnPreDrawListener trackAnchor = () -> {
             boolean changed = updateGeometry(bar, host, anchor, anchorBounds, sizing);
-            if (anchor == null) return true;
+            if (!initialPositioning[0]) return true;
             // An anchored notice starts with the host's ordinary bottom margins. Keep its first
             // measured layout from being drawn there before the anchor-aware margins take effect.
-            if (bar.getMeasuredHeight() > 0 && !changed) bar.setAlpha(1f);
+            if (bar.getMeasuredHeight() > 0 && !changed) {
+                bar.setAlpha(1f);
+                initialPositioning[0] = false;
+                return true;
+            }
             return !changed;
         };
         ViewCompat.setOnApplyWindowInsetsListener(bar, (view, insets) -> {

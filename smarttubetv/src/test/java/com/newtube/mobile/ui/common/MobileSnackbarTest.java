@@ -283,9 +283,11 @@ public class MobileSnackbarTest {
 
         button.setTranslationY(content.getHeight() / 2f);
         idle(200);
+        int translatedButtonTop = Math.round(button.getY());
+        int translatedButtonBottom = translatedButtonTop + button.getHeight();
         assertEquals("center tap keeps the notice beside its anchor", 4,
-                Math.min(Math.abs(bar.getTop() - button.getBottom()),
-                        Math.abs(button.getTop() - bar.getBottom())));
+                Math.min(Math.abs(bar.getTop() - translatedButtonBottom),
+                        Math.abs(translatedButtonTop - bar.getBottom())));
 
         button.setTranslationY(content.getHeight() - button.getHeight());
         idle(200);
