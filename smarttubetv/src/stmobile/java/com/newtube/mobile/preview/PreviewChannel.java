@@ -567,16 +567,17 @@ public final class PreviewChannel {
 
   private static void verifyPackage(Context context, File apk, Build build) throws Exception {
     PackageManager manager = context.getPackageManager();
+    int signingFlags =
+        android.os.Build.VERSION.SDK_INT >= 28
+            ? PackageManager.GET_SIGNING_CERTIFICATES
+            : PackageManager.GET_SIGNATURES;
     PackageInfo downloaded;
     if (android.os.Build.VERSION.SDK_INT >= 33) {
       downloaded =
           manager.getPackageArchiveInfo(
-              apk.getAbsolutePath(),
-              PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES));
+              apk.getAbsolutePath(), PackageManager.PackageInfoFlags.of(signingFlags));
     } else {
-      downloaded =
-          manager.getPackageArchiveInfo(
-              apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+      downloaded = manager.getPackageArchiveInfo(apk.getAbsolutePath(), signingFlags);
     }
     if (downloaded == null || !context.getPackageName().equals(downloaded.packageName)) {
       throw new java.io.IOException("Unexpected package");
@@ -591,11 +592,9 @@ public final class PreviewChannel {
     if (android.os.Build.VERSION.SDK_INT >= 33) {
       installed =
           manager.getPackageInfo(
-              context.getPackageName(),
-              PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES));
+              context.getPackageName(), PackageManager.PackageInfoFlags.of(signingFlags));
     } else {
-      installed =
-          manager.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+      installed = manager.getPackageInfo(context.getPackageName(), signingFlags);
     }
     android.content.pm.Signature[] downloadedSigners =
         android.os.Build.VERSION.SDK_INT >= 28
