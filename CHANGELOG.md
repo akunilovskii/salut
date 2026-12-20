@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Phone notices:** Anchored Watch later confirmations appear in their final position beside the tapped item without an initial jump.
+
 ## 1.20.0 - 2026-12-12
 
 - **Phone playlists:** Watch later and other playlist headers use a solid theme background behind the cover mosaic. Video rows show the channel separately, with views and publication date below.

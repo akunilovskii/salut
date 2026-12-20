@@ -275,9 +275,17 @@ public class MobileSnackbarTest {
         sCallbacks.onActivityResumed(host);
         Snackbar notice = MobileSnackbar.showTransient(host, TEXT, null, null,
                 MobileSnackbar.anchor(button), Snackbar.LENGTH_INDEFINITE);
+        assertEquals("anchored notice waits for its first final layout", 0f, notice.getView().getAlpha(), 0f);
         idle(400);
         View bar = notice.getView();
+        assertEquals(1f, bar.getAlpha(), 0f);
         assertEquals(4, bar.getTop() - button.getBottom());
+
+        button.setTranslationY(content.getHeight() / 2f);
+        idle(200);
+        assertEquals("center tap keeps the notice beside its anchor", 4,
+                Math.min(Math.abs(bar.getTop() - button.getBottom()),
+                        Math.abs(button.getTop() - bar.getBottom())));
 
         button.setTranslationY(content.getHeight() - button.getHeight());
         idle(200);
