@@ -23,6 +23,7 @@ import com.liskovsoft.sharedutils.helpers.FileHelpers;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.newtube.mobile.preview.PreviewChannel;
 import com.newtube.mobile.ui.common.MobileActivity;
+import com.newtube.mobile.update.AppUpdates;
 import java.io.File;
 import java.text.DateFormat;
 import java.util.Date;
@@ -390,6 +391,10 @@ public final class PreviewActivity extends MobileActivity {
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     try {
+      String installerPackage = AppUpdates.systemInstaller(getPackageManager(), installer);
+      if (installerPackage != null) {
+        installer.setPackage(installerPackage);
+      }
       startActivityForResult(installer, INSTALL_REQUEST);
     } catch (RuntimeException error) {
       installerPending = false;

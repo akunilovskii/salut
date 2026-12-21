@@ -379,7 +379,7 @@ public final class AppUpdates implements AppUpdateCheckerListener {
      */
     @SuppressWarnings("deprecation") // ACTION_INSTALL_PACKAGE: resolved, never started
     @Nullable
-    static String systemInstaller(PackageManager pm, Intent view) {
+    public static String systemInstaller(PackageManager pm, Intent view) {
         Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE).setDataAndType(view.getData(), view.getType());
         List<String> installers = systemHandlers(pm, install);
 
