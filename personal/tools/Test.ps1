@@ -39,6 +39,8 @@ $Groups = @(
     @{
         Name = 'common'; Task = ':common:testDebugUnitTest'
         Suites = @(
+            'com.liskovsoft.smartyoutubetv2.common.misc.HistoryUpdateQueueTest',
+            'com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroupProgressTest',
             'com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.SleepTimerTest',
             'com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateControllerTempFormatTest',
             'com.liskovsoft.smartyoutubetv2.common.misc.DiagnosticRedactorTest',
@@ -69,6 +71,12 @@ $Groups = @(
     @{
         Name = 'phone'; Task = ':smarttubetv:testStmobileDebugUnitTest'
         Suites = @(
+            'com.newtube.mobile.ui.playback.SessionTextureUsableTest',
+            'com.newtube.mobile.player.StartupBandwidthMeterTest',
+            'com.newtube.mobile.player.SourceStashTest',
+            'com.newtube.mobile.player.Media3PlayerCacheKeyTest',
+            'com.newtube.mobile.player.LiveDashManifestParserTest',
+            'com.newtube.mobile.downloads.StreamFetcherTest',
             'com.newtube.mobile.feedback.FeedbackDraftTest',
             'com.newtube.mobile.feedback.FeedbackFormTest',
             'com.newtube.mobile.notifications.NotificationSeenStoreTest',

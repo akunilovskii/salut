@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Playback:** Switching between the player and mini-player avoids released video surfaces. Autoplay checks the current stream formats, bandwidth estimates follow network changes, and live streams ignore stale or duplicate windows.
+- **Watch history:** Autoplay saves progress in order, drops pending updates from previous accounts and respects videos marked complete online.
+- **Downloads:** Resuming checks that the server returned the requested bytes before appending data.
+
 - **Phone notices:** Watch later result notices keep their final anchor gap when the message and Undo action change their size.
 
 ## 1.20.0 - 2026-12-12
