@@ -36,8 +36,8 @@ public final class PreviewActivity extends MobileActivity {
   private LinearLayout content;
   private TextView screenTitle;
   private String selectedSha;
-  private int downloadRun;
-  private boolean downloadActive;
+  private PreviewChannel.Download download;
+  private LinearLayout downloadControls;
   private boolean installerPending;
 
   public static Intent intent(Context context, boolean activate) {
@@ -136,11 +136,11 @@ public final class PreviewActivity extends MobileActivity {
     setIntent(intent);
     if (isActivation(intent.getData())) {
       selectedSha = null;
-      content.removeAllViews();
+      resetContent();
       showActivation();
     } else if (intent.getData() == null && PreviewChannel.pendingInstallerSha(this) != null) {
       selectedSha = null;
-      content.removeAllViews();
+      resetContent();
       showPendingInstaller(PreviewChannel.pendingInstallerSha(this));
     } else if (intent.getData() == null && PreviewChannel.isEnrolled(this)) {
       selectedSha = intent.getStringExtra(EXTRA_SHA);
@@ -177,7 +177,7 @@ public final class PreviewActivity extends MobileActivity {
           R.string.preview_unlink,
           () -> {
             PreviewChannel.unlink(this);
-            content.removeAllViews();
+            resetContent();
             showActivation();
           });
     }
@@ -187,7 +187,7 @@ public final class PreviewActivity extends MobileActivity {
     if (!PreviewChannel.isEnrolled(this)) {
       PreviewChannel.enroll(this);
     }
-    content.removeAllViews();
+    resetContent();
     title(R.string.preview_title);
     text(R.string.preview_checking);
     PreviewChannel.check(
@@ -209,7 +209,7 @@ public final class PreviewActivity extends MobileActivity {
   }
 
   private void showCheckError() {
-    content.removeAllViews();
+    resetContent();
     title(R.string.preview_title);
     text(R.string.preview_check_failed);
     // A failed or superseded poll is never treated as a successful empty listing.
@@ -225,7 +225,7 @@ public final class PreviewActivity extends MobileActivity {
   }
 
   private void showBuilds(PreviewChannel.Listing listing) {
-    content.removeAllViews();
+    resetContent();
     title(R.string.preview_title);
     if (!PreviewChannel.isAuthorized(this)) {
       text(R.string.preview_check_failed);
@@ -292,55 +292,70 @@ public final class PreviewActivity extends MobileActivity {
   }
 
   private void install(PreviewChannel.Build build) {
-    if (downloadActive || installerPending || isFinishing()) {
-      return;
-    }
+    if (download != null || installerPending || isFinishing()) return;
 
-    downloadActive = true;
-    final int run = ++downloadRun;
-    ProgressBar progress = new ProgressBar(this);
-    content.addView(progress);
-    button(
-        R.string.preview_cancel,
-        () -> {
-          if (!downloadActive) {
-            return;
-          }
-          downloadRun++;
-          downloadActive = false;
-          PreviewChannel.cancelDownload();
-        });
+    PreviewChannel.Download request = new PreviewChannel.Download();
+    download = request;
+    downloadControls = new LinearLayout(this);
+    downloadControls.setOrientation(LinearLayout.VERTICAL);
+    downloadControls.addView(new ProgressBar(this));
+    Button cancel = new Button(this);
+    cancel.setText(R.string.preview_cancel);
+    cancel.setOnClickListener(view -> cancelDownload(request));
+    downloadControls.addView(cancel);
+    content.addView(downloadControls);
 
     new Thread(
             () -> {
               try {
-                File apk = PreviewChannel.download(this, build);
-                runOnUiThread(
-                    () -> {
-                      if (run != downloadRun || !PreviewChannel.isEnrolled(this)) {
-                        downloadActive = false;
-                        PreviewChannel.completeInstaller(this);
-                        return;
-                      }
-                      downloadActive = false;
-                      openInstaller(apk, build.sha256);
-                    });
+                File apk = PreviewChannel.download(this, build, request);
+                runOnUiThread(() -> finishDownload(request, build, apk));
               } catch (Exception error) {
-                runOnUiThread(
-                    () -> {
-                      if (run == downloadRun && !isFinishing()) {
-                        downloadActive = false;
-                        text(R.string.preview_install_failed);
-                      }
-                    });
+                runOnUiThread(() -> finishDownload(request, build, null));
               }
             },
             "salut-preview-download")
         .start();
   }
 
-  private void showPendingInstaller(String sha256) {
+  private void resetContent() {
     content.removeAllViews();
+    if (downloadControls != null) content.addView(downloadControls);
+  }
+
+  private void clearDownloadControls() {
+    content.removeView(downloadControls);
+    downloadControls = null;
+    download = null;
+  }
+
+  private void cancelDownload(PreviewChannel.Download request) {
+    if (request != download) return;
+    clearDownloadControls();
+    request.cancel(this);
+  }
+
+  private void finishDownload(
+      PreviewChannel.Download request, PreviewChannel.Build build, @Nullable File apk) {
+    if (request != download) return;
+    clearDownloadControls();
+    if (isFinishing() || isDestroyed() || !PreviewChannel.isEnrolled(this)) {
+      request.cancel(this);
+      return;
+    }
+    if (apk == null) {
+      android.widget.Toast.makeText(
+              this, R.string.preview_install_failed, android.widget.Toast.LENGTH_SHORT)
+          .show();
+    } else if (request.claim(this)) {
+      openInstaller(apk, build.sha256);
+    } else {
+      request.cancel(this);
+    }
+  }
+
+  private void showPendingInstaller(String sha256) {
+    resetContent();
     title(R.string.preview_title);
     text(R.string.preview_pending_install);
     File apk = PreviewChannel.cachedApk(this, sha256);
@@ -403,11 +418,7 @@ public final class PreviewActivity extends MobileActivity {
 
   @Override
   protected void onDestroy() {
-    if (!installerPending) {
-      downloadRun++;
-      downloadActive = false;
-      PreviewChannel.cancelDownload();
-    }
+    if (download != null) cancelDownload(download);
     super.onDestroy();
   }
 
