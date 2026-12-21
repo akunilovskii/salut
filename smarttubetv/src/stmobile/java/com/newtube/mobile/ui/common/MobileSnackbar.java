@@ -315,7 +315,7 @@ public final class MobileSnackbar {
     private static void display(Activity activity, Pending pending) {
         pending.host = new WeakReference<>(activity);
         pending.bar = make(activity, pending.text, pending.action, pending.onAction,
-                pending.durationMs, pending.anchor);
+                pending.durationMs, pending.anchor, pending);
     }
 
     /** Begins an operation initiated by a phone control, including one in a closing menu. */
@@ -360,7 +360,8 @@ public final class MobileSnackbar {
             if (mPending.bar != null && mPending.bar.isShownOrQueued()
                     && host == front && canHost(host)) {
                 finishTransient(mPending.bar, text, action,
-                        onAction == null ? null : () -> withAnchor(mPending.anchor, onAction));
+                        onAction == null ? null : () -> withAnchor(mPending.anchor, onAction),
+                        mPending.prepareGeometry);
             } else if (sPending != mPending && sPosted != mPending) {
                 if (mPending.bar != null) {
                     mPending.bar.dismiss();
@@ -434,11 +435,13 @@ public final class MobileSnackbar {
 
     /** Start the result lifetime when the operation completes. */
     private static void finishTransient(@Nullable Snackbar notice, CharSequence text,
-                                       @Nullable CharSequence action, @Nullable Runnable onAction) {
+                                       @Nullable CharSequence action, @Nullable Runnable onAction,
+                                       @Nullable Runnable prepareGeometry) {
         if (notice == null || !notice.isShownOrQueued()) return;
         notice.setText(text);
         if (sLast != null && sLast.get() == notice) sLastText = text;
         notice.setAction(action, onAction == null ? null : v -> onAction.run());
+        if (prepareGeometry != null) prepareGeometry.run();
         notice.setDuration(action == null ? 3_000 : ACTION_DURATION_MS);
         notice.show();
     }
@@ -446,11 +449,18 @@ public final class MobileSnackbar {
     @Nullable
     private static Snackbar make(Activity activity, CharSequence text, @Nullable CharSequence action,
                              @Nullable Runnable onAction, int durationMs, @Nullable Anchor anchor) {
+        return make(activity, text, action, onAction, durationMs, anchor, null);
+    }
+
+    @Nullable
+    private static Snackbar make(Activity activity, CharSequence text, @Nullable CharSequence action,
+                             @Nullable Runnable onAction, int durationMs, @Nullable Anchor anchor,
+                             @Nullable Pending pending) {
         View root = activity.findViewById(android.R.id.content);
         if (root == null) {
             return null;
         }
-        Snackbar snackbar = configureNotice(activity, root, text, action, onAction, durationMs, anchor);
+        Snackbar snackbar = configureNotice(activity, root, text, action, onAction, durationMs, anchor, pending);
         sLast = new WeakReference<>(snackbar);
         sLastText = text;
         snackbar.show();
@@ -459,6 +469,12 @@ public final class MobileSnackbar {
 
     static Snackbar configureNotice(Activity activity, View root, CharSequence text, @Nullable CharSequence action,
                                     @Nullable Runnable onAction, int durationMs, @Nullable Anchor anchor) {
+        return configureNotice(activity, root, text, action, onAction, durationMs, anchor, null);
+    }
+
+    private static Snackbar configureNotice(Activity activity, View root, CharSequence text,
+                                    @Nullable CharSequence action, @Nullable Runnable onAction,
+                                    int durationMs, @Nullable Anchor anchor, @Nullable Pending pending) {
         Snackbar snackbar = Snackbar.make(root, text,
                 durationMs == Snackbar.LENGTH_INDEFINITE || durationMs > 0 ? durationMs : action != null ? ACTION_DURATION_MS : PLAIN_DURATION_MS);
         if (snackbar.getView().getBackground() != null) {
@@ -481,6 +497,9 @@ public final class MobileSnackbar {
         final ViewGroup host = parent;
         Rect anchorBounds = new Rect();
         NoticeWidth sizing = new NoticeWidth(bar, message);
+        if (pending != null && anchor != null) {
+            pending.prepareGeometry = () -> updateGeometry(bar, host, anchor, anchorBounds, sizing, true);
+        }
         Runnable geometry = () -> updateGeometry(bar, host, anchor, anchorBounds, sizing);
         ViewTreeObserver.OnPreDrawListener trackAnchor = () -> {
             geometry.run();
@@ -508,6 +527,11 @@ public final class MobileSnackbar {
     }
 
     private static void updateGeometry(View bar, ViewGroup host, @Nullable Anchor anchor, Rect bounds, NoticeWidth sizing) {
+        updateGeometry(bar, host, anchor, bounds, sizing, false);
+    }
+
+    private static void updateGeometry(View bar, ViewGroup host, @Nullable Anchor anchor, Rect bounds,
+                                       NoticeWidth sizing, boolean remeasure) {
         if (!(bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) return;
         View window = host.getRootView();
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(host);
@@ -524,6 +548,12 @@ public final class MobileSnackbar {
         int available = Math.max(0, host.getWidth() - host.getPaddingLeft()
                 - host.getPaddingRight() - left - right);
         int width = sizing.fit(Math.round(available * 0.8f));
+        if (remeasure) {
+            // fit() can switch the content orientation, so use its final width before measuring
+            // the height that determines the anchor gap.
+            bar.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        }
         ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) bar.getLayoutParams();
         int oldWidth = margins.width;
         int oldLeft = margins.leftMargin;
@@ -690,6 +720,7 @@ public final class MobileSnackbar {
         @Nullable WeakReference<Activity> host;
         boolean dismissed;
         @Nullable final Anchor anchor;
+        @Nullable Runnable prepareGeometry;
         long enqueuedAtMs;
 
         Pending(CharSequence text, @Nullable CharSequence action, @Nullable Runnable onAction, int durationMs, @Nullable Anchor anchor) {
