@@ -369,8 +369,36 @@ public final class PreviewChannel {
         true);
   }
 
-  public static File download(Context context, Build build) throws Exception {
-    long generation = beginDownload(context);
+  // A request may be cancelled before its thread starts or after the APK is cached.
+  public static final class Download {
+    private final long generation = sGeneration;
+    private boolean cancelled;
+
+    public void cancel(Context context) {
+      synchronized (PreviewChannel.class) {
+        cancelled = true;
+        if (activeRequest == this) cancelDownload();
+        if (awaitingHandoff == this) completeInstaller(context);
+      }
+    }
+
+    public boolean claim(Context context) {
+      synchronized (PreviewChannel.class) {
+        if (awaitingHandoff != this
+            || cancelled
+            || generation != sGeneration
+            || !isAuthorized(context)) return false;
+        awaitingHandoff = null;
+        return true;
+      }
+    }
+  }
+
+  private static Download activeRequest;
+  private static Download awaitingHandoff;
+
+  public static File download(Context context, Build build, Download request) throws Exception {
+    long generation = beginDownload(context, request);
     File directory = new File(context.getCacheDir(), "private-previews");
     File partial = new File(directory, build.sha256 + ".part");
     File apk = new File(directory, build.sha256 + ".apk");
@@ -464,6 +492,7 @@ public final class PreviewChannel {
         ensureDownloadCurrentLocked(context, generation);
         if (!partial.renameTo(apk)) throw new java.io.IOException("APK cache replace failed");
         markInstallerPending(context, build.sha256);
+        awaitingHandoff = request;
         deleteOtherApksLocked(context, apk);
       }
       return apk;
@@ -478,9 +507,12 @@ public final class PreviewChannel {
     }
   }
 
-  private static long beginDownload(Context context) throws Exception {
+  private static long beginDownload(Context context, Download request) throws Exception {
     synchronized (PreviewChannel.class) {
       if (!isEnrolled(context)) throw new java.io.IOException("Preview device is not enrolled");
+      if (request.cancelled || request.generation != sGeneration) {
+        throw new java.io.IOException("Cancelled download");
+      }
       if (!tryAcquireDownloadSlot()) {
         throw new java.io.IOException("A preview download is already running");
       }
@@ -488,6 +520,7 @@ public final class PreviewChannel {
         releaseDownloadSlot();
         throw new java.io.IOException("Finish or cancel the current installation first");
       }
+      activeRequest = request;
       return sGeneration;
     }
   }
@@ -501,6 +534,7 @@ public final class PreviewChannel {
 
   static synchronized void releaseDownloadSlot() {
     sDownloadConnection = null;
+    activeRequest = null;
     sDownloadActive = false;
     sDownloadCancelled = false;
   }
@@ -644,12 +678,14 @@ public final class PreviewChannel {
   public static void markInstallerPending(Context context, String sha256) {
     if (!validSha256(sha256)) throw new IllegalArgumentException("Invalid APK digest");
     synchronized (PreviewChannel.class) {
+      awaitingHandoff = null;
       writeNoBackup(context, PENDING_FILE, sha256 + "\n" + System.currentTimeMillis());
     }
   }
 
   public static void completeInstaller(Context context) {
     synchronized (PreviewChannel.class) {
+      awaitingHandoff = null;
       new File(context.getNoBackupFilesDir(), PENDING_FILE).delete();
       deleteAllPrivateApksLocked(context);
     }
