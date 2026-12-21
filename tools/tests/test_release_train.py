@@ -425,7 +425,7 @@ class ReleaseTrainTest(unittest.TestCase):
         original = adapter.gradle.read_text()
         self.assertIn("System.getenv('SALUT_SIGNING_KEY')", original)
         self.assertIn("releaseIdentity.keyFileSha256", original)
-        self.assertNotIn("salutUnsignedPreview", original)
+        self.assertNotIn("salutUnsignedRelease", original)
         self.assertIn('Salut_${version}_${nameTag.get()}${abi}.apk', original)
         # Simulate a pre-adapter checkout with no tools at all.
         with TemporaryDirectory() as tmp:
@@ -442,10 +442,10 @@ class ReleaseTrainTest(unittest.TestCase):
                 self.assertTrue(check)
                 self.assertEqual(env["GRADLE_USER_HOME"], str(source.resolve() / "build/gradle-user-home"))
                 self.assertEqual(command, ["bash", "./gradlew", "--console=plain", "--max-workers=4",
-                                           ":smarttubetv:assembleStmobileRelease", "-PsalutRelease", "-PsalutUnsignedPreview"])
+                                           ":smarttubetv:assembleStmobileRelease", "-PsalutRelease", "-PsalutUnsignedRelease"])
                 updated = gradle.read_text()
-                self.assertIn("&& !project.hasProperty('salutUnsignedPreview')", updated)
-                self.assertIn("project.hasProperty('salutUnsignedPreview') ? null : signingConfigs.debug", updated)
+                self.assertIn("&& !project.hasProperty('salutUnsignedRelease')", updated)
+                self.assertIn("project.hasProperty('salutUnsignedRelease') ? null : signingConfigs.debug", updated)
                 self.assertIn(""" "IN_APP_UPDATES", project.hasProperty('fdroid') ? "false" : "true" """.strip(), updated)
                 output = source / "smarttubetv/build/outputs/renamed_apks/stmobileRelease"
                 output.mkdir(parents=True)

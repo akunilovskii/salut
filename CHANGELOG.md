@@ -7,6 +7,7 @@
 - **Downloads:** Resuming checks that the server returned the requested bytes before appending data.
 
 - **Phone notices:** Watch later result notices keep their final anchor gap when the message and Undo action change their size.
+- **Private phone builds only:** Approved testers can link a device, receive build notifications and install verified APKs. Public builds omit the test channel and stop its scheduled checks after an upgrade.
 
 ## 1.20.0 - 2026-12-12
 
