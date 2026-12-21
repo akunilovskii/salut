@@ -16,6 +16,35 @@
         "pullRequest": "https://github.com/aleixrodriala/newtube/pull/137",
         "commit": "c353c3cf8c9c313840bf7cdd8448ee9a4769730f",
         "scope": "HLS identity matching, lower fallback for explicit player choices, and per-video overrides; retain adaptive default ceilings, viewport caps, personal UI and global speed."
+      },
+      {
+        "pullRequest": "https://github.com/aleixrodriala/newtube/pull/195",
+        "commit": "9fbe359073a562c1e30235c134b4d3942834dbaa",
+        "scope": "Session texture ownership and released texture checks (PR 195)"
+      },
+      {
+        "commit": "c016c93585edbfd491ffc302897d7038543f3285",
+        "scope": "Serialized autoplay history writes and stale account cancellation"
+      },
+      {
+        "commit": "99f82d2783189e704e897c815ab4b5b22eb30224",
+        "scope": "Remote completion takes precedence over stale local progress"
+      },
+      {
+        "commit": "922349eed18fc6df7c7a97b614921bd50db4fe01",
+        "scope": "Strong network listener and cache isolation by origin"
+      },
+      {
+        "commit": "57705af7ef6653ba9a944227ded90cc738b68a37",
+        "scope": "Autoplay preload matching by video and format answer identity"
+      },
+      {
+        "commit": "f2068bbf9c1cb0d1f5accba7a28af226bb9145ab",
+        "scope": "Download resume range validation including HTTP 416"
+      },
+      {
+        "commit": "109d29e0086b0e705a435815170c464c0b86aed0",
+        "scope": "Live DASH window ordering and cache isolation by byte slice"
       }
     ]
   },

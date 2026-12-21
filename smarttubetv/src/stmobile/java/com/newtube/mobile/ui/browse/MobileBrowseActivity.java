@@ -647,6 +647,9 @@ public class MobileBrowseActivity extends MobileActivity
             final TextureView textureView = new TextureView(this);
             textureView.setOpaque(false); // NEWTUBE(texture-opaque): see MobilePlaybackActivity
             textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+                /** #123: the session texture this view adopted; the playback activity owns it. */
+                private SurfaceTexture mAdopted;
+
                 @Override
                 public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
                     SurfaceTexture session = MiniPlayerBridge.getSessionTexture();
@@ -660,6 +663,7 @@ public class MobileBrowseActivity extends MobileActivity
                     if (session != null && texture != session) {
                         textureView.setSurfaceTexture(session);
                         texture.release(); // the view-created texture is never used
+                        mAdopted = session;
                     }
                 }
 
@@ -676,8 +680,10 @@ public class MobileBrowseActivity extends MobileActivity
                 @Override
                 public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
                     // Never release the session texture - the playback activity owns it. Only a
-                    // view-created texture that was never swapped out may die here.
-                    return texture != MiniPlayerBridge.getSessionTexture();
+                    // view-created texture that was never swapped out may die here. #123: asking
+                    // the bridge alone is not enough - it answers null once the player took its
+                    // surface back (deactivate), and this view then released the player's texture.
+                    return texture != mAdopted && texture != MiniPlayerBridge.getSessionTexture();
                 }
 
                 @Override

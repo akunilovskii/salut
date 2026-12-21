@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Playback:** Switching between the player and mini-player avoids released video surfaces. Autoplay checks the current stream formats, bandwidth estimates follow network changes, and live streams ignore stale or duplicate windows.
+- **Watch history:** Autoplay saves progress in order, drops pending updates from previous accounts and respects videos marked complete online.
+- **Downloads:** Resuming checks that the server returned the requested bytes before appending data.
+
 ## 1.20.0 - 2026-12-12
 
 - **Phone playlists:** Watch later and other playlist headers use a solid theme background behind the cover mosaic. Video rows show the channel separately, with views and publication date below.

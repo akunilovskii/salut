@@ -2,6 +2,45 @@
   "schemaVersion": 1,
   "features": [
     {
+      "id": "playback-history-and-download-stability",
+      "behavior": "Playback keeps manual quality and custom network recovery while validating session textures, preload identity and live windows. History writes follow account ownership and downloads verify resumed ranges.",
+      "files": [
+        "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/app/models/data/VideoGroup.java",
+        "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/misc/HistoryUpdateQueue.java",
+        "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/misc/MediaServiceManager.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/downloads/StreamFetcher.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/player/LiveDashManifestParser.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/player/Media3PlayerCache.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/player/Media3PlayerController.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/player/Media3SourceFactory.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/player/SourceStash.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/player/StartupBandwidthMeter.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/browse/MobileBrowseActivity.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/MiniPlayerBridge.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/MobileMiniPlayerController.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/MobilePlaybackActivity.java"
+      ],
+      "tests": [
+        "common/src/test/java/com/liskovsoft/smartyoutubetv2/common/app/models/data/VideoGroupProgressTest.java",
+        "common/src/test/java/com/liskovsoft/smartyoutubetv2/common/misc/HistoryUpdateQueueTest.java",
+        "smarttubetv/src/test/java/com/newtube/mobile/downloads/StreamFetcherTest.java",
+        "smarttubetv/src/test/java/com/newtube/mobile/player/LiveDashManifestParserTest.java",
+        "smarttubetv/src/test/java/com/newtube/mobile/player/Media3PlayerCacheKeyTest.java",
+        "smarttubetv/src/test/java/com/newtube/mobile/player/SourceStashTest.java",
+        "smarttubetv/src/test/java/com/newtube/mobile/player/StartupBandwidthMeterTest.java",
+        "smarttubetv/src/test/java/com/newtube/mobile/ui/playback/SessionTextureUsableTest.java"
+      ],
+      "checks": [
+        "Session texture ownership and released texture checks (PR 195)",
+        "Serialized autoplay history writes and stale account cancellation",
+        "Remote completion takes precedence over stale local progress",
+        "Strong network listener and cache isolation by origin",
+        "Autoplay preload matching by video and format answer identity",
+        "Download resume range validation including HTTP 416",
+        "Live DASH window ordering and cache isolation by byte slice"
+      ]
+    },
+    {
       "id": "anonymous-feedback-receiver",
       "behavior": "Standalone HTTP receiver validates anonymous schema v1 feedback and up to three static PNG or JPEG images, enforces the 32 KiB text envelope limit for both request formats, and commits text and images to one SQLite outbox transaction before acceptance. Reports deduplicate by UUID and matching normalized text and image bytes. A separate token-file-only worker delivers bounded plain-text Telegram parts and image documents with persisted progress, transport-failure retries and a shared SQLite delivery cooldown measured after each failed request. No account/device identifiers, stored IPs or access logs. In-memory restart-keyed rate limits, trusted-proxy opt-in and bounded socket/body/concurrency limits protect the receiver. A separately rate-limited JSON status route accepts only a random report UUID and reports its committed existence independently of Telegram. The HTTPS proxy forwards both routes and must allow image requests up to 15,761,424 bytes with a suitable upload timeout. Deployment and live Telegram validation remain separate; delivery is at-least-once and requires one worker per database.",
       "files": [
