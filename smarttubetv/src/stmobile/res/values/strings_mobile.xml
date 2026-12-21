@@ -4,35 +4,6 @@
     <string name="mobile_notification_selected">Selected</string>
     <!-- Salut branding: override SmartTube's app_name for the mobile flavor only -->
     <string name="app_name" translatable="false">Salut</string>
-    <string name="preview_title">Test builds</string>
-    <string name="preview_menu">Test builds</string>
-    <string name="preview_enroll_explanation">This device creates a private credential for tester authorization. Share only the fingerprint below with an administrator. The credential is never shown.</string>
-    <string name="preview_fingerprint">Device fingerprint: %1$s</string>
-    <string name="preview_copy_fingerprint">Copy fingerprint</string>
-    <string name="preview_check_authorization">Check authorization</string>
-    <string name="preview_check_again">Check for builds</string>
-    <string name="preview_unlink">Unlink this device</string>
-    <string name="preview_not_enrolled">Open salut-preview://activate to enroll this device.</string>
-    <string name="preview_checking">Checking authorization and available builds…</string>
-    <string name="preview_check_failed">Could not check the preview service. Try again when connected.</string>
-    <string name="preview_no_builds">No current test builds.</string>
-    <string name="preview_build">PR #%1$d · %2$s · %3$s</string>
-    <string name="preview_stable">Stable · %1$s</string>
-    <string name="preview_stable_note">An older stable build, or another build without this channel, removes the preview screen after installation.</string>
-    <string name="preview_currently_installed">Currently installed</string>
-    <string name="preview_summary">%1$s\nCommit %2$s · expires %3$s</string>
-    <string name="preview_install">Download and install</string>
-    <string name="preview_cancel">Cancel download</string>
-    <string name="preview_downloading">Downloading and verifying APK…</string>
-    <string name="preview_install_failed">This build could not be verified or installed.</string>
-    <string name="preview_pending_install">An installation was interrupted. Resume it or clear the pending install before downloading another build.</string>
-    <string name="preview_resume_install">Resume installation</string>
-    <string name="preview_cancel_pending">Cancel pending install</string>
-    <string name="preview_pending_apk_missing">The pending APK is missing. Clear this pending install to continue.</string>
-    <string name="preview_notification_channel">Salut test builds</string>
-    <string name="preview_notification_title">A test build is available</string>
-    <string name="preview_notification_stable">Stable update · %1$s</string>
-    <string name="preview_notification_open">View build</string>
     <string name="mobile_player_back">Back</string>
     <string name="mobile_player_minimize">Minimize</string>
     <string name="mobile_player_play">Play</string>

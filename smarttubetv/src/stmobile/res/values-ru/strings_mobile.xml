@@ -1,34 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="preview_title">Тестовые сборки</string>
-    <string name="preview_menu">Тестовые сборки</string>
-    <string name="preview_enroll_explanation">На этом устройстве создаётся закрытый ключ для доступа тестировщика. Передайте администратору только отпечаток ниже. Сам ключ не показывается.</string>
-    <string name="preview_fingerprint">Отпечаток устройства: %1$s</string>
-    <string name="preview_copy_fingerprint">Скопировать отпечаток</string>
-    <string name="preview_check_authorization">Проверить доступ</string>
-    <string name="preview_check_again">Проверить сборки</string>
-    <string name="preview_unlink">Отключить устройство</string>
-    <string name="preview_not_enrolled">Откройте salut-preview://activate, чтобы подключить устройство.</string>
-    <string name="preview_checking">Проверяем доступ и доступные сборки…</string>
-    <string name="preview_check_failed">Не удалось проверить сервер тестовых сборок. Повторите попытку при подключении к сети.</string>
-    <string name="preview_no_builds">Нет доступных тестовых сборок.</string>
-    <string name="preview_build">PR №%1$d · %2$s · %3$s</string>
-    <string name="preview_stable">Стабильная · %1$s</string>
-    <string name="preview_stable_note">После установки более старой стабильной сборки или сборки без этого канала экран тестовых сборок исчезнет.</string>
-    <string name="preview_currently_installed">Установлена сейчас</string>
-    <string name="preview_summary">%1$s\nКоммит %2$s · срок до %3$s</string>
-    <string name="preview_install">Скачать и установить</string>
-    <string name="preview_cancel">Отменить загрузку</string>
-    <string name="preview_downloading">Скачиваем и проверяем APK…</string>
-    <string name="preview_install_failed">Не удалось проверить или установить эту сборку.</string>
-    <string name="preview_pending_install">Установка была прервана. Продолжите её или отмените ожидающую установку перед загрузкой другой сборки.</string>
-    <string name="preview_resume_install">Продолжить установку</string>
-    <string name="preview_cancel_pending">Отменить ожидающую установку</string>
-    <string name="preview_pending_apk_missing">Ожидаемый APK не найден. Отмените эту установку, чтобы продолжить.</string>
-    <string name="preview_notification_channel">Тестовые сборки Salut</string>
-    <string name="preview_notification_title">Доступна тестовая сборка</string>
-    <string name="preview_notification_stable">Стабильное обновление · %1$s</string>
-    <string name="preview_notification_open">Открыть сборку</string>
     <string name="mobile_notification_selected">Выбрано</string>
     <string name="mobile_player_back">Назад</string>
     <string name="mobile_player_minimize">Свернуть</string>

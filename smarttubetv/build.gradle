@@ -341,6 +341,21 @@ android {
             versionName "1.20.0"
         }
     }
+
+    sourceSets {
+        if (project.hasProperty('salutUnsignedPreview')) {
+            stmobile.java.srcDir 'src/privatePreview/java'
+            stmobile.res.srcDir 'src/privatePreview/res'
+            test.java.srcDir 'src/privatePreviewTest/java'
+            // Overlay the common phone manifest without replacing build-type manifests.
+            android.buildTypes.each { type ->
+                def name = 'stmobile' + type.name.capitalize()
+                android.sourceSets.maybeCreate(name).manifest.srcFile 'src/privatePreview/AndroidManifest.xml'
+            }
+        } else {
+            stmobile.java.srcDir 'src/publicPhone/java'
+        }
+    }
 }
 
 // AGP 9 removed applicationVariants. Listen to the public APK artifact and copy it under the
@@ -355,6 +370,26 @@ androidComponents {
             nameTag.set(project.hasProperty('fdroid') ? 'fdroid_' : '')
         }
         variant.artifacts.use(copyTask).wiredWith { it.input }.toListenTo(SingleArtifact.APK.INSTANCE)
+    }
+
+    // Verify the actual release manifest without packaging or signing an APK.
+    onVariants(selector().withBuildType('release')) { variant ->
+        def manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST.INSTANCE)
+        def privateBuild = project.hasProperty('salutUnsignedPreview')
+        tasks.register('checkPhoneChannelManifest') {
+            inputs.file(manifest)
+            inputs.property('privateBuild', privateBuild)
+            doLast {
+                def xml = manifest.get().asFile.getText('UTF-8')
+                ['com.newtube.mobile.ui.preview.PreviewActivity',
+                 'com.newtube.mobile.preview.PreviewPackageReceiver',
+                 'salut-preview'].each { entry ->
+                    if (xml.contains(entry) != privateBuild) {
+                        throw new GradleException("Unexpected channel manifest entry: " + entry)
+                    }
+                }
+            }
+        }
     }
 
     // Install-time ART profile (see EmbeddedArtProfileTask) for the non-debuggable builds that get

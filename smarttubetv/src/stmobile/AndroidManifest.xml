@@ -351,30 +351,6 @@
             android:screenOrientation="unspecified"
             android:theme="@style/Theme.NewTube" />
 
-        <!-- Private tester enrollment. The URI contains no credential or accepted extras. -->
-        <activity
-            android:name="com.newtube.mobile.ui.preview.PreviewActivity"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection|keyboardHidden|uiMode"
-            android:screenOrientation="unspecified"
-            android:theme="@style/Theme.NewTube">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="salut-preview" android:host="activate" />
-            </intent-filter>
-        </activity>
-
-        <receiver
-            android:name="com.newtube.mobile.preview.PreviewPackageReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
-
         <activity
             android:name="com.newtube.mobile.ui.adddevice.MobileAddDeviceActivity"
             android:exported="false"
