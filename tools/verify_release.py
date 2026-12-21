@@ -54,12 +54,12 @@ class Android(ReleaseAdapter):
         signing = '            signingConfig signingConfigs.debug\n'
         if text.count(before) != 1 or text.count(signing) != 1:
             raise ValueError("Unexpected release signing configuration")
-        text = text.replace(before, "if (project.hasProperty('salutRelease') && !project.hasProperty('salutUnsignedPreview')) {")
-        text = text.replace(signing, "            signingConfig project.hasProperty('salutUnsignedPreview') ? null : signingConfigs.debug\n")
+        text = text.replace(before, "if (project.hasProperty('salutRelease') && !project.hasProperty('salutUnsignedRelease')) {")
+        text = text.replace(signing, "            signingConfig project.hasProperty('salutUnsignedRelease') ? null : signingConfigs.debug\n")
         try:
             path.write_text(text, encoding="utf-8")
             subprocess.run(["bash", "./gradlew", "--console=plain", "--max-workers=4",
-                            ":smarttubetv:assembleStmobileRelease", "-PsalutRelease", "-PsalutUnsignedPreview"],
+                            ":smarttubetv:assembleStmobileRelease", "-PsalutRelease", "-PsalutUnsignedRelease"],
                            cwd=source, check=True,
                            env=dict(os.environ, GRADLE_USER_HOME=str(source.resolve() / "build/gradle-user-home")))
         finally:
