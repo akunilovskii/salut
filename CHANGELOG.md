@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Phone notices:** Watch later result notices keep their final anchor gap when the message and Undo action change their size.
+
 ## 1.20.0 - 2026-12-12
 
 - **Phone playlists:** Watch later and other playlist headers use a solid theme background behind the cover mosaic. Video rows show the channel separately, with views and publication date below.
