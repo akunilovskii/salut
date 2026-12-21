@@ -10,6 +10,7 @@ import android.app.Application;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.TextView;
 
 import com.liskovsoft.smartyoutubetv2.tv.R;
@@ -291,21 +292,77 @@ public class MobileSnackbarTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h800dp-mdpi")
     public void operationKeepsTheSameNoticeAndStartsUndoTimeOnConfirmation() {
-        sCallbacks.onActivityResumed(host);
-        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, TEXT);
-        idle(5_000);
+        assertAnchoredOperationResultLayout(false);
+        assertAnchoredOperationResultLayout(true);
+    }
+
+    private void assertAnchoredOperationResultLayout(boolean anchorAtBottom) {
         ViewGroup content = host.findViewById(android.R.id.content);
+        View button = new View(host);
+        content.addView(button, new android.widget.FrameLayout.LayoutParams(48, 48));
+        idle(16);
+        assertTrue(content.getHeight() > button.getHeight());
+        button.setTranslationY(anchorAtBottom ? content.getHeight() - button.getHeight() : 0);
+        sCallbacks.onActivityResumed(host);
+        String progressText = host.getString(R.string.mobile_watch_later_adding);
+        String resultText = "Added to Watch later.\nThis video is available in your saved playlist now and can be returned to the list with Undo.";
+        String normalizedResultText = resultText.replace('\n', ' ');
+        String undoText = host.getString(R.string.mobile_undo);
+        MobileSnackbar.Operation progress = MobileSnackbar.startOperation(host, progressText,
+                MobileSnackbar.anchor(button));
+        idle(400);
+
         TextView message = content.findViewById(com.google.android.material.R.id.snackbar_text);
-        assertEquals(TEXT, message.getText().toString());
+        View snackbarView = message;
+        while (snackbarView.getParent() != content) snackbarView = (View) snackbarView.getParent();
+        final View bar = snackbarView;
+        int progressWidth = bar.getWidth();
+        int progressHeight = bar.getHeight();
+        int[] firstResult = {0, 0, 0, 0, 0, 0, 0, 0};
+        ViewTreeObserver.OnPreDrawListener captureFirstResult = () -> {
+            if (firstResult[0] == 0
+                    && message.getText().toString().replace('\n', ' ').equals(normalizedResultText)) {
+                firstResult[0] = 1;
+                firstResult[1] = bar.getWidth();
+                firstResult[2] = bar.getHeight();
+                int buttonTop = Math.round(button.getY());
+                int buttonBottom = buttonTop + button.getHeight();
+                boolean above = bar.getBottom() <= buttonTop;
+                firstResult[3] = above ? buttonTop - bar.getBottom() : bar.getTop() - buttonBottom;
+                firstResult[4] = above ? 1 : 0;
+                firstResult[5] = Math.round(bar.getTranslationY());
+                firstResult[6] = bar.getVisibility();
+                firstResult[7] = Math.round(bar.getAlpha() * 1000);
+            }
+            return true;
+        };
+        content.getViewTreeObserver().addOnPreDrawListener(captureFirstResult);
 
         AtomicInteger undos = new AtomicInteger();
-        progress.complete(DONE, "Undo", undos::incrementAndGet);
+        progress.complete(resultText, undoText, undos::incrementAndGet);
+        assertEquals("the same visible notice stays attached during completion", View.VISIBLE,
+                bar.getVisibility());
         idle(3_000);
-        assertEquals(message, content.findViewById(com.google.android.material.R.id.snackbar_text));
-        assertEquals(DONE, message.getText().toString());
+        content.getViewTreeObserver().removeOnPreDrawListener(captureFirstResult);
+
+        assertEquals("the result reuses the operation notice", message,
+                content.findViewById(com.google.android.material.R.id.snackbar_text));
+        assertEquals(normalizedResultText, message.getText().toString().replace('\n', ' '));
+        assertEquals("the first drawn result has final geometry", 1, firstResult[0]);
+        assertTrue("result width changes", progressWidth != firstResult[1]);
+        assertTrue("result height changes", progressHeight != firstResult[2]);
+        assertEquals(4, firstResult[3]);
+        assertEquals(anchorAtBottom ? 1 : 0, firstResult[4]);
+        assertEquals("the visible notice does not re-enter from an animation", 0, firstResult[5]);
+        assertEquals(View.VISIBLE, firstResult[6]);
+        assertEquals(1000, firstResult[7]);
         assertTrue(content.findViewById(com.google.android.material.R.id.snackbar_action).performClick());
         assertEquals(1, undos.get());
+        progress.dismiss();
+        idle(400);
+        content.removeView(button);
     }
 
     @Test
