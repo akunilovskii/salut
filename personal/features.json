@@ -601,6 +601,37 @@
       "checks": [
         "Validate narrow toolbar, Switch visibility, keyboard, mini-player and live delivery on device"
       ]
+    },
+    {
+      "id": "phone-private-preview-channel",
+      "behavior": "Only -PsalutUnsignedPreview includes the private stmobile channel. Public builds omit its code, resources and manifest entries and cancel previous periodic checks. The private preview route opens only from salut-preview://activate, accepts no URI credentials or extras, generates one secure 32-byte device token and displays only its SHA-256 fingerprint. Device opt-in and authorization live in no-backup storage. Only an enrolled device polls the exact preview API origin; API redirects are disabled and revocation clears enrollment and private APK files. The You panel exposes Test builds only after an authenticated successful poll. Builds show PR, task key, title, summary, short head and expiry; installing is an explicit user action. APK downloads require HTTPS on the documented artifact hosts, match the listing digest, package, installed signing identity and version code, and reject downgrades. Periodic WorkManager polling and foreground checks are throttled. Public release checking remains unchanged.",
+      "files": [
+        "smarttubetv/build.gradle",
+        "tools/verify_release.py",
+        ".github/workflows/release.yml",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/MobileMainApplication.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/update/AppUpdates.java",
+        "smarttubetv/src/publicPhone/java/com/newtube/mobile/BuildChannel.java",
+        "smarttubetv/src/privatePreview/java/com/newtube/mobile/BuildChannel.java",
+        "smarttubetv/src/privatePreview/AndroidManifest.xml",
+        "smarttubetv/src/privatePreview/java/com/newtube/mobile/preview/PreviewChannel.java",
+        "smarttubetv/src/privatePreview/java/com/newtube/mobile/preview/PreviewPackageReceiver.java",
+        "smarttubetv/src/privatePreview/java/com/newtube/mobile/preview/PreviewNotifications.java",
+        "smarttubetv/src/privatePreview/java/com/newtube/mobile/preview/PreviewPollWorker.java",
+        "smarttubetv/src/privatePreview/java/com/newtube/mobile/ui/preview/PreviewActivity.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/browse/MobileBrowseActivity.java",
+        "smarttubetv/src/privatePreview/res/values/strings_preview.xml",
+        "smarttubetv/src/privatePreview/res/values-ru/strings_preview.xml"
+      ],
+      "tests": ["PreviewProtocolTest", "SystemInstallerTest"],
+      "checks": [
+        "Both release manifests match the selected channel and public upgrades stop private polling",
+        "No preview settings or requests exist before explicit deep-link enrollment",
+        "Only HTTPS downloads from github.com, *.githubusercontent.com and *.blob.core.windows.net are accepted",
+        "Numeric build IDs, lowercase SHA-256 values and 40-character heads are validated",
+        "APK package, checksum, signer and version are checked before Android's installer is opened",
+        "Public updater and stable public feed remain independent"
+      ]
     }
   ]
 }

@@ -53,6 +53,13 @@ jobs:
           restore-keys: ${{ env.SALUT_CACHE_NAMESPACE }}-${{ runner.os }}-${{ runner.arch }}-java21-
       - name: Verify and prepare Robolectric runtimes
         run: python -B tools/ci_robolectric.py
+      - name: Check private and public phone configurations
+        shell: pwsh
+        run: |
+          $checks = @(':smarttubetv:compileStmobileReleaseJavaWithJavac', ':smarttubetv:checkPhoneChannelManifest')
+          $tests = @(':smarttubetv:testStmobileDebugUnitTest', '--tests', 'com.newtube.mobile.update.SystemInstallerTest')
+          ./personal/tools/Build.ps1 -Tasks ($checks + $tests) -GradleArguments @('-PsalutUnsignedPreview', '--tests', 'com.newtube.mobile.preview.PreviewProtocolTest')
+          ./personal/tools/Build.ps1 -Tasks ($checks + $tests)
       - name: Check application
         id: application
         shell: pwsh

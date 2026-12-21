@@ -1515,6 +1515,8 @@ public class MobileBrowseActivity extends MobileActivity
         }
 
         addYouDivider();
+        com.newtube.mobile.BuildChannel.addMenu(this,
+                (title, action) -> addYouRow(R.drawable.ic_mobile_update, title, action));
         addYouRow(R.drawable.ic_mobile_settings, getString(R.string.header_settings),
                 this::openSettings);
         addYouRow(R.drawable.ic_mobile_donate, getString(R.string.mobile_you_donate),
@@ -2253,6 +2255,9 @@ public class MobileBrowseActivity extends MobileActivity
     @Override
     protected void onResume() {
         super.onResume();
+        com.newtube.mobile.BuildChannel.onForeground(this, () -> {
+            if (mYouShowing) rebuildYouRows();
+        });
         SwitchAudioButton.bindVolumeController(this);
 
         if (mPresenter != null) {
