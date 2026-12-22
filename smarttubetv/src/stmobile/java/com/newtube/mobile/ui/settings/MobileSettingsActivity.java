@@ -1,5 +1,6 @@
 package com.newtube.mobile.ui.settings;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -43,6 +44,7 @@ public class MobileSettingsActivity extends MobileActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppAction.SETTINGS.record();
         setContentView(R.layout.activity_mobile_settings);
 
         registerBackHandler(this::handleBack);

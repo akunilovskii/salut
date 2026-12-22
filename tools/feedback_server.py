@@ -68,7 +68,7 @@ class _Policy:
         return 4 + self.max_body + self.max_images * (4 + self.max_image_bytes)
 
 
-SALUT = _Policy('/v1/feedback', MappingProxyType(LIMITS.copy()), frozenset(REQUIRED),
+SALUT = _Policy('/v1/feedback', MappingProxyType(dict(LIMITS, actions=4000)), frozenset(REQUIRED),
                 MAX_BODY, MAX_IMAGES, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, 10, 120, IMAGE_REQUEST)
 
 
@@ -88,6 +88,7 @@ def validate_policy(config):
     fields, required = config['fields'], config['required']
     allowed = dict(SALUT.fields, platformVersion=32)
     del allowed['androidVersion']
+    del allowed['actions']  # The journal is a Salut-specific extension.
     if not isinstance(fields, dict) or fields.keys() - allowed.keys():
         raise ValueError('Invalid policy fields')
     if (not isinstance(required, list) or not all(isinstance(k, str) for k in required)
@@ -195,12 +196,20 @@ def normalize(value, policy=SALUT):
         raise ValueError('Invalid kind')
     result['kind'] = value['kind']
     for key, limit in policy.fields.items():
+        # Omit absent journals so stored v1 reports still match their retries byte for byte.
+        if key == 'actions':
+            if key not in value:
+                continue
+            if value['kind'] != 'bug':
+                raise ValueError('Actions require a bug report')
         text = value.get(key, '')
         if not isinstance(text, str):
             raise ValueError('Invalid text')
         text = unicodedata.normalize('NFC', text.replace('\r\n', '\n').replace('\r', '\n')).strip()
         if len(text) > limit or any(0xD800 <= ord(c) <= 0xDFFF for c in text):
             raise ValueError('Invalid length or Unicode')
+        if key == 'actions' and (not text or len(text.splitlines()) > 40):
+            raise ValueError('Invalid action count')
         if key == 'description' and not text:
             raise ValueError('Empty description')
         if policy is not SALUT and key in policy.required and not text:

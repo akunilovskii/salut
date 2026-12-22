@@ -1,5 +1,6 @@
 package com.newtube.mobile.ui.channel;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import com.newtube.mobile.ui.common.MobileSnackbar;
 import com.newtube.mobile.ui.playback.SourcePlaybackLaunch;
 import android.content.res.Configuration;
@@ -119,6 +120,7 @@ public class MobileChannelActivity extends MobileActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppAction.CHANNEL.record();
 
         setContentView(R.layout.activity_mobile_channel);
 

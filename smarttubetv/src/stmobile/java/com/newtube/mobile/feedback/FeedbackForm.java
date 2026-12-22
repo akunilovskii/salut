@@ -2,6 +2,9 @@ package com.newtube.mobile.feedback;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -114,6 +117,40 @@ public final class FeedbackForm {
         content.addView(imageError);
         EditText steps = field(content, R.string.feedback_steps, draft.steps, true, 4000);
         EditText expected = field(content, R.string.feedback_expected, draft.expected, true, 4000);
+        AppAction.FEEDBACK_OPEN.record();
+        String snapshot = draft.actions.isEmpty() ? AppAction.snapshot() : draft.actions;
+        LinearLayout actions = new LinearLayout(context);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        addFormRow(content, actions);
+        Button actionsPreview = new Button(context);
+        actionsPreview.setText(R.string.feedback_actions_view);
+        actions.addView(actionsPreview);
+        TextView log = new TextView(context);
+        log.setTypeface(android.graphics.Typeface.MONOSPACE);
+        log.setTextSize(12);
+        log.setText(snapshot);
+        log.setVisibility(View.GONE);
+        actions.addView(log);
+        Button copy = new Button(context);
+        copy.setText(R.string.feedback_actions_copy);
+        copy.setVisibility(View.GONE);
+        actions.addView(copy);
+        actionsPreview.setOnClickListener(v -> {
+            boolean expand = log.getVisibility() != View.VISIBLE;
+            log.setVisibility(expand ? View.VISIBLE : View.GONE);
+            copy.setVisibility(log.getVisibility());
+            actionsPreview.setText(expand ? R.string.feedback_actions_hide : R.string.feedback_actions_view);
+        });
+        copy.setOnClickListener(v -> {
+            ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+            if (clipboard == null) return;
+            clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.feedback_actions_view), snapshot));
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.feedback_actions_copied, Toast.LENGTH_SHORT).show();
+        });
+        CheckBox attach = new CheckBox(context);
+        attach.setText(R.string.feedback_actions_attach);
+        attach.setChecked(!draft.actions.isEmpty());
+        actions.addView(attach);
         TextView versions = new TextView(context);
         versions.setText(activity.getString(R.string.feedback_versions, app, Build.VERSION.RELEASE));
         versions.setTextAppearance(context, R.style.MobileAlertDialogBody);
@@ -155,6 +192,10 @@ public final class FeedbackForm {
             draft.steps = steps.getText().toString(); draft.expected = expected.getText().toString();
             ((View) steps.getParent().getParent()).setVisibility("bug".equals(draft.kind) ? View.VISIBLE : View.GONE);
             ((View) expected.getParent().getParent()).setVisibility("bug".equals(draft.kind) ? View.VISIBLE : View.GONE);
+            boolean bug = "bug".equals(draft.kind);
+            actions.setVisibility(bug ? View.VISIBLE : View.GONE);
+            attach.setEnabled(!busy);
+            draft.actions = bug && attach.isChecked() ? snapshot : "";
             if (!completed) draft.save();
             send.setEnabled(!busy && !loading[0] && draft.canSend());
         };
@@ -164,9 +205,11 @@ public final class FeedbackForm {
             public void afterTextChanged(Editable s) { }
         };
         for (EditText edit : new EditText[]{description, steps, expected}) edit.addTextChangedListener(watcher);
+        attach.setOnCheckedChangeListener((button, checked) -> update.run());
         type.setOnCheckedChangeListener((group, checkedId) -> {
             draft.kind = checkedId == R.id.feedback_type_error ? "bug"
                     : checkedId == R.id.feedback_type_improvement ? "enhancement" : "";
+            if (!"bug".equals(draft.kind)) attach.setChecked(false);
             update.run();
         });
         screen.setOnItemClickListener((parent, view, position, id) -> {

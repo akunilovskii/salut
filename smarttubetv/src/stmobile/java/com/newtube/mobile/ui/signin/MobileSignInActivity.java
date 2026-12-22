@@ -1,5 +1,6 @@
 package com.newtube.mobile.ui.signin;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -96,6 +97,7 @@ public class MobileSignInActivity extends MobileActivity implements SignInView {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppAction.SIGN_IN.record();
 
         setContentView(R.layout.activity_mobile_signin);
 

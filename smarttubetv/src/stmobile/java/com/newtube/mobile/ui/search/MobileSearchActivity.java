@@ -1,5 +1,6 @@
 package com.newtube.mobile.ui.search;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -140,6 +141,7 @@ public class MobileSearchActivity extends MobileActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppAction.SEARCH.record();
 
         setContentView(R.layout.activity_mobile_search);
 
@@ -431,6 +433,7 @@ public class MobileSearchActivity extends MobileActivity
         }
         mLastSubmitAtMs = now;
         mLastSubmitText = normalized;
+        AppAction.SEARCH_SUBMIT.record();
         int sequence = ++mSubmitSequence;
         NetPath.log("search-submit sid=" + sequence + " source=" + source
                 + " chars=" + normalized.length()

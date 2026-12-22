@@ -16,3 +16,16 @@ receiver's status and response body without caching. Use the same trusted-proxy
 and access-log settings as for submissions. The status route takes a canonical
 random report UUID in `{"reportId":"…"}` and returns 200 for a committed report
 or 404 while it is absent.
+
+## Optional recent actions
+
+Deploy the updated receiver and delivery worker together before distributing
+clients that attach actions. Older receivers reject unrecognized fields.
+No database migration is required. Existing reports without actions retain
+their stored representation and retry behavior.
+
+Salut v1 accepts an optional `actions` string on `bug` reports with or without
+images. It contains up to 40 newline-separated events and 4,000 characters
+within the shared 32 KiB JSON limit. Each app event shows elapsed milliseconds,
+a fixed event name and an optional repeat count. The most recent occurrence
+determines the order. The separate `steps` field remains user-entered text.

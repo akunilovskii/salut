@@ -11,6 +11,7 @@ public final class FeedbackDraft {
     static final int MAX_TEXT_BYTES = 32768;
 
     public String kind = "", screen = "", description = "", steps = "", expected = "";
+    String actions = "";
     private String reportId = "", attemptedPayload = "";
     private final Session session;
     private String savedFields;
@@ -43,6 +44,7 @@ public final class FeedbackDraft {
             kind = j.optString("kind"); screen = j.optString("screen");
             description = j.optString("description");
             steps = j.optString("steps"); expected = j.optString("expected");
+            if ("bug".equals(kind)) actions = j.optString("actions");
             reportId = j.optString("reportId"); attemptedPayload = j.optString("attemptedPayload");
         } catch (Exception ignored) { }
         try { savedFields = fields(true).toString(); } catch (Exception ignored) { }
@@ -80,9 +82,11 @@ public final class FeedbackDraft {
     private JSONObject fields(boolean draft) throws Exception {
         JSONObject j = new JSONObject().put("kind", kind).put("screen", screen)
                 .put("description", description);
-        if (draft || "bug".equals(kind)) j.put("steps", steps).put("expected", expected);
-        if (!draft && steps.isEmpty()) j.remove("steps");
-        if (!draft && expected.isEmpty()) j.remove("expected");
+        if (draft || "bug".equals(kind)) {
+            if (draft || !steps.isEmpty()) j.put("steps", steps);
+            if (draft || !expected.isEmpty()) j.put("expected", expected);
+            if (!actions.isEmpty()) j.put("actions", actions);
+        }
         return j;
     }
 
@@ -96,7 +100,7 @@ public final class FeedbackDraft {
         }
         if (!canSend()) throw new IllegalArgumentException("required");
         if (screen.length() > 80 || description.length() > 6000
-                || ("bug".equals(kind) && (steps.length() > 4000 || expected.length() > 4000))
+                || ("bug".equals(kind) && (steps.length() > 4000 || actions.length() > 4000 || expected.length() > 4000))
                 || app.length() > 64 || android.length() > 32) throw new IllegalArgumentException("length");
         String content = fields(false).put("schemaVersion", 1).put("appVersion", app)
                 .put("androidVersion", android).toString();
