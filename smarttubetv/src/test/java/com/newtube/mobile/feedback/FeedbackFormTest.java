@@ -136,6 +136,29 @@ public class FeedbackFormTest {
         }
     }
 
+    @Test public void copyingDoesNotAttachAndChangingKindRevokesConsent() throws Exception {
+        try (FormFixture fixture = new FormFixture()) {
+            View root = fixture.dialog.getWindow().getDecorView();
+            Activity activity = fixture.activity;
+            View attach = findLabel(root, activity.getString(R.string.feedback_actions_attach));
+            assertTrue(fixture.restored().actions.isEmpty());
+            findLabel(root, activity.getString(R.string.feedback_actions_view)).performClick();
+            findLabel(root, activity.getString(R.string.feedback_actions_copy)).performClick();
+            String copied = activity.getSystemService(android.content.ClipboardManager.class)
+                    .getPrimaryClip().getItemAt(0).getText().toString();
+            assertTrue(copied.contains("FEEDBACK_OPEN"));
+            assertTrue(fixture.restored().actions.isEmpty());
+            attach.performClick();
+            assertEquals(copied, fixture.restored().actions);
+            RadioGroup type = fixture.dialog.findViewById(R.id.feedback_type_group);
+            type.check(R.id.feedback_type_improvement);
+            assertFalse(attach.isShown());
+            type.check(R.id.feedback_type_error);
+            assertTrue(fixture.restored().actions.isEmpty());
+            fixture.assertDraftPreserved();
+        }
+    }
+
     @Test public void dismissalBeforeScheduledExecutionCancelsWithoutSending() throws Exception {
         try (FormFixture fixture = new FormFixture()) {
             fixture.send.performClick();

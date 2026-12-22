@@ -1,5 +1,6 @@
 package com.newtube.mobile.ui.playback;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import com.newtube.mobile.audio.SwitchAudioButton;
 
 import com.newtube.mobile.ui.common.MobileSnackbar;
@@ -495,6 +496,7 @@ public class MobilePlaybackActivity extends MobileActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppAction.PLAYER.record();
 
         SystemPipBridge.attach(this);
         sCurrent = new java.lang.ref.WeakReference<>(this);
@@ -4856,6 +4858,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         @Override
         public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+            (playWhenReady ? AppAction.PLAY_REQUEST : AppAction.PAUSE_REQUEST).record();
             // The old 2-arg onPlayerStateChanged callback split in two in media3; both re-enter
             // the same state handler so the icon/PiP/screen-on logic sees every combination.
             if (mPlayer != null) {
@@ -4947,6 +4950,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         @Override
         public void onPlayerError(PlaybackException error) {
+            AppAction.PLAYER_ERROR.record();
             releaseWatchMetadata();
             // Never leave the loading still covering an error state.
             mStillAwaitReady = false;
@@ -4956,6 +4960,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         @Override
         public void onRenderedFirstFrame() {
+            AppAction.FIRST_FRAME.record();
             // NEWTUBE(still-lift): the controller's AnalyticsListener saw this event first, so
             // OpenFirstFrame already knows whether it was this open's; the texture may have it.
             maybeLiftStillAtFrame();
@@ -9475,6 +9480,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void onPlaybackRecoveryExhausted() {
+        AppAction.RECOVERY_EXHAUSTED.record();
         if (mPlaybackService != null) {
             mPlaybackService.abandonPlaybackRecovery();
         }

@@ -1,5 +1,6 @@
 package com.newtube.mobile.ui.channel;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import com.newtube.mobile.ui.common.MobileSnackbar;
 import com.newtube.mobile.ui.playback.SourcePlaybackLaunch;
 import android.content.Intent;
@@ -106,6 +107,7 @@ public class MobileChannelUploadsActivity extends MobileActivity
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppAction.CHANNEL_UPLOADS.record();
 
         setContentView(R.layout.activity_mobile_channel_uploads);
 
