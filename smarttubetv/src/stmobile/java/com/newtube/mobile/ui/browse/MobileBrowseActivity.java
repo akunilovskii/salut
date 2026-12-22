@@ -1,5 +1,6 @@
 package com.newtube.mobile.ui.browse;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import com.newtube.mobile.audio.SwitchAudioButton;
 
 import android.Manifest;
@@ -281,6 +282,7 @@ public class MobileBrowseActivity extends MobileActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppAction.BROWSE.record();
 
         // Transitions: same task as the player now (singleTop + reorder, see the manifest note).
         // During interactive minimize this already-rendered Activity remains visible through the
@@ -1069,6 +1071,7 @@ public class MobileBrowseActivity extends MobileActivity
     }
 
     private void refreshFromPull(Runnable onFinished) {
+        AppAction.PULL_REFRESH.record();
         if (mPresenter == null || mYouShowing) {
             onFinished.run();
             return;
@@ -1157,6 +1160,7 @@ public class MobileBrowseActivity extends MobileActivity
     }
 
     private void removeWatchLaterVideo(Video video, int index) {
+        AppAction.WL_REMOVE.record();
         Video playlist = mHeaderPlaylist;
         if (playlist == null || !video.hasVideo()) {
             mAdapter.notifyItemChanged(index);
@@ -1782,6 +1786,7 @@ public class MobileBrowseActivity extends MobileActivity
     }
 
     private void onVideoClicked(Video video) {
+        AppAction.VIDEO_TAP.record();
         if (mPresenter == null) {
             return;
         }
@@ -2711,6 +2716,7 @@ public class MobileBrowseActivity extends MobileActivity
     }
 
     @Override public void onSectionRefreshed(int sectionId, List<Video> videos) {
+        (videos == null || videos.isEmpty() ? AppAction.FEED_EMPTY : AppAction.FEED_READY).record();
         if (sectionId == MediaGroup.TYPE_SUBSCRIPTIONS) {
             runOnUiThread(() -> mSubscriptionsIndicator.refreshed(videos));
         }
@@ -3074,6 +3080,7 @@ public class MobileBrowseActivity extends MobileActivity
         runOnUiThread(() -> {
             String actionText = data != null ? data.getActionText() : null;
             boolean hasSignInAction = actionText != null && !actionText.isEmpty();
+            (hasSignInAction ? AppAction.SIGN_IN_REQUIRED : AppAction.FEED_ERROR).record();
             // What the action button will carry. Cleared by the offline branch below, where the
             // button means "retry" rather than "run this error's own action".
             ErrorFragmentData actionData = data;

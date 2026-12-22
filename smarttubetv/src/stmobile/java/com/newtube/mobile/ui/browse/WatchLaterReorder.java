@@ -1,5 +1,6 @@
 package com.newtube.mobile.ui.browse;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
@@ -68,6 +69,7 @@ final class WatchLaterReorder implements DefaultLifecycleObserver, MediaServiceM
     }
 
     void start(int index) {
+        AppAction.WL_REORDER.record();
         if (!canStart(index)) return;
         mAccount = MediaServiceManager.instance().getSelectedAccount();
         mOriginal = new ArrayList<>(mVideos);

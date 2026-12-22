@@ -5,7 +5,7 @@
     <string name="feedback_type">Type (required)</string>
     <string name="feedback_screen">Screen (optional)</string>
     <string name="feedback_description">Description (required)</string>
-    <string name="feedback_steps">Steps (optional)</string>
+    <string name="feedback_steps">Steps to reproduce the error</string>
     <string name="feedback_expected">Expected result (optional)</string>
     <string name="feedback_send">Send</string>
     <string name="feedback_invalid">Check required fields and length limits (32 KB total). Your draft is saved.</string>
@@ -35,4 +35,9 @@
     <string name="feedback_image_upload">The images could not be sent. Your draft is saved. Try again.</string>
     <string name="feedback_sending">Sending…</string>
     <string name="feedback_retry">Retry</string>
+    <string name="feedback_actions_view">Show recent actions</string>
+    <string name="feedback_actions_hide">Hide recent actions</string>
+    <string name="feedback_actions_copy">Copy actions</string>
+    <string name="feedback_actions_copied">Actions copied</string>
+    <string name="feedback_actions_attach">Include these actions in the bug report</string>
 </resources>

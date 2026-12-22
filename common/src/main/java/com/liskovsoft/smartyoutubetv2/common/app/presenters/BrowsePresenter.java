@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.app.presenters;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.os.SystemClock;
@@ -599,15 +600,23 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private Observable<MediaGroup> loadWatchLater() {
+        AppAction.WL_CATALOG_REQUEST.record();
         return getContentService().getPlaylistsObserve()
                 .flatMapIterable(group -> group.getMediaItems() != null
                         ? group.getMediaItems() : Collections.<MediaItem>emptyList())
                 .filter(item -> "WL".equals(item.getPlaylistId()) || "VLWL".equals(item.getChannelId()))
+                .doOnError(error -> AppAction.WL_CATALOG_ERROR.record())
+                .doOnComplete(() -> AppAction.WL_CARD_MISSING.record())
                 .firstOrError()
                 .flatMapObservable(item -> {
+                    AppAction.WL_CARD_FOUND.record();
                     mWatchLaterPlaylist = Video.from(item);
-                    return getContentService().getGroupObserve(item);
-                });
+                    AppAction.WL_VIDEOS_REQUEST.record();
+                    return getContentService().getGroupObserve(item)
+                            .doOnNext(group -> (group.isEmpty() ? AppAction.WL_EMPTY : AppAction.WL_READY).record())
+                            .doOnError(error -> AppAction.WL_ERROR.record());
+                })
+                .doOnDispose(() -> AppAction.WL_CANCELLED.record());
     }
 
     @Override
@@ -703,6 +712,14 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     public void onSectionFocused(int sectionId, boolean forceRefresh) {
+        switch (sectionId) {
+            case BrowseSection.WATCH_LATER_ID: AppAction.WATCH_LATER.record(); break;
+            case MediaGroup.TYPE_HOME: AppAction.HOME.record(); break;
+            case MediaGroup.TYPE_SUBSCRIPTIONS: AppAction.SUBSCRIPTIONS.record(); break;
+            case MediaGroup.TYPE_HISTORY: AppAction.HISTORY.record(); break;
+            case MediaGroup.TYPE_USER_PLAYLISTS: AppAction.PLAYLISTS.record(); break;
+            default: AppAction.OTHER_SECTION.record();
+        }
         // Same section re-focused while its load is still in flight (the boot double-select):
         // updateCurrentSection would dispose that load and resubscribe the same observable.
         if (!forceRefresh && sSkipRedundantRefocusLoad && mCurrentSection != null && mCurrentSection.getId() == sectionId
@@ -1844,6 +1861,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     public void onAccountChanged(Account account) {
         Log.d(TAG, "On account changed");
 
+        (account == null ? AppAction.ACCOUNT_MISSING : AppAction.ACCOUNT_SELECTED).record();
         mWatchLaterPlaylist = null;
         mSectionFetchTimeMs.clear(); // feeds are per-account
         mShelfTails.clear(); // so are their shelves
@@ -1853,6 +1871,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         // (onSectionFocused) would see it running and skip the new account's reload.
         if (sSkipRedundantRefocusLoad) {
             disposeActions();
+            AppAction.ACCOUNT_LOADS_CANCELLED.record();
         }
 
         if (getView() == null) {

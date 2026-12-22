@@ -1,5 +1,6 @@
 package com.newtube.mobile.ui.browse;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -64,7 +65,9 @@ final class BottomAccountSwitch implements DefaultLifecycleObserver, MediaServic
     }
 
     void next() {
+        AppAction.SWITCH_TAP.record();
         if (mSwitching) {
+            AppAction.SWITCH_BUSY.record();
             return;
         }
         mSwitching = true;
@@ -72,9 +75,13 @@ final class BottomAccountSwitch implements DefaultLifecycleObserver, MediaServic
             try {
                 Account next = AccountCycle.next(accounts);
                 if (next == null) {
+                    AppAction.SWITCH_SIGN_IN.record();
                     YTSignInPresenter.instance(mActivity).start();
                 } else if (!next.isSelected()) {
+                    AppAction.SWITCH_SELECT.record();
                     AccountSelectionPresenter.instance(mActivity).selectAccount(next);
+                } else {
+                    AppAction.SWITCH_UNCHANGED.record();
                 }
                 refresh();
             } finally {

@@ -1,5 +1,6 @@
 package com.newtube.mobile.ui.browse;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import android.view.View;
 
 import androidx.annotation.NonNull;
@@ -44,6 +45,7 @@ public final class WatchLaterQuickAdd implements DefaultLifecycleObserver, Media
     }
 
     public void add(Video video, View button) {
+        AppAction.WL_ADD.record();
         if (video == null || !video.hasVideo() || video.isPlaylistAsChannel()) {
             return;
         }
@@ -83,6 +85,7 @@ public final class WatchLaterQuickAdd implements DefaultLifecycleObserver, Media
     }
 
     private void undo(WatchLaterAddition addition, WatchLaterAddition.Result result, MobileSnackbar.Anchor anchor) {
+        AppAction.WL_UNDO.record();
         if (!mPending.add(result.videoId)) {
             return;
         }

@@ -43,6 +43,7 @@ $Groups = @(
             'com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroupProgressTest',
             'com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.SleepTimerTest',
             'com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateControllerTempFormatTest',
+            'com.liskovsoft.smartyoutubetv2.common.misc.AppActionTest',
             'com.liskovsoft.smartyoutubetv2.common.misc.DiagnosticRedactorTest',
             'com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateControllerPreviousTest',
             'com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.VideoStateControllerPositionTest',

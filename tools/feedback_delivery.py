@@ -25,7 +25,7 @@ def parts(value):
     report_id = value['reportId']
     text = '\n'.join(f'{key}: {value[key]}' for key in (
         'kind', 'screen', 'function', 'appVersion', 'androidVersion', 'platformVersion',
-        'description', 'steps', 'expected') if value.get(key))
+        'description', 'steps', 'expected', 'actions') if value.get(key))
     # Telegram counts UTF-16 units. Never split a Python Unicode code point.
     chunks, chunk, units = [], '', 0
     for char in text:
