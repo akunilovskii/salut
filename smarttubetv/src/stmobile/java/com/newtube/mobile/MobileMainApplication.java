@@ -1,5 +1,6 @@
 package com.newtube.mobile;
 
+import com.liskovsoft.smartyoutubetv2.common.misc.AppAction;
 import android.app.Activity;
 import android.content.Context;
 import android.net.ConnectivityManager;
@@ -169,6 +170,7 @@ public class MobileMainApplication extends MainApplication {
         // Keep ALL existing TV init: Conscrypt, GlobalPreferences, multidex, the
         // global exception handler and every other View->Activity mapping.
         super.onCreate();
+        AppAction.APP_START.record();
         BuildChannel.onStart(this);
 
         // Release-visible launch milestones + the "first frame drawn" hook used below.
@@ -961,7 +963,10 @@ public class MobileMainApplication extends MainApplication {
         // Feeds are per-account, so an account switch must drop every snapshot (memory + disk)
         // or the next repaint shows the previous user's feed.
         FeedCache.init(this);
-        MediaServiceManager.instance().addAccountListener(account -> FeedCache.clear());
+        MediaServiceManager.instance().addAccountListener(account -> {
+            FeedCache.clear();
+            AppAction.ACCOUNT_CACHE_CLEARED.record();
+        });
         // Channel avatars of the Home/Subscriptions cards (not per account: no clear on a switch).
         com.newtube.mobile.ui.common.ChannelAvatars.init(this);
 

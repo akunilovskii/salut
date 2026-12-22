@@ -44,6 +44,30 @@ class FeedbackTest(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
+    def test_actions_are_independent_optional_and_part_of_retry_identity(self):
+        legacy = payload(steps='Switch account')
+        old = server.normalize(legacy)
+        self.assertNotIn('actions', old)
+        self.assertEqual(server.accept(self.db, old), 202)
+        self.assertEqual(server.accept(self.db, server.normalize(legacy)), 202)
+        log = '+10ms SWITCH_TAP\n+15ms ACCOUNT_MISSING'
+        report = server.normalize(payload(actions=log, steps='Switch account'))
+        self.assertEqual(server.accept(self.db, report), 202)
+        self.assertEqual(server.accept(self.db, report), 202)
+        self.assertEqual(server.accept(self.db, dict(report, actions='changed')), 409)
+        message = ''.join(delivery.parts(report))
+        self.assertIn('steps: Switch account', message)
+        self.assertIn('actions: ' + log, message)
+
+    def test_actions_bounds_and_type(self):
+        server.normalize(payload(actions='a' * 4000, steps='s' * 4000))
+        server.normalize(payload(actions='a\n' * 40))
+        for invalid in ('', 'a' * 4001, 'a\n' * 41, [], None, 1):
+            with self.assertRaises(ValueError):
+                server.normalize(payload(actions=invalid))
+        with self.assertRaises(ValueError):
+            server.normalize(payload(kind='enhancement', actions='unexpected'))
+
     def test_commit_idempotency_and_conflict(self):
         for kind in ('bug', 'enhancement'):
             value = server.normalize(payload(kind=kind))
@@ -296,6 +320,14 @@ class HttpTest(unittest.TestCase):
         for body in ('{}', '[]', '{"schemaVersion":1,"schemaVersion":1}', 'invalid'):
             self.assertEqual(self.request(body=body)[0], 400)
         self.assertEqual(self.request(body='{}', headers={'Transfer-Encoding': 'chunked'})[0], 400)
+
+    def test_bug_with_actions_accepts_json_and_images(self):
+        text = json.dumps(payload(actions='+1ms BROWSE', steps='Open app')).encode()
+        self.assertEqual(self.request(body=text)[0], 202)
+        self.assertEqual(self.request(body=image_body(text, picture()),
+                                      headers={'Content-Type': server.IMAGE_REQUEST})[0], 202)
+        invalid = json.dumps(payload(kind='enhancement', actions='unexpected'))
+        self.assertEqual(self.request(body=invalid)[0], 400)
 
     def test_status_reports_only_committed_receipt_regardless_of_delivery(self):
         uri = 'file:feedback-status?mode=memory&cache=shared'

@@ -112,4 +112,37 @@ public class FeedbackDraftTest {
         draft.kind = "enhancement"; draft.save();
         assertFalse(new JSONObject(draft.prepare("1", "16")).has("steps"));
     }
+
+    @Test public void actionsAreOptionalBugOnlyAndFrozenAcrossRetries() throws Exception {
+        valid();
+        draft.steps = "Switch profile";
+        String original = draft.prepare("1", "16");
+        assertEquals(draft.steps, new JSONObject(original).getString("steps"));
+        draft.actions = "+5ms SWITCH_TAP";
+        String payload = draft.prepare("1", "16");
+        JSONObject report = new JSONObject(payload);
+        assertFalse(new JSONObject(original).has("actions"));
+        assertEquals("Switch profile", report.getString("steps"));
+        assertEquals(draft.actions, report.getString("actions"));
+        assertNotEquals(new JSONObject(original).getString("reportId"), report.getString("reportId"));
+        FeedbackDraft restored = new FeedbackDraft(session);
+        assertEquals("Switch profile", restored.steps);
+        assertEquals(payload, restored.prepare("2", "17"));
+        restored.kind = "enhancement";
+        assertFalse(restored.prepare("2", "17").contains("SWITCH_TAP"));
+    }
+
+    @Test public void actionsLeaveTheEntireStepsFieldAvailable() throws Exception {
+        valid();
+        draft.actions = "+2ms BROWSE";
+        JSONObject withoutSteps = new JSONObject(draft.prepare("1", "16"));
+        assertFalse(withoutSteps.has("steps"));
+        assertEquals(draft.actions, withoutSteps.getString("actions"));
+        draft.steps = "s".repeat(4000);
+        JSONObject full = new JSONObject(draft.prepare("1", "16"));
+        assertEquals(draft.steps, full.getString("steps"));
+        assertEquals(draft.actions, full.getString("actions"));
+        draft.actions = "";
+        assertFalse(new JSONObject(draft.prepare("1", "16")).has("actions"));
+    }
 }

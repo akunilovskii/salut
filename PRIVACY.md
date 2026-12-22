@@ -1,6 +1,6 @@
 # Privacy Policy for Salut
 
-**Last updated:** November 13, 2026
+**Last updated:** December 22, 2026
 
 This Privacy Policy applies to **Salut**, an open-source YouTube client for
 Android phones (package ID `io.github.aleixrodriala.arc.debug`). Salut is an
@@ -19,6 +19,13 @@ over HTTPS to the feedback receiver. The report includes the app and Android
 versions and a random report ID used for retries. It includes no account or
 device identifier. Salut removes source image metadata before upload. Image
 contents can still reveal personal details.
+
+Salut keeps up to 40 distinct recent actions in process memory. Each entry
+contains a fixed event name, elapsed time and a repeat count. These entries
+can span profile switches. They exclude names, account and video IDs, search
+text, URLs, tokens and raw errors. The list clears when the process ends.
+For bug reports you can review the list, copy it to the system clipboard or
+choose to attach it separately to your report. Copying alone sends nothing to Salut.
 
 Drafts stay in app memory for the current session. The receiver stores accepted
 reports with their attachments for delivery to the project via Telegram.
