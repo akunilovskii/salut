@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Mini-player:** The pause and close icons now use the same line thickness.
 - **Phone feedback:** Review or copy up to 40 recent actions from memory. Repeats share one line. Bug reports can include this list separately from your steps to reproduce the error.
 
 - **Playback:** Switching between the player and mini-player avoids released video surfaces. Autoplay checks the current stream formats, bandwidth estimates follow network changes, and live streams ignore stale or duplicate windows.
