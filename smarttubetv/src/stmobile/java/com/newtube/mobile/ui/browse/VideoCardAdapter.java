@@ -53,7 +53,16 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     /** Channel result row (round avatar + name + subs) — e.g. channels in search results. */
     private static final int VIEW_TYPE_CHANNEL = 1;
     private static final int VIEW_TYPE_COMPACT = 2;
+    private static final int VIEW_TYPE_CHANNEL_HOME = 3;
+    private boolean mChannelHome;
     private boolean mCompact;
+
+    public void setChannelHome(boolean enabled) {
+        if (mChannelHome != enabled) {
+            mChannelHome = enabled;
+            notifyItemRangeChanged(0, getItemCount());
+        }
+    }
     private boolean mPlaylistRows;
     private boolean mDragHandlesEnabled;
     private List<Video> mCompactVideos;
@@ -172,6 +181,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
         // (videoId/playlistId null + a VL... channelId — the standard shape of the user
         // Playlists section): those must stay thumbnail cards, not round-avatar channel rows.
         Video item = getItem(position);
+        if (mChannelHome && item.videoId != null) return VIEW_TYPE_CHANNEL_HOME;
         return item.isChannel() && !item.isPlaylistAsChannel() ? VIEW_TYPE_CHANNEL : VIEW_TYPE_VIDEO;
     }
 
@@ -204,7 +214,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     /** Full-span rows (channel results) for the grid's SpanSizeLookup in multi-column layouts. */
     public boolean isFullSpan(int position) {
         return position >= 0 && position < getItemCount()
-                && (mCompact || getItemViewType(position) == VIEW_TYPE_CHANNEL);
+                && (getItemViewType(position) != VIEW_TYPE_VIDEO);
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -242,9 +252,11 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         LayoutInflater inflater = LayoutInflater.from(parent.getContext());
-        if (viewType == VIEW_TYPE_COMPACT) {
+        if (viewType == VIEW_TYPE_COMPACT || viewType == VIEW_TYPE_CHANNEL_HOME) {
+            View row = inflater.inflate(R.layout.item_mobile_related_video, parent, false);
+            if (viewType == VIEW_TYPE_CHANNEL_HOME) ChannelHomeTitle.install(row);
             return new RelatedVideoAdapter.RelatedViewHolder(
-                    inflater.inflate(R.layout.item_mobile_related_video, parent, false),
+                    row,
                     (video, thumbnail) -> {
                         if (thumbnail != null) {
                             PlayerTransitionBridge.prepare((View) thumbnail.getParent());
@@ -262,7 +274,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
         if (holder instanceof RelatedVideoAdapter.RelatedViewHolder) {
             Video video = getItem(position);
-            ((RelatedVideoAdapter.RelatedViewHolder) holder).bind(video, false, mPlaylistRows);
+            ((RelatedVideoAdapter.RelatedViewHolder) holder).bind(video, false, mPlaylistRows || mChannelHome);
             bindDragHandle(holder, video);
             holder.itemView.setOnLongClickListener(view ->
                     mLongClickListener != null && mLongClickListener.onVideoLongClick(video));
