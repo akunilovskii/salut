@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **Phone video descriptions:** The close icon aligns with the first title line and no longer has a dark circle behind it.
+- **Mini-player:** The pause and close icons now use the same line thickness.
+- **Live playback:** The phone player keeps an available HLS stream when checking for DASH triggers a sign-in prompt.
 
 - **Phone feedback:** Review or copy up to 40 recent actions from memory. Repeats share one line. Bug reports can include this list separately from your steps to reproduce the error.
 
