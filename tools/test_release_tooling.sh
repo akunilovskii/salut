@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$PWD" \
+    python -B -c 'import os; from tools.release_train import check_task_notes; check_task_notes(os.environ["GITHUB_HEAD_REF"])'
+fi
+
 # The pinned build container has Python 3.12 and unzip, but no pip.
 deps="$(mktemp -d)"
 trap 'rm -rf "$deps"' EXIT
