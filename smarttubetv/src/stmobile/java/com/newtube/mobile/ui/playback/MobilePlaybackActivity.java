@@ -8511,6 +8511,11 @@ public class MobilePlaybackActivity extends MobileActivity
         @Override public void openUrl(Uri url) {
             Intent intent = new Intent(Intent.ACTION_VIEW, url);
             if (WatchDescriptionText.isYouTubeAppLink(url)) {
+                Uri posts = IntentExtractor.extractChannelPosts(intent);
+                if (posts != null) {
+                    com.newtube.mobile.ui.channel.ChannelPostsActivity.open(MobilePlaybackActivity.this, posts);
+                    return;
+                }
                 String channelId = IntentExtractor.extractChannelId(intent);
                 if (channelId != null) {
                     openChannel(channelId);

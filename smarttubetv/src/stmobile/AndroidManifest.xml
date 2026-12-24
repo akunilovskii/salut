@@ -151,6 +151,11 @@
             tools:replace="android:launchMode,android:configChanges" />
 
         <activity
+            android:name="com.newtube.mobile.ui.channel.ChannelPostsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.NewTube" />
+
+        <activity
             android:name="com.newtube.mobile.ui.browse.MobileBrowseActivity"
             android:exported="false"
             android:launchMode="singleTop"

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Phone channels:** Opening a YouTube channel’s /posts link shows the author’s posts in an in-app web view instead of Videos.
+
 - **Phone feedback:** Review or copy up to 40 recent actions from memory. Repeats share one line. Bug reports can include this list separately from your steps to reproduce the error.
 
 - **Playback:** Switching between the player and mini-player avoids released video surfaces. Autoplay checks the current stream formats, bandwidth estimates follow network changes, and live streams ignore stale or duplicate windows.

@@ -73,7 +73,13 @@ import com.newtube.mobile.ui.webbrowser.MobileWebBrowserActivity;
  * install would briefly launch the Leanback Home before anything touch-specific ever
  * runs.
  */
-public class MobileMainApplication extends MainApplication {
+public class MobileMainApplication extends MainApplication implements
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.SplashPresenter.ChannelPostsHandler {
+    @Override
+    public void openChannelPosts(android.content.Context context, android.net.Uri url) {
+        com.newtube.mobile.ui.channel.ChannelPostsActivity.open(context, url);
+    }
+
     /** BotGuard warmup for a process whose first Activity never draws (see onCreate). */
     private static final long TOKEN_WARMUP_FALLBACK_MS = 4_000;
     /** Held here: AppPrefs keeps its profile listeners weakly. */
