@@ -130,8 +130,8 @@
         android:layout_height="48dp"
         android:layout_gravity="top|end"
         android:layout_marginEnd="@dimen/mobile_watch_content_padding"
-        android:background="@drawable/bg_watch_details_close"
+        android:background="@null"
         android:contentDescription="@string/mobile_watch_collapse_description"
         android:src="@drawable/ic_sheet_close"
-        android:tint="@android:color/white" />
+        android:tint="@color/mobile_color_on_surface" />
 </FrameLayout>
