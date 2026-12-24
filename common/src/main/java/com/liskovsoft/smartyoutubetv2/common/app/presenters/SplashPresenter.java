@@ -41,6 +41,10 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     @SuppressLint("StaticFieldLeak")
     private static SplashPresenter sInstance;
     private static boolean sRunOnce;
+
+    public interface ChannelPostsHandler {
+        void openChannelPosts(Context context, android.net.Uri url);
+    }
     private boolean mRunPerInstance;
     private final List<IntentProcessor> mIntentChain = new ArrayList<>();
     private String mBridgePackageName;
@@ -264,6 +268,14 @@ public class SplashPresenter extends BasePresenter<SplashView> {
             String channelId = null;
 
             try {
+                Context app = getContext().getApplicationContext();
+                if (app instanceof ChannelPostsHandler) {
+                    android.net.Uri posts = IntentExtractor.extractChannelPosts(intent);
+                    if (posts != null) {
+                        ((ChannelPostsHandler) app).openChannelPosts(getContext(), posts);
+                        return true;
+                    }
+                }
                 channelId = IntentExtractor.extractChannelId(intent);
             } catch (IllegalArgumentException e) {
                 MessageHelpers.showLongMessage(getContext(), e.getMessage());

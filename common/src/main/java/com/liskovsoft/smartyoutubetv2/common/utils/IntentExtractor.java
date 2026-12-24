@@ -287,6 +287,25 @@ public class IntentExtractor {
         return intent == null || (!Intent.ACTION_VIEW.equals(intent.getAction()) && !Intent.ACTION_SEND.equals(intent.getAction())) || extractUri(intent) == null;
     }
 
+    public static Uri extractChannelPosts(Intent intent) {
+        Uri url = extractUri(intent);
+        if (url == null || !("https".equals(url.getScheme()) || "http".equals(url.getScheme()))) {
+            return null;
+        }
+        String host = url.getHost();
+        if (!("www.youtube.com".equals(host) || "m.youtube.com".equals(host) || "youtube.com".equals(host))) {
+            return null;
+        }
+        List<String> path = url.getPathSegments();
+        boolean handle = path.size() == 2 && path.get(0).startsWith("@") && path.get(0).length() > 1;
+        boolean legacy = path.size() == 3 && ("channel".equals(path.get(0))
+                || "user".equals(path.get(0)) || "c".equals(path.get(0)));
+        if (!(handle || legacy) || !"posts".equals(url.getLastPathSegment())) {
+            return null;
+        }
+        return new Uri.Builder().scheme("https").authority("www.youtube.com").encodedPath(url.getEncodedPath()).build();
+    }
+
     private static Uri extractUri(Intent intent) {
         if (intent == null) {
             return null;

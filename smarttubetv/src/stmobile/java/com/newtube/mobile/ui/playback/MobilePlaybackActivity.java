@@ -8511,6 +8511,11 @@ public class MobilePlaybackActivity extends MobileActivity
         @Override public void openUrl(Uri url) {
             Intent intent = new Intent(Intent.ACTION_VIEW, url);
             if (WatchDescriptionText.isYouTubeAppLink(url)) {
+                if (IntentExtractor.extractChannelPosts(intent) != null) {
+                    android.widget.Toast.makeText(MobilePlaybackActivity.this, R.string.channel_posts_unavailable,
+                            android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
                 String channelId = IntentExtractor.extractChannelId(intent);
                 if (channelId != null) {
                     openChannel(channelId);
