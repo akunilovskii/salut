@@ -1885,7 +1885,7 @@ public class MobilePlaybackActivity extends MobileActivity
      * slip into Picture-in-Picture so the video keeps playing in a floating window. If PiP isn't
      * available the background-playback service keeps the audio going instead (see MobilePlaybackService).
      */
-    /** Suppress system PiP during a mini-player handoff or navigation to channel posts. */
+    /** Set while minimizing into the in-app mini-player, so auto-PiP keeps its hands off. */
     private boolean mSuppressAutoPip;
 
     /**
@@ -1919,8 +1919,8 @@ public class MobilePlaybackActivity extends MobileActivity
         super.onUserLeaveHint();
 
         if (mSuppressAutoPip) {
-            // Both the mini-player and channel posts keep the user inside the app.
-            logPip("leave-skip reason=internal-navigation");
+            // Backgrounding into the Browse mini-player, not leaving the app: no system PiP.
+            logPip("leave-skip reason=mini-handoff");
             return;
         }
         if (mDismissDragActive) {
@@ -8511,11 +8511,9 @@ public class MobilePlaybackActivity extends MobileActivity
         @Override public void openUrl(Uri url) {
             Intent intent = new Intent(Intent.ACTION_VIEW, url);
             if (WatchDescriptionText.isYouTubeAppLink(url)) {
-                Uri posts = IntentExtractor.extractChannelPosts(intent);
-                if (posts != null) {
-                    mSuppressAutoPip = true;
-                    updatePipActions();
-                    com.newtube.mobile.ui.channel.ChannelPostsActivity.open(MobilePlaybackActivity.this, posts);
+                if (IntentExtractor.extractChannelPosts(intent) != null) {
+                    android.widget.Toast.makeText(MobilePlaybackActivity.this, R.string.channel_posts_unavailable,
+                            android.widget.Toast.LENGTH_LONG).show();
                     return;
                 }
                 String channelId = IntentExtractor.extractChannelId(intent);

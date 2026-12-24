@@ -22,4 +22,5 @@
     <string name="mobile_channel_description">Описание</string>
     <string name="mobile_channel_more_info">О канале</string>
     <string name="mobile_channel_link_unavailable">Нет приложения для открытия ссылки.</string>
+    <string name="channel_posts_unavailable">Просмотр публикаций канала пока недоступен в Salut.</string>
 </resources>
