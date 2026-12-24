@@ -28,4 +28,10 @@
     <string name="preview_notification_title">A test build is available</string>
     <string name="preview_notification_stable">Stable update · %1$s</string>
     <string name="preview_notification_open">View build</string>
+    <string name="preview_search">Search builds</string>
+    <string name="preview_all">All</string>
+    <string name="preview_branches">PR branches</string>
+    <string name="preview_releases">Releases</string>
+    <string name="preview_collapse">Collapse</string>
+    <string name="preview_progress">%1$d%% · %2$s / %3$s</string>
 </resources>
