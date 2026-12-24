@@ -397,7 +397,11 @@ public final class PreviewChannel {
   private static Download activeRequest;
   private static Download awaitingHandoff;
 
-  public static File download(Context context, Build build, Download request) throws Exception {
+  public interface Progress {
+    void update(long bytes, long size);
+  }
+
+  public static File download(Context context, Build build, Download request, Progress progress) throws Exception {
     long generation = beginDownload(context, request);
     File directory = new File(context.getCacheDir(), "private-previews");
     File partial = new File(directory, build.sha256 + ".part");
@@ -464,6 +468,8 @@ public final class PreviewChannel {
         try (InputStream in = artifact.getInputStream();
             FileOutputStream out = new FileOutputStream(partial)) {
           byte[] buffer = new byte[65536];
+          int size = artifact.getContentLength();
+          long nextUpdate = 0;
           long total = 0;
           int count;
           while ((count = in.read(buffer)) != -1) {
@@ -473,6 +479,11 @@ public final class PreviewChannel {
               throw new java.io.IOException("APK too large");
             }
             out.write(buffer, 0, count);
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now >= nextUpdate || total == size) {
+              progress.update(total, size);
+              nextUpdate = now + 100;
+            }
           }
           out.getFD().sync();
         } finally {
