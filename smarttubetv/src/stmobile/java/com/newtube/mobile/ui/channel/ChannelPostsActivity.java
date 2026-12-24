@@ -31,6 +31,7 @@ public final class ChannelPostsActivity extends MobileActivity {
         page.getSettings().setDomStorageEnabled(true);
         page.getSettings().setJavaScriptEnabled(true);
         setContentView(page);
+        installContentInsets();
         if (state == null || page.restoreState(state) == null) {
             page.loadUrl(getIntent().getDataString());
         }

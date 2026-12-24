@@ -8513,6 +8513,8 @@ public class MobilePlaybackActivity extends MobileActivity
             if (WatchDescriptionText.isYouTubeAppLink(url)) {
                 Uri posts = IntentExtractor.extractChannelPosts(intent);
                 if (posts != null) {
+                    mSuppressAutoPip = true;
+                    updatePipActions();
                     com.newtube.mobile.ui.channel.ChannelPostsActivity.open(MobilePlaybackActivity.this, posts);
                     return;
                 }

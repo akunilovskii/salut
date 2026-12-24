@@ -192,7 +192,7 @@ public abstract class MobileActivity extends MotherActivity {
      * insets to the Activity content container; the landscape player deliberately stays
      * full-bleed and opts out below.
      */
-    private void installContentInsets() {
+    protected final void installContentInsets() {
         View content = findViewById(android.R.id.content);
         if (content == null) {
             return;
