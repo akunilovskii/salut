@@ -1762,7 +1762,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // and decoding - onStop is not delivered while a PiP window stays visible, so reaching here
         // uninhibited means a real background (home without PiP, screen off, another screen on top).
         // Re-enabled at the top of onResume, before the texture reattach.
-        if (mPlayer != null && !mIsInPip && !mSuppressAutoPip && !isFinishing()) {
+        if (mPlayer != null && !mIsInPip && !MiniPlayerBridge.isActive() && !isFinishing()) {
             setBackgroundAudioMode(true);
         }
 
@@ -1885,7 +1885,7 @@ public class MobilePlaybackActivity extends MobileActivity
      * slip into Picture-in-Picture so the video keeps playing in a floating window. If PiP isn't
      * available the background-playback service keeps the audio going instead (see MobilePlaybackService).
      */
-    /** Set while minimizing into the in-app mini-player, so auto-PiP keeps its hands off. */
+    /** Suppress system PiP during a mini-player handoff or navigation to channel posts. */
     private boolean mSuppressAutoPip;
 
     /**
@@ -1919,8 +1919,8 @@ public class MobilePlaybackActivity extends MobileActivity
         super.onUserLeaveHint();
 
         if (mSuppressAutoPip) {
-            // Backgrounding into the Browse mini-player, not leaving the app: no system PiP.
-            logPip("leave-skip reason=mini-handoff");
+            // Both the mini-player and channel posts keep the user inside the app.
+            logPip("leave-skip reason=internal-navigation");
             return;
         }
         if (mDismissDragActive) {
