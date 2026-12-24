@@ -456,6 +456,9 @@ public class MobileChannelActivity extends MobileActivity
         Section active = mSections.get(mActiveSectionId);
         mLastPaginationTriggerCount = -1;
         syncLoadMoreFooter();
+        mAdapter.setChannelHome(active != null && active.title != null
+                && (getString(R.string.header_home).equalsIgnoreCase(active.title.trim())
+                || "Home".equalsIgnoreCase(active.title.trim()) || "Главная".equalsIgnoreCase(active.title.trim())));
         mAdapter.submitList(active != null ? new ArrayList<>(active.videos) : new ArrayList<>());
         if (scrollToTop) {
             mGrid.scrollToPosition(0);
