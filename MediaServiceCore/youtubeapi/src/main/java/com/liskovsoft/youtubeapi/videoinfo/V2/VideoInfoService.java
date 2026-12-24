@@ -2303,7 +2303,8 @@ public class VideoInfoService extends VideoInfoServiceBase {
                                 firstLoginRequired.getPlayabilityStatus(),
                                 result.getRawPlayabilityStatus(),
                                 result.getPlayabilityStatus());
-                if (result.isBotCheckRequired() || repeatedLoginRequired) {
+                // A DASH probe cannot invalidate an already playable live stream.
+                if (liveWithoutDash == null && (result.isBotCheckRequired() || repeatedLoginRequired)) {
                     final String signal =
                             result.isBotCheckRequired() ? "explicit" : SIGNAL_REPEATED_LOGIN;
                     // A challenge answered to a request that carried no account is evidence about
