@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Private phone builds:** Search and filter compact build rows, expand them for details and installation, and track or cancel downloads above the list.
+
 - **Live playback:** The phone player keeps an available HLS stream when checking for DASH triggers a sign-in prompt.
 
 - **Phone feedback:** Review or copy up to 40 recent actions from memory. Repeats share one line. Bug reports can include this list separately from your steps to reproduce the error.
