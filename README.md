@@ -25,6 +25,8 @@ For an explicit native fallback, use `-Native` with JDK 21, Android Platform 37.
 
 Official releases require the retained signing key through SALUT_SIGNING_KEY and `-PsalutRelease`. A local release container receives that file through a read-only mount; the key is never copied into the image. Development builds use a development key and cannot replace official builds.
 
+For a user-visible change on `salut/task-<id>`, add one file at `changes/<id>.md`. Write one English Markdown bullet per line, for example `- **Playback:** Resume videos at the saved position.` Update the same file during review. Other contributors can use a unique lowercase slug. Skip notes for tooling-only changes. Only the release process edits `CHANGELOG.md`. It collects the pending files alongside existing Unreleased entries and removes them in the same release commit.
+
 GitHub Actions uses Ubuntu 24.04 to test each push and pull request. For a merged release, CI builds unsigned APKs with updates enabled in a temporary checkout. An isolated offline signer verifies the signed APKs before staging them. A separate job checks the APKs again and generates SHA256SUMS and the salut.json update feed. The publisher checks the bundle and the draft asset hashes before publication. The maintainer supplies SALUT_SIGNING_KEY_BASE64 through GitHub Secrets. GitHub release notes contain only the tagged version section from CHANGELOG.md; Unreleased and earlier versions are excluded. See CHANGELOG.md for release history and personal/features.json for the behavior inventory.
 
 ## License and attribution
