@@ -18,16 +18,19 @@ public class SubscriptionUpdatesTest {
 
     @Test public void alreadySeenVideosAndReorderingDoNotShowTheDot() {
         SubscriptionUpdates updates = seen("a", "b");
-        updates.observe(Arrays.asList("b", "a"));
+        updates.observe(Arrays.asList("b", "a", "older"));
         assertFalse(updates.hasNewVideos());
     }
 
-    @Test public void backgroundChecksCannotClearAnExistingDot() {
+    @Test public void disappearingVideoClearsTheDotWithoutAcknowledgement() {
         SubscriptionUpdates updates = seen("old");
         updates.observe(Collections.singleton("new"));
         updates.observe(Collections.singleton("old"));
-        updates.observe(Collections.emptyList());
+        assertFalse(updates.hasNewVideos());
+        updates.observe(Collections.singleton("new"));
         assertTrue(updates.hasNewVideos());
+        updates.observe(Collections.emptyList());
+        assertFalse(updates.hasNewVideos());
     }
 
     @Test public void aSuccessfulRefreshFollowingATapClearsAndAcknowledges() {
@@ -71,8 +74,10 @@ public class SubscriptionUpdatesTest {
         assertEquals(Collections.emptySet(), updates.seen());
     }
 
-    @Test public void firstUseShowsUnacknowledgedContent() {
+    @Test public void firstCheckEstablishesBaseline() {
         SubscriptionUpdates updates = new SubscriptionUpdates(null, false);
+        updates.observe(Collections.singleton("old"));
+        assertFalse(updates.hasNewVideos());
         updates.observe(Collections.singleton("new"));
         assertTrue(updates.hasNewVideos());
     }
