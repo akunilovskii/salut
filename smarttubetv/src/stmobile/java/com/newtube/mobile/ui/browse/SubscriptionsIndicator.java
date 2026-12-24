@@ -82,11 +82,6 @@ final class SubscriptionsIndicator implements DefaultLifecycleObserver, MediaSer
         if (mUpdates != null) mUpdates.cancelTap();
     }
 
-    boolean isAwaitingRefresh() {
-        return mUpdates != null && mAccount == MediaServiceManager.instance().getSelectedAccount()
-                && mUpdates.isAwaitingRefresh();
-    }
-
     void refreshed(List<Video> videos) {
         if (!mResumed || !mShowingSubscriptions.getAsBoolean()
                 || mUpdates == null || mAccount != MediaServiceManager.instance().getSelectedAccount()) return;
