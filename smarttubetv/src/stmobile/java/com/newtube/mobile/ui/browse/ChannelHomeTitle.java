@@ -17,18 +17,30 @@ final class ChannelHomeTitle extends FrameLayout {
     static void install(View row) {
         TextView title = row.findViewById(R.id.related_title);
         LinearLayout details = (LinearLayout) title.getParent();
-        details.getLayoutParams().height = row.getResources()
-                .getDimensionPixelSize(R.dimen.mobile_watch_related_thumb_height);
+        // Reserve a full title line plus both metadata lines at the active font scale.
+        int minimumHeight = lineHeight(title);
         for (int id : new int[]{R.id.related_channel, R.id.related_subtitle}) {
             TextView line = row.findViewById(id);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) line.getLayoutParams();
+            minimumHeight += lineHeight(line) + params.topMargin + params.bottomMargin;
             line.setMaxLines(1);
             line.setEllipsize(TextUtils.TruncateAt.END);
         }
+        View thumbnail = (View) row.findViewById(R.id.related_thumbnail).getParent();
+        int height = Math.max(minimumHeight, thumbnail.getLayoutParams().height);
+        thumbnail.getLayoutParams().height = height;
+        details.getLayoutParams().height = height;
+
         details.removeView(title);
         title.setEllipsize(null);
         title.setMaxLines(Integer.MAX_VALUE);
         ChannelHomeTitle viewport = new ChannelHomeTitle(title);
         details.addView(viewport, 0, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+    }
+
+    private static int lineHeight(TextView line) {
+        android.graphics.Paint.FontMetricsInt metrics = line.getPaint().getFontMetricsInt();
+        return metrics.bottom - metrics.top + line.getCompoundPaddingTop() + line.getCompoundPaddingBottom();
     }
 
     private ChannelHomeTitle(TextView title) {
