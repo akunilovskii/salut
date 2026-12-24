@@ -29,7 +29,6 @@ import com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService;
 import com.newtube.mobile.ui.adddevice.MobileAddDeviceActivity;
 import com.newtube.mobile.ui.browse.MobileBrowseActivity;
 import com.newtube.mobile.ui.channel.MobileChannelActivity;
-import com.newtube.mobile.ui.channel.ChannelPostsActivity;
 import com.newtube.mobile.ui.channel.MobileChannelUploadsActivity;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem;
 import com.liskovsoft.smartyoutubetv2.tv.R;
@@ -74,13 +73,7 @@ import com.newtube.mobile.ui.webbrowser.MobileWebBrowserActivity;
  * install would briefly launch the Leanback Home before anything touch-specific ever
  * runs.
  */
-public class MobileMainApplication extends MainApplication implements
-        com.liskovsoft.smartyoutubetv2.common.app.presenters.SplashPresenter.ChannelPostsHandler {
-    @Override
-    public void openChannelPosts(android.content.Context context, android.net.Uri url) {
-        ChannelPostsActivity.open(context, url);
-    }
-
+public class MobileMainApplication extends MainApplication {
     /** BotGuard warmup for a process whose first Activity never draws (see onCreate). */
     private static final long TOKEN_WARMUP_FALLBACK_MS = 4_000;
     /** Held here: AppPrefs keeps its profile listeners weakly. */
@@ -1042,7 +1035,6 @@ public class MobileMainApplication extends MainApplication implements
         // only gives it Home as its parent - addTop() of a screen with no parent mapping clears
         // ViewManager's stack, and Back from Settings then left the app.
         viewManager.register(MobileSettingsActivity.class, MobileSettingsActivity.class, MobileBrowseActivity.class);
-        viewManager.register(ChannelPostsActivity.class, ChannelPostsActivity.class, MobileBrowseActivity.class);
 
         viewManager.setRoot(MobileBrowseActivity.class);
     }
