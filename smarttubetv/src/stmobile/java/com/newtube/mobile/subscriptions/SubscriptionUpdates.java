@@ -16,8 +16,16 @@ public final class SubscriptionUpdates {
     }
 
     public void observe(Collection<String> ids) {
+        if (mSeen == null) {
+            mSeen = new HashSet<>(ids);
+            mSeen.remove(null);
+        }
+        // Older videos can enter the bottom of a changing first page.
+        mHasNewVideos = false;
         for (String id : ids) {
-            if (id != null && (mSeen == null || !mSeen.contains(id))) mHasNewVideos = true;
+            if (id == null) continue;
+            mHasNewVideos = !mSeen.contains(id);
+            break;
         }
     }
 
