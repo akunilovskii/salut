@@ -223,7 +223,10 @@ public class MobileChannelActivity extends MobileActivity
         // Cards first, so grid positions below the footer are card positions.
         mGrid.setAdapter(new ConcatAdapter(mAdapter, mLoadMoreFooter));
         // Next cards' thumbnails decoded before they scroll in (no grey card + fade on a fling).
-        com.newtube.mobile.ui.common.FeedThumbnailPreloader.attach(mGrid, mAdapter);
+        // Full-span Home rows load a fitted thumbnail with a different Glide cache key.
+        com.newtube.mobile.ui.common.FeedThumbnailPreloader.attach(mGrid, position ->
+                position >= 0 && position < mAdapter.getItemCount() && !mAdapter.isFullSpan(position)
+                        ? mAdapter.getCurrentList().get(position) : null);
         mGrid.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
