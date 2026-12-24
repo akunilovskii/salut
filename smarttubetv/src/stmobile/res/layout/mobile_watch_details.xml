@@ -133,5 +133,5 @@
         android:background="@null"
         android:contentDescription="@string/mobile_watch_collapse_description"
         android:src="@drawable/ic_sheet_close"
-        android:tint="@android:color/white" />
+        android:tint="@color/mobile_color_on_surface" />
 </FrameLayout>
