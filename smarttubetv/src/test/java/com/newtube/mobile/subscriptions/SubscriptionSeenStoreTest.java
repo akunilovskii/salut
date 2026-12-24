@@ -44,10 +44,11 @@ public class SubscriptionSeenStoreTest {
 
     @Test public void pendingDotSurvivesReloadWithoutAcknowledgingVideos() {
         SubscriptionUpdates updates = mStore.load("account");
+        updates.observe(Collections.singleton("old"));
         updates.observe(Collections.singleton("new"));
         mStore.save("account", updates);
         assertTrue(mStore.load("account").hasNewVideos());
-        assertNull(mStore.load("account").seen());
+        assertEquals(Collections.singleton("old"), mStore.load("account").seen());
     }
 
     @Test public void acknowledgedSnapshotAndClearedDotSurviveReload() {
