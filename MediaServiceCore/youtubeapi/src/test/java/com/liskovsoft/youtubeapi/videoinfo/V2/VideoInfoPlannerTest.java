@@ -165,6 +165,18 @@ public class VideoInfoPlannerTest {
         assertEquals(8, calls().size());
     }
 
+    @Test
+    public void signedInLiveKeepsHlsWhenDashProbeRequiresLogin() {
+        VideoInfoBotWallTest.ShadowWalk.signedIn = true;
+        VideoInfoBotWallTest.ShadowWalk.script = (client, auth) -> client == AppClient.ANDROID_VR
+                ? parse("{\"playabilityStatus\": {\"status\": \"LOGIN_REQUIRED\","
+                        + " \"reason\": \"Sign in to confirm you're not a bot\"}}", auth)
+                : client == AppClient.WEB_EMBED ? liveAnswer(client, auth) : unplayable(NOT_AVAILABLE, auth);
+        VideoInfo result = open("live");
+        assertTrue(calls().contains("ANDROID_VR"));
+        assertEquals("https://media.invalid/live.m3u8", result.getHlsManifestUrl());
+    }
+
     /** Live: VISIONOS's HLS answer is held and only the live-DASH client is asked. */
     @Test
     public void liveGoesStraightToTheDashClient() {
