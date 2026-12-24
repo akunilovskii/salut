@@ -29,6 +29,7 @@ import com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService;
 import com.newtube.mobile.ui.adddevice.MobileAddDeviceActivity;
 import com.newtube.mobile.ui.browse.MobileBrowseActivity;
 import com.newtube.mobile.ui.channel.MobileChannelActivity;
+import com.newtube.mobile.ui.channel.ChannelPostsActivity;
 import com.newtube.mobile.ui.channel.MobileChannelUploadsActivity;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem;
 import com.liskovsoft.smartyoutubetv2.tv.R;
@@ -77,7 +78,7 @@ public class MobileMainApplication extends MainApplication implements
         com.liskovsoft.smartyoutubetv2.common.app.presenters.SplashPresenter.ChannelPostsHandler {
     @Override
     public void openChannelPosts(android.content.Context context, android.net.Uri url) {
-        com.newtube.mobile.ui.channel.ChannelPostsActivity.open(context, url);
+        ChannelPostsActivity.open(context, url);
     }
 
     /** BotGuard warmup for a process whose first Activity never draws (see onCreate). */
@@ -1041,6 +1042,7 @@ public class MobileMainApplication extends MainApplication implements
         // only gives it Home as its parent - addTop() of a screen with no parent mapping clears
         // ViewManager's stack, and Back from Settings then left the app.
         viewManager.register(MobileSettingsActivity.class, MobileSettingsActivity.class, MobileBrowseActivity.class);
+        viewManager.register(ChannelPostsActivity.class, ChannelPostsActivity.class, MobileBrowseActivity.class);
 
         viewManager.setRoot(MobileBrowseActivity.class);
     }
