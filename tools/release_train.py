@@ -16,6 +16,7 @@ from tools.verify_release import Android
 ANDROID = Android()
 TARGETS = {"android": ANDROID, "static": StaticAssets("site")}
 CHANGELOG = Path("CHANGELOG.md")
+FRAGMENTS = "changes"
 DIST = Path("bundle")
 FIRST_RELEASE_PERIOD = date(2026, 12, 12)
 LEGACY_FIRST_RELEASE_PERIOD = date(2026, 11, 26)
@@ -56,13 +57,44 @@ def due_period(now):
     return period(day)
 
 
-def roll_changelog(changelog, version, release_date):
+def fragments_at(revision):
+    """Read only ordinary tracked files from the pinned tree, in Git path order."""
+    entries = subprocess.check_output(["git", "ls-tree", "-rz", revision, "--", FRAGMENTS])
+    fragments = {}
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        meta, name = entry.decode("utf-8").split("\t", 1)
+        if not meta.startswith("100644 blob ") or not re.fullmatch(r"changes/[a-z0-9][a-z0-9-]*\.md", name):
+            raise ValueError(f"Unexpected release note path or mode: {name}")
+        path = Path(name)
+        note = read_revision(revision, path).strip()
+        if not re.fullmatch(r"- \S[^\r\n]*(?:\n- \S[^\r\n]*)*", note) or "<!--" in note:
+            raise ValueError(f"Expected one Markdown bullet per line in {name}")
+        fragments[path] = note
+    return fragments
+
+
+def check_task_notes(branch):
+    fragments_at("HEAD")
+    task = re.fullmatch(r"salut/task-([a-z0-9-]+)", branch)
+    if task:
+        # Actions checks out the PR merge commit. Its first parent is the base.
+        allowed = f"{FRAGMENTS}/{task[1]}.md"
+        paths = output("git", "diff", "--no-renames", "--name-only", "HEAD^1", "HEAD", "--",
+                       str(CHANGELOG), FRAGMENTS).splitlines()
+        if any(path != allowed for path in paths):
+            raise ValueError(f"Task release notes belong only in {allowed}")
+
+
+def roll_changelog(changelog, version, release_date, notes=()):
     heading = re.compile(r"^## Unreleased[ \t]*$", re.M)
     matches = list(heading.finditer(changelog))
     if len(matches) != 1:
         raise ValueError("Expected exactly one Unreleased heading")
     end = matches[0].end()
-    rolled = changelog[:end] + f"\n\n## {version} - {release_date.isoformat()}" + changelog[end:]
+    additions = "\n\n" + "\n".join(notes) if notes else ""
+    rolled = changelog[:end] + f"\n\n## {version} - {release_date.isoformat()}" + additions + changelog[end:]
     try:
         body = extract_release_notes(rolled, f"v{version}")
     except ValueError as error:
@@ -85,22 +117,31 @@ def release_state(tag):
     return "missing"
 
 
-def release_files(identity, version, cutoff, read, adapter):
-    rolled = roll_changelog(read(CHANGELOG), version, cutoff)
+def release_files(identity, version, cutoff, read, adapter, fragments=None):
+    fragments = fragments or {}
+    rolled = roll_changelog(read(CHANGELOG), version, cutoff, fragments.values())
     if rolled is None:
         return {}
     updated = dict(identity, versionName=version, releasePeriod=str(cutoff))
-    return {CHANGELOG: rolled, **adapter.version_files(updated, identity, read)}
+    return {CHANGELOG: rolled, **adapter.version_files(updated, identity, read),
+            **{path: None for path in fragments}}
 
 
 def prepare_release_files(identity, version, cutoff, adapter=ANDROID):
     boundary = output("git", "rev-list", "--first-parent",
                       f"--before={release_boundary(cutoff).isoformat()}", "-1", "HEAD")
-    if not boundary or not roll_changelog(output("git", "show", f"{boundary}:{CHANGELOG}"), version, cutoff):
+    if not boundary:
         return {}
-    files = release_files(identity, version, cutoff, lambda path: path.read_text(encoding="utf-8"), adapter)
+    prior = output("git", "show", f"{boundary}:{CHANGELOG}")
+    if not roll_changelog(prior, version, cutoff) and not (adapter is ANDROID and fragments_at(boundary)):
+        return {}
+    fragments = fragments_at("HEAD") if adapter is ANDROID else {}
+    files = release_files(identity, version, cutoff, lambda path: path.read_text(encoding="utf-8"), adapter, fragments)
     for path, content in files.items():
-        path.write_text(content, encoding="utf-8", newline="\n")
+        if content is None:
+            path.unlink()
+        else:
+            path.write_text(content, encoding="utf-8", newline="\n")
     return files
 
 
@@ -112,10 +153,13 @@ def verify_release_branch(base, head, version, cutoff, adapter=ANDROID):
     identity = json.loads(read_revision(base, adapter.identity))
     if adapter.next_version(identity) != version:
         raise ValueError("Release branch does not follow its base version")
-    files = release_files(identity, version, cutoff, lambda path: read_revision(base, path), adapter)
+    fragments = fragments_at(base) if adapter is ANDROID else {}
+    files = release_files(identity, version, cutoff, lambda path: read_revision(base, path), adapter, fragments)
     paths = output("git", "diff", "--no-renames", "--name-only", base, head).splitlines()
-    if (not files or set(paths) != {p.as_posix() for p in files} or output("git", "diff", "--summary", base, head)
-            or any(read_revision(head, path) != content for path, content in files.items())):
+    summary = output("git", "diff", "--no-renames", "--summary", base, head).splitlines()
+    if (not files or set(paths) != {p.as_posix() for p in files}
+            or [line.strip() for line in summary] != [f"delete mode 100644 {p.as_posix()}" for p in fragments]
+            or any(read_revision(head, path) != content for path, content in files.items() if content is not None)):
         raise ValueError("Release branch differs from the generated release files")
 
 
