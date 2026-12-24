@@ -1693,8 +1693,7 @@ public class MobileBrowseActivity extends MobileActivity
         syncNavHighlight(sectionId);
 
         if (mPresenter != null) {
-            mPresenter.onSectionFocused(sectionId, sectionId == MediaGroup.TYPE_SUBSCRIPTIONS
-                    && mSubscriptionsIndicator.isAwaitingRefresh());
+            mPresenter.onSectionFocused(sectionId, sectionId == MediaGroup.TYPE_SUBSCRIPTIONS);
         }
     }
 
