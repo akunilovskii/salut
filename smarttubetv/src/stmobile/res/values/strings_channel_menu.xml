@@ -22,4 +22,5 @@
     <string name="mobile_channel_description">Description</string>
     <string name="mobile_channel_more_info">More info</string>
     <string name="mobile_channel_link_unavailable">No app can open this link.</string>
+    <string name="channel_posts_unavailable">Channel posts are not yet supported in Salut.</string>
 </resources>

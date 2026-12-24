@@ -20,9 +20,14 @@ public class IntentExtractorChannelTest {
     }
 
     @Test
-    public void postsLinksKeepTheChannelIdentity() {
-        assertEquals("@Mihagan", channel("https://www.youtube.com/@Mihagan/posts"));
-        assertEquals("@creator", channel("https://m.youtube.com/@creator/posts/?si=abc"));
+    public void postsAreDistinctFromDefaultChannelLinks() {
+        Intent posts = new Intent(Intent.ACTION_VIEW, Uri.parse("https://m.youtube.com/@creator/posts/?si=abc"));
+        assertEquals(Uri.parse("https://www.youtube.com/@creator/posts/"), IntentExtractor.extractChannelPosts(posts));
+        assertNull(IntentExtractor.extractChannelPosts(posts.setData(Uri.parse("https://www.youtube.com/@creator/videos"))));
+        assertNull(IntentExtractor.extractChannelPosts(posts.setData(Uri.parse("https://example.org/@creator/posts"))));
+        assertNull(IntentExtractor.extractChannelPosts(posts.setData(Uri.parse("https://www.youtube.com/@creator"))));
+        assertEquals(Uri.parse("https://www.youtube.com/@Mihagan/posts"),
+                IntentExtractor.extractChannelPosts(posts.setData(Uri.parse("https://www.youtube.com/@Mihagan/posts"))));
     }
 
     @Test
