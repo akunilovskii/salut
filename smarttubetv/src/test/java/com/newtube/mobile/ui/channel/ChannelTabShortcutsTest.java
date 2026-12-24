@@ -8,6 +8,8 @@ import android.app.Application;
 
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -146,5 +148,31 @@ public class ChannelTabShortcutsTest {
         tabs.add(videos);
         assertEquals("Trip", tabs.items(ChannelTabs.PLAYLISTS).get("PLtrip").title);
         assertEquals(1, tabs.items(ChannelTabs.VIDEOS).size());
+    }
+
+    @Test public void onlyKnownChannelLinksLoadContent() {
+        Video link = shortcut("Playlists", "8gYLEgliBAoCEGiAAQI%3D");
+        assertEquals(ChannelTabs.PLAYLISTS, ChannelTabs.linkedTab(link, CHANNEL));
+        assertEquals(-1, ChannelTabs.linkedTab(link, "other"));
+        assertEquals(-1, ChannelTabs.linkedTab(shortcut("Home", "unknown"), CHANNEL));
+    }
+
+    @Test public void duplicateReplayDoesNotLoseTheNextPageOfUploads() {
+        ChannelTabs.Row uploads = new ChannelTabs.Row("Videos", null);
+        uploads.cards.add(clip("replay"));
+        uploads.group = new VideoGroup() {
+            @Override public String getNextPageKey() { return "page-two"; }
+            @Override public boolean isEmpty() { return false; }
+        };
+        ChannelTabs.Row past = new ChannelTabs.Row("Past live streams", null);
+        past.cards.add(clip("replay"));
+        for (boolean streamsFirst : new boolean[]{true, false}) {
+            ChannelTabs tabs = new ChannelTabs();
+            tabs.add(streamsFirst ? past : uploads);
+            tabs.add(streamsFirst ? uploads : past);
+            assertTrue(tabs.items(ChannelTabs.VIDEOS).isEmpty());
+            assertEquals(uploads.group, tabs.continuation(ChannelTabs.VIDEOS));
+            assertEquals(1, tabs.items(ChannelTabs.STREAMS).size());
+        }
     }
 }

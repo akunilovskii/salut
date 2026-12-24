@@ -21,7 +21,7 @@ final class ChannelTabs {
         final List<Video> cards = new java.util.ArrayList<>();
         VideoGroup group;
         String playlist;
-        final boolean streams;
+        boolean streams;
 
         Row(String title, MediaGroup media) {
             this.title = title;
@@ -43,6 +43,17 @@ final class ChannelTabs {
     private final Map<String, Video> streams = new LinkedHashMap<>();
     private final Map<String, Video> playlists = new LinkedHashMap<>();
     private final Map<Integer, VideoGroup> pages = new LinkedHashMap<>();
+
+    static int linkedTab(Video link, String channelId) {
+        if (!ChannelTabShortcuts.isShortcut(link) || link.isPlaylistCard() || channelId == null
+                || (!channelId.equals(link.channelId) && !channelId.startsWith("@"))) return -1;
+        switch (ChannelTabShortcuts.destinationKey(link.title, link.playlistParams)) {
+            case "videos": return VIDEOS;
+            case "live": return STREAMS;
+            case "playlists": return PLAYLISTS;
+            default: return -1;
+        }
+    }
 
     private static String browsePlaylist(String id) {
         return id != null && id.startsWith("VL") && id.length() > 2 ? id.substring(2) : null;
@@ -102,9 +113,11 @@ final class ChannelTabs {
                     streams.putIfAbsent(card.videoId, card);
                     videos.remove(card.videoId);
                     page(STREAMS, row.group);
-                } else if (!streams.containsKey(card.videoId)) {
-                    videos.putIfAbsent(card.videoId, card);
+                } else {
+                    // A duplicate replay can be the only item on a page of ordinary uploads.
+                    // Its source must still be pageable in either delivery order.
                     page(VIDEOS, row.group);
+                    if (!streams.containsKey(card.videoId)) videos.putIfAbsent(card.videoId, card);
                 }
             }
         }
