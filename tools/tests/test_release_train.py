@@ -51,6 +51,7 @@ class ReleaseTrainTest(unittest.TestCase):
             for key, content in (("CHANGELOG", changelog), ("GRADLE", gradle)):
                 files[key].write_text(content, encoding="utf-8")
             with (patch.object(train, "CHANGELOG", files["CHANGELOG"]),
+                  patch.object(train, "fragments_at", return_value={}),
                   patch.object(train.ANDROID, "identity", files["IDENTITY"]),
                   patch.object(train.ANDROID, "gradle", files["GRADLE"]), patch.object(train, "git_remote", return_value="") as git,
                   patch.object(train, "output", side_effect=["[]", "boundary", changelog]),
@@ -73,6 +74,7 @@ class ReleaseTrainTest(unittest.TestCase):
     def test_empty_period_and_open_pull_request_do_not_write(self):
         for responses in (['[{"number":25,"isDraft":true}]'], ["[]", "boundary", "## Unreleased\n\n<!-- empty -->"]):
             with (patch.object(train, "output", side_effect=responses),
+                  patch.object(train, "fragments_at", return_value={}),
                   patch.object(train, "git_remote", return_value=""), patch.object(train, "run") as run):
                 train.prepare({"versionName": "1.18.0", "versionCode": 11800}, datetime.fromisoformat("2026-12-12T07:00:00+00:00"))
             run.assert_not_called()
@@ -162,7 +164,9 @@ class ReleaseTrainTest(unittest.TestCase):
             candidate[train.ANDROID.gradle] += script
             def read(ref, path):
                 return (source if ref == "base" else candidate)[path]
-            with patch.object(train, "read_revision", side_effect=read), patch.object(train, "output", side_effect=[listing, summary]):
+            with (patch.object(train, "read_revision", side_effect=read),
+                  patch.object(train, "fragments_at", return_value={}),
+                  patch.object(train, "output", side_effect=[listing, summary])):
                 if valid:
                     train.verify_release_branch("base", "head", "1.20.0", cutoff)
                 else:
@@ -278,6 +282,7 @@ class ReleaseTrainTest(unittest.TestCase):
     def test_later_notes_cannot_reopen_empty_boundary(self):
         identity = {"versionName": "1.19.0", "versionCode": 11900}
         with (patch.object(train, "output", side_effect=["[]", "commit", "## Unreleased\n"] * 2) as commands,
+              patch.object(train, "fragments_at", return_value={}),
               patch.object(train, "git_remote", return_value=""), patch.object(train, "run") as run,
               patch.object(Path, "read_text", return_value="## Unreleased\n- Later\n") as current):
             for day in (12, 20):
@@ -393,6 +398,60 @@ class ReleaseTrainTest(unittest.TestCase):
             self.assertFalse(outputs.exists())
             train.select(identity, True, now)
             self.assertEqual(outputs.read_text(), "tag=v1.20.0\nrevision=original\n")
+
+    def test_parallel_tasks_merge_and_release_each_note_once(self):
+        with TemporaryDirectory() as tmp, chdir(tmp):
+            train.run("git", "init", "-q", "-b", "main")
+            train.run("git", "config", "user.name", "Test")
+            train.run("git", "config", "user.email", "test@example.org")
+            def commit(message):
+                train.run("git", "add", "-A")
+                train.run("git", "commit", "-qm", message)
+                return train.output("git", "rev-parse", "HEAD")
+
+            identity = {"versionName": "1.19.0", "versionCode": 11900}
+            train.ANDROID.gradle.parent.mkdir()
+            train.ANDROID.gradle.write_text('versionCode 11900\nversionName "1.19.0"\n')
+            train.ANDROID.identity.parent.mkdir()
+            train.ANDROID.identity.write_text(json.dumps(identity))
+            train.CHANGELOG.write_text("## Unreleased\n\n## 1.19.0\n- Older\n")
+            start = commit("Empty slot")
+            for name in ("alpha", "beta"):
+                train.run("git", "switch", "-qc", name, start)
+                path = Path(f"changes/{name}.md")
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(f"- **{name}:** New feature.\n")
+                commit(name)
+                train.check_task_notes("salut/task-" + name)
+                with self.assertRaises(ValueError):
+                    train.check_task_notes("salut/task-other")
+            train.run("git", "switch", "-q", "main")
+            for name in ("beta", "alpha"):
+                train.run("git", "merge", "-q", "--no-ff", "--no-edit", name)
+            base = train.output("git", "rev-parse", "HEAD")
+            cutoff = date(2099, 1, 1)
+            train.prepare_release_files(identity, "1.20.0", cutoff)
+            self.assertEqual(update_manifest.parse_changelog(train.CHANGELOG)["1.20.0"], ["alpha", "beta"])
+            head = commit("Release")
+            train.verify_release_branch(base, head, "1.20.0", cutoff)
+            self.assertFalse(train.fragments_at(head))
+            self.assertFalse(train.prepare_release_files(identity, "1.21.0", cutoff))
+            with self.assertRaisesRegex(ValueError, "Task release notes"):
+                train.check_task_notes("salut/task-alpha")
+            train.run("git", "restore", "--source", base, "--", "changes/alpha.md")
+            with self.assertRaises(ValueError):
+                train.verify_release_branch(base, commit("Retain consumed file"), "1.20.0", cutoff)
+
+    def test_task_cannot_edit_shared_history_or_inject_a_release_heading(self):
+        with patch.object(train, "fragments_at", return_value={}), patch.object(train, "output", return_value="CHANGELOG.md"):
+            with self.assertRaisesRegex(ValueError, "changes/alpha.md"):
+                train.check_task_notes("salut/task-alpha")
+        with (patch.object(subprocess, "check_output", return_value=b"100644 blob abc\tchanges/alpha.md\0"),
+              patch.object(train, "read_revision", return_value="- New\n## 1.2.3\n- Older")):
+            with self.assertRaisesRegex(ValueError, "Markdown bullet"):
+                train.fragments_at("HEAD")
+        mixed = train.roll_changelog("## Unreleased\n\n- Legacy\n", "1.20.0", date(2026, 12, 26), ["- New"])
+        self.assertEqual(train.extract_release_notes(mixed, "v1.20.0"), "- New\n\n- Legacy\n")
 
     def test_empty_slot_on_first_parent_stays_empty_after_real_next_day_commit(self):
         identity = {"versionName": "1.19.0", "versionCode": 11900}
