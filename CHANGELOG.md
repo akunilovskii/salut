@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- **Phone subscriptions:** The first check sets a baseline. The red dot now tracks a new video at the top of the feed and disappears if it goes away. Tapping Subscriptions always requests a fresh page.
+- **Mini-player:** The pause and close icons now use the same line thickness.
+- **Live playback:** The phone player keeps an available HLS stream when checking for DASH triggers a sign-in prompt.
+
 - **Phone feedback:** Review or copy up to 40 recent actions from memory. Repeats share one line. Bug reports can include this list separately from your steps to reproduce the error.
 
 - **Playback:** Switching between the player and mini-player avoids released video surfaces. Autoplay checks the current stream formats, bandwidth estimates follow network changes, and live streams ignore stale or duplicate windows.
