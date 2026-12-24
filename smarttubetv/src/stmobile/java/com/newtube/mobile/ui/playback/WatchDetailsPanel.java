@@ -1,6 +1,8 @@
 package com.newtube.mobile.ui.playback;
 
+import android.content.res.ColorStateList;
 import android.content.res.Resources;
+import android.graphics.Color;
 import android.icu.text.BreakIterator;
 import android.icu.text.CompactDecimalFormat;
 import android.text.Layout;
@@ -57,7 +59,7 @@ final class WatchDetailsPanel {
         }
     };
     private boolean mOpen;
-    private final View mClose;
+    private final ImageView mClose;
     private final int mDescriptionCloseMargin;
     private WatchTranscriptPanel mTranscript;
     private boolean mTranscriptOpen;
@@ -91,6 +93,7 @@ final class WatchDetailsPanel {
         mClose = root.findViewById(R.id.mobile_watch_details_close);
         mDescriptionCloseMargin = ((android.widget.FrameLayout.LayoutParams) mClose.getLayoutParams()).getMarginEnd();
         mClose.setOnClickListener(view -> close());
+        mTitle.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> alignDescriptionClose());
         activity.getOnBackPressedDispatcher().addCallback(activity, mBack);
         header.setOnClickListener(view -> {
             if (prepare.getAsBoolean()) open();
@@ -187,9 +190,20 @@ final class WatchDetailsPanel {
         if (mTranscript != null) mTranscript.reset();
     }
 
+    private void alignDescriptionClose() {
+        var text = mTitle.getLayout();
+        if (text == null || mTranscriptOpen) return;
+        float center = mTitle.getTop() + mTitle.getTotalPaddingTop()
+                + (text.getLineTop(0) + text.getLineBottom(0)) / 2f;
+        mClose.setTranslationY(center - mClose.getLayoutParams().height / 2f);
+    }
+
     private void openTranscript() {
         if (!mOpen || mTranscriptOpen || !mTranscript.show()) return;
         mTranscriptOpen = true;
+        mClose.setTranslationY(0);
+        mClose.setBackgroundResource(R.drawable.bg_watch_details_close);
+        mClose.setImageTintList(ColorStateList.valueOf(Color.WHITE));
         mScroll.setVisibility(View.INVISIBLE);
         setCloseMargin(Math.round(2 * mRoot.getResources().getDisplayMetrics().density));
         mClose.setContentDescription(mRoot.getResources().getString(R.string.mobile_watch_transcript_close));
@@ -201,6 +215,9 @@ final class WatchDetailsPanel {
         mTranscript.hide();
         mScroll.setVisibility(View.VISIBLE);
         setCloseMargin(mDescriptionCloseMargin);
+        mClose.setBackgroundResource(0);
+        mClose.setImageTintList(mTitle.getTextColors());
+        alignDescriptionClose();
         mClose.setContentDescription(mRoot.getResources().getString(R.string.mobile_watch_collapse_description));
     }
 
