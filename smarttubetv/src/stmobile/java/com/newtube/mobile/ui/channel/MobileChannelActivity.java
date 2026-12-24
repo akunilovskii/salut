@@ -111,6 +111,8 @@ public class MobileChannelActivity extends MobileActivity
     private boolean mShortsEmptied;
     /** Group id of the section shown in the grid (its tab is selected). */
     private int mActiveSectionId = -1;
+    private Section mHome;
+    private boolean mPreferHome = true;
     private int mLastPaginationTriggerCount = -1;
     /** Guards against the tab-selected listener reacting to programmatic tab sync. */
     private boolean mSuppressTabCallback;
@@ -239,6 +241,7 @@ public class MobileChannelActivity extends MobileActivity
                     return;
                 }
                 mActiveSectionId = (Integer) tab.getTag();
+                mPreferHome = mHome != null && mHome.id == mActiveSectionId;
                 mRestoreSectionTitle = null; // the user picked a tab; a refresh must not undo it
                 showActiveSection(true);
                 Section picked = mSections.get(mActiveSectionId);
@@ -289,7 +292,7 @@ public class MobileChannelActivity extends MobileActivity
             boolean hasContent = hasContent();
             Section active = mSections.get(mActiveSectionId);
             // The refresh rebuilds the tabs; land back on the one being read.
-            mRestoreSectionTitle = hasContent && active != null ? active.title : null;
+            mRestoreSectionTitle = !mPreferHome && hasContent && active != null ? active.title : null;
 
             if (mPresenter == null || !mPresenter.reload(hasContent)) {
                 mSwipe.setRefreshing(false);
@@ -413,13 +416,38 @@ public class MobileChannelActivity extends MobileActivity
         return com.newtube.mobile.ui.common.MobileGrid.computeSpanCount(this);
     }
 
-    /** Sync the TabLayout with the current sections (delivery order), keeping the selection. */
+    // Some channel responses contain only individual shelves. Keep the overview
+    // outside mSections so updates and continuations still target the original groups.
+    private static Section channelHome(Iterable<Section> sections, String label) {
+        Section overview = new Section(-1, label);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Section section : sections) {
+            String title = section.title == null ? "" : section.title.trim();
+            if (label.equalsIgnoreCase(title) || "Home".equalsIgnoreCase(title)
+                    || "Главная".equalsIgnoreCase(title)) {
+                return section;
+            }
+            for (Video video : section.videos) {
+                if (video.hasVideo() && seen.add(video.videoId)) overview.videos.add(video);
+            }
+        }
+        return overview.videos.isEmpty() ? null : overview;
+    }
+
     private void rebuildTabs() {
         mSuppressTabCallback = true;
+        mHome = channelHome(mSections.values(), getString(R.string.header_home));
+        List<Section> tabs = new ArrayList<>(mSections.values());
+        if (mHome != null) {
+            tabs.remove(mHome);
+            tabs.add(0, mHome);
+        }
+        if (mPreferHome || !mSections.containsKey(mActiveSectionId)) {
+            mActiveSectionId = tabs.get(0).id;
+        }
 
-        // Add missing tabs / fix titles in place; section order only ever grows by append.
         int index = 0;
-        for (Section section : mSections.values()) {
+        for (Section section : tabs) {
             String title = section.title != null && !section.title.isEmpty() ? section.title
                     : getString(ChannelTabShortcuts.isShortcutRow(section.videos) // NEWTUBE(#63)
                             ? R.string.mobile_channel_tab_more : R.string.mobile_channel_tab_videos);
@@ -441,24 +469,23 @@ public class MobileChannelActivity extends MobileActivity
             }
             index++;
         }
-        while (mTabs.getTabCount() > mSections.size()) {
+        while (mTabs.getTabCount() > tabs.size()) {
             mTabs.removeTabAt(mTabs.getTabCount() - 1);
         }
 
         // Tab bar only earns its space with 2+ sections; a single section shows as a plain feed.
-        mTabs.setVisibility(mSections.size() > 1 ? View.VISIBLE : View.GONE);
+        mTabs.setVisibility(tabs.size() > 1 ? View.VISIBLE : View.GONE);
 
         mSuppressTabCallback = false;
     }
 
     /** Push the active section's videos into the grid. */
     private void showActiveSection(boolean scrollToTop) {
-        Section active = mSections.get(mActiveSectionId);
+        boolean home = mHome != null && mHome.id == mActiveSectionId;
+        Section active = home ? mHome : mSections.get(mActiveSectionId);
         mLastPaginationTriggerCount = -1;
         syncLoadMoreFooter();
-        mAdapter.setChannelHome(active != null && active.title != null
-                && (getString(R.string.header_home).equalsIgnoreCase(active.title.trim())
-                || "Home".equalsIgnoreCase(active.title.trim()) || "Главная".equalsIgnoreCase(active.title.trim())));
+        mAdapter.setChannelHome(home);
         mAdapter.submitList(active != null ? new ArrayList<>(active.videos) : new ArrayList<>());
         if (scrollToTop) {
             mGrid.scrollToPosition(0);
@@ -670,18 +697,14 @@ public class MobileChannelActivity extends MobileActivity
             removeRepeatedTabShortcuts();
             if (mSections.isEmpty()) return;
 
-            // First section to arrive becomes the visible one.
-            if (mActiveSectionId == -1 || !mSections.containsKey(mActiveSectionId)) {
-                mActiveSectionId = mSections.keySet().iterator().next();
-            }
-
+            int previousId = mActiveSectionId;
             if (hasContent()) {
                 hideLoadState();
             }
 
             rebuildTabs();
 
-            if (id == mActiveSectionId) {
+            if (id == mActiveSectionId || previousId != mActiveSectionId || mActiveSectionId == -1) {
                 showActiveSection(false);
             }
         });
@@ -740,6 +763,8 @@ public class MobileChannelActivity extends MobileActivity
         runOnUiThread(() -> {
             if (!mSwipe.isRefreshing()) mChannelSearch.close();
             mSections.clear();
+            mHome = null;
+            mPreferHome = mRestoreSectionTitle == null;
             mShortsEmptied = false;
             mActiveSectionId = -1;
             mLastPaginationTriggerCount = -1;

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Channel Home:** Video details stay within the thumbnail height. Long titles scroll slowly up and down while short titles stay still.
+- **Channel Home:** When a channel omits Home, the phone shows a first tab with videos from loaded sections, without duplicates. Video details stay within the thumbnail height. Long titles scroll slowly up and down while short titles stay still.
 - **Mini-player:** The pause and close icons now use the same line thickness.
 - **Live playback:** The phone player keeps an available HLS stream when checking for DASH triggers a sign-in prompt.
 
