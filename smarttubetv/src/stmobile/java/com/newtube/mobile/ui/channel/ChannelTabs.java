@@ -1,0 +1,108 @@
+package com.newtube.mobile.ui.channel;
+
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** A server shelf is a source of cards, never a tab title. */
+final class ChannelTabs {
+    static final int VIDEOS = 0;
+    static final int STREAMS = 1;
+    // Posts needs its own native data source and renderer before it can be offered.
+    static final int PLAYLISTS = 3;
+
+    static final class Row {
+        final String title;
+        final List<Video> cards = new java.util.ArrayList<>();
+        VideoGroup group;
+        String playlist;
+        boolean streams;
+
+        Row(String title, MediaGroup media) {
+            this.title = title;
+            String params = media != null ? media.getParams() : null;
+            String key = ChannelTabShortcuts.destinationKey(title, params);
+            streams = "live".equals(key) || "past-live".equals(key)
+                    || (media != null && media.getType() == MediaGroup.TYPE_LIVE);
+            if (media != null) {
+                playlist = media.getShelfPlaylistId();
+                if (playlist == null && media.getType() == MediaGroup.TYPE_CHANNEL) {
+                    playlist = browsePlaylist(media.getChannelId());
+                }
+            }
+        }
+    }
+
+    private final Map<String, Video> videos = new LinkedHashMap<>();
+    private final Map<String, Video> streams = new LinkedHashMap<>();
+    private final Map<String, Video> playlists = new LinkedHashMap<>();
+    private final Map<Integer, VideoGroup> pages = new LinkedHashMap<>();
+
+    private static String browsePlaylist(String id) {
+        return id != null && id.startsWith("VL") && id.length() > 2 ? id.substring(2) : null;
+    }
+
+    private static Video playlistCard(String id, String title, Video cover) {
+        Video card = new Video();
+        card.itemType = MediaItem.TYPE_PLAYLIST;
+        card.playlistId = id;
+        card.title = title;
+        card.cardImageUrl = cover.cardImageUrl;
+        card.bgImageUrl = cover.bgImageUrl;
+        return card;
+    }
+
+    private void page(int tab, VideoGroup group) {
+        if (group != null && group.getNextPageKey() != null && !group.isEmpty()) {
+            pages.putIfAbsent(tab, group);
+        }
+    }
+
+    void add(Row row) {
+        if (row.playlist != null && !row.cards.isEmpty() && row.title != null && !row.title.isEmpty()) {
+            // The shelf previews the playlist. Open its complete native list by ID on tap.
+            playlists.putIfAbsent(row.playlist, playlistCard(row.playlist, row.title, row.cards.get(0)));
+            return;
+        }
+        if (row.cards.isEmpty()) page(row.streams ? STREAMS : VIDEOS, row.group);
+        for (Video card : row.cards) {
+            if (card.isPlaylistCard() || (card.playlistId != null
+                    && (card.videoId == null || card.isBadgePlaylistInChannel()))) {
+                String id = card.playlistId != null ? card.playlistId : browsePlaylist(card.channelId);
+                if (id != null) {
+                    // Keep actual playlist cards in preference to previews.
+                    playlists.put(id, card.videoId == null && card.channelId == null ? card
+                            : playlistCard(id, card.getTitle(), card));
+                } else if (card.channelId != null) {
+                    playlists.putIfAbsent(card.channelId, card);
+                }
+                page(PLAYLISTS, row.group);
+            } else if (card.videoId != null) {
+                if (row.streams || card.isLive || card.isLiveEnd || card.isUpcoming) {
+                    streams.putIfAbsent(card.videoId, card);
+                    videos.remove(card.videoId);
+                    page(STREAMS, row.group);
+                } else if (!streams.containsKey(card.videoId)) {
+                    videos.putIfAbsent(card.videoId, card);
+                    page(VIDEOS, row.group);
+                }
+            }
+        }
+    }
+
+    Map<String, Video> items(int tab) {
+        if (tab == VIDEOS) return videos;
+        if (tab == STREAMS) return streams;
+        if (tab == PLAYLISTS) return playlists;
+        throw new IllegalArgumentException("Unknown channel tab");
+    }
+
+    VideoGroup continuation(int tab) {
+        return pages.get(tab);
+    }
+}

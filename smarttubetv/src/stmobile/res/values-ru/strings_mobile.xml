@@ -122,6 +122,8 @@
     <string name="mobile_search_clear">Очистить поиск</string>
     <string name="mobile_search_no_results">Нет результатов для «%1$s»</string>
     <string name="mobile_search_error">Не удалось загрузить результаты.</string>
+    <string name="mobile_channel_tab_streams">Стримы</string>
+    <string name="mobile_channel_tab_playlists">Плейлисты</string>
     <string name="mobile_channel_tab_videos">Видео</string>
     <string name="mobile_channel_tab_more">Ещё</string>
     <string name="mobile_nav_you">Вы</string>

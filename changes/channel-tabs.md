@@ -1,0 +1,1 @@
+- **Phone channels:** Browse videos, streams and playlists in dedicated tabs. Individual playlists open from a single list instead of taking up separate tabs.
