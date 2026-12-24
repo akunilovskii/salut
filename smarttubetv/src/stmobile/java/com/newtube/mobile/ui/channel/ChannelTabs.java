@@ -21,12 +21,13 @@ final class ChannelTabs {
         final List<Video> cards = new java.util.ArrayList<>();
         VideoGroup group;
         String playlist;
-        boolean streams;
+        final boolean streams;
 
         Row(String title, MediaGroup media) {
             this.title = title;
             String params = media != null ? media.getParams() : null;
             String key = ChannelTabShortcuts.destinationKey(title, params);
+            if (key.startsWith("params:")) key = ChannelTabShortcuts.destinationKey(title, null);
             streams = "live".equals(key) || "past-live".equals(key)
                     || (media != null && media.getType() == MediaGroup.TYPE_LIVE);
             if (media != null) {
@@ -64,9 +65,23 @@ final class ChannelTabs {
     }
 
     void add(Row row) {
-        if (row.playlist != null && !row.cards.isEmpty() && row.title != null && !row.title.isEmpty()) {
+        String playlist = row.playlist;
+        if (playlist == null && row.cards.size() > 1) {
+            // Some responses put a user playlist ID on every preview instead of the shelf.
+            String candidate = row.cards.get(0).playlistId;
+            if (candidate != null && candidate.startsWith("PL")) {
+                playlist = candidate;
+                for (Video item : row.cards) {
+                    if (!candidate.equals(item.playlistId) || item.videoId == null || item.isPlaylistCard()) {
+                        playlist = null;
+                        break;
+                    }
+                }
+            }
+        }
+        if (playlist != null && !row.cards.isEmpty() && row.title != null && !row.title.isEmpty()) {
             // The shelf previews the playlist. Open its complete native list by ID on tap.
-            playlists.putIfAbsent(row.playlist, playlistCard(row.playlist, row.title, row.cards.get(0)));
+            playlists.putIfAbsent(playlist, playlistCard(playlist, row.title, row.cards.get(0)));
             return;
         }
         if (row.cards.isEmpty()) page(row.streams ? STREAMS : VIDEOS, row.group);
