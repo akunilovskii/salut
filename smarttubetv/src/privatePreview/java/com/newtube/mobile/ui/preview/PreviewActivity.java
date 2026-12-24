@@ -10,11 +10,15 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.SearchView;
 import android.widget.TextView;
 import androidx.annotation.Nullable;
 import androidx.core.view.ViewCompat;
@@ -95,6 +99,10 @@ public final class PreviewActivity extends MobileActivity {
     screenTitle.setPadding(padding, 0, 0, 0);
     header.addView(screenTitle, new LinearLayout.LayoutParams(0, touchTarget, 1));
     root.addView(header, new LinearLayout.LayoutParams(-1, touchTarget));
+
+    downloadControls = new LinearLayout(this);
+    downloadControls.setOrientation(LinearLayout.VERTICAL);
+    root.addView(downloadControls);
 
     ScrollView scroll = new ScrollView(this);
     content = new LinearLayout(this);
@@ -233,24 +241,54 @@ public final class PreviewActivity extends MobileActivity {
       button(R.string.preview_check_again, this::checkBuilds);
       return;
     }
-    if (listing.builds.isEmpty()) {
-      text(R.string.preview_no_builds);
-    }
-    if (selectedSha != null) {
-      for (PreviewChannel.Build build : listing.builds) {
-        if (selectedSha.equals(build.sha256)) {
-          buildRow(build);
-        }
+    SearchView search = new SearchView(this);
+    search.setIconifiedByDefault(false);
+    search.setQueryHint(getString(R.string.preview_search));
+    content.addView(search);
+    RadioGroup filters = new RadioGroup(this);
+    filters.setOrientation(LinearLayout.HORIZONTAL);
+    RadioButton all = filter(filters, R.string.preview_all);
+    RadioButton branches = filter(filters, R.string.preview_branches);
+    RadioButton releases = filter(filters, R.string.preview_releases);
+    all.setChecked(true);
+    content.addView(filters);
+
+    java.util.List<PreviewChannel.Build> builds = new java.util.ArrayList<>(listing.builds);
+    if (listing.stable != null) builds.add(listing.stable);
+    builds.sort(java.util.Comparator.comparing(build -> !build.sha256.equals(selectedSha)));
+    java.util.List<LinearLayout> rows = new java.util.ArrayList<>();
+    for (PreviewChannel.Build build : builds) rows.add(buildRow(build));
+    TextView empty = text(R.string.preview_no_builds);
+    Runnable applyFilters = () -> {
+      String query = search.getQuery().toString().trim().toLowerCase(java.util.Locale.ROOT);
+      boolean found = false;
+      for (int i = 0; i < builds.size(); i++) {
+        PreviewChannel.Build build = builds.get(i);
+        LinearLayout row = rows.get(i);
+        String label = buildLabel(build);
+        boolean matches = (all.isChecked() || (build.stable ? releases : branches).isChecked())
+            && (label + " " + build.head + " " + build.summary)
+                .toLowerCase(java.util.Locale.ROOT).contains(query);
+        row.setVisibility(matches ? View.VISIBLE : View.GONE);
+        found |= matches;
       }
-    }
-    for (PreviewChannel.Build build : listing.builds) {
-      if (!build.sha256.equals(selectedSha)) {
-        buildRow(build);
+      empty.setVisibility(found ? View.GONE : View.VISIBLE);
+    };
+    filters.setOnCheckedChangeListener((group, id) -> applyFilters.run());
+    search.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+      @Override
+      public boolean onQueryTextSubmit(String query) {
+        search.clearFocus();
+        return true;
       }
-    }
-    if (listing.stable != null) {
-      buildRow(listing.stable);
-    }
+
+      @Override
+      public boolean onQueryTextChange(String query) {
+        applyFilters.run();
+        return true;
+      }
+    });
+    applyFilters.run();
     button(R.string.preview_check_again, this::checkBuilds);
     button(
         R.string.preview_unlink,
@@ -273,23 +311,59 @@ public final class PreviewActivity extends MobileActivity {
     }
   }
 
-  private void buildRow(PreviewChannel.Build build) {
-    if (build.stable) {
-      text(getString(R.string.preview_stable, build.title));
-      text(R.string.preview_stable_note);
-    } else {
-      text(getString(R.string.preview_build, build.pr, build.key, build.title));
-      text(
-          getString(
-              R.string.preview_summary,
-              build.summary,
-              build.head.substring(0, 7),
-              DateFormat.getDateTimeInstance().format(new Date(build.expiresAt))));
+  private RadioButton filter(RadioGroup group, int label) {
+    RadioButton option = new RadioButton(this);
+    option.setId(View.generateViewId());
+    option.setText(label);
+    group.addView(option);
+    return option;
+  }
+
+  private String buildLabel(PreviewChannel.Build build) {
+    return build.stable ? getString(R.string.preview_stable, build.title)
+        : getString(R.string.preview_build, build.pr, build.key, build.title);
+  }
+
+  private LinearLayout buildRow(PreviewChannel.Build build) {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.VERTICAL);
+    content.addView(row);
+    Button header = new Button(this);
+    header.setAllCaps(false);
+    header.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    boolean installed = PreviewChannel.isInstalled(this, build);
+    String label = buildLabel(build)
+        + (installed ? " · " + getString(R.string.preview_currently_installed) : "");
+    header.setText(label + "  ▾");
+    if (installed || build.stable) {
+      header.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff216643));
+      header.setTextColor(android.graphics.Color.WHITE);
     }
-    if (PreviewChannel.isInstalled(this, build)) {
-      text(R.string.preview_currently_installed);
-    }
-    button(R.string.preview_install, () -> install(build));
+    row.addView(header);
+    LinearLayout details = new LinearLayout(this);
+    details.setOrientation(LinearLayout.VERTICAL);
+    details.setVisibility(View.GONE);
+    row.addView(details);
+    TextView description = new TextView(this);
+    description.setTextSize(16);
+    description.setText(build.stable ? getString(R.string.preview_stable_note)
+        : getString(R.string.preview_summary, build.summary, build.head.substring(0, 7),
+            DateFormat.getDateTimeInstance().format(new Date(build.expiresAt))));
+    details.addView(description);
+    Button install = new Button(this);
+    install.setText(R.string.preview_install);
+    install.setOnClickListener(view -> install(build));
+    details.addView(install);
+    Button collapse = new Button(this);
+    collapse.setText(R.string.preview_collapse);
+    collapse.setOnClickListener(view -> header.performClick());
+    details.addView(collapse);
+    header.setOnClickListener(view -> {
+      boolean expand = details.getVisibility() == View.GONE;
+      details.setVisibility(expand ? View.VISIBLE : View.GONE);
+      header.setText(label + (expand ? "  ▴" : "  ▾"));
+    });
+    return row;
   }
 
   private void install(PreviewChannel.Build build) {
@@ -297,19 +371,34 @@ public final class PreviewActivity extends MobileActivity {
 
     PreviewChannel.Download request = new PreviewChannel.Download();
     download = request;
-    downloadControls = new LinearLayout(this);
-    downloadControls.setOrientation(LinearLayout.VERTICAL);
-    downloadControls.addView(new ProgressBar(this));
+    ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    bar.setIndeterminate(true);
+    downloadControls.addView(bar);
+    TextView status = new TextView(this);
+    status.setText(R.string.preview_downloading);
+    downloadControls.addView(status);
+    PreviewChannel.Progress progress = (bytes, size) -> runOnUiThread(() -> {
+      if (download != request) return;
+      String received = android.text.format.Formatter.formatFileSize(this, bytes);
+      if (size > 0) {
+        int percent = (int) Math.min(100, bytes * 100 / size);
+        bar.setIndeterminate(false);
+        bar.setProgress(percent);
+        status.setText(getString(R.string.preview_progress, percent, received,
+            android.text.format.Formatter.formatFileSize(this, size)));
+      } else {
+        status.setText(received);
+      }
+    });
     Button cancel = new Button(this);
     cancel.setText(R.string.preview_cancel);
     cancel.setOnClickListener(view -> cancelDownload(request));
     downloadControls.addView(cancel);
-    content.addView(downloadControls);
 
     new Thread(
             () -> {
               try {
-                File apk = PreviewChannel.download(this, build, request);
+                File apk = PreviewChannel.download(this, build, request, progress);
                 runOnUiThread(() -> finishDownload(request, build, apk));
               } catch (Exception error) {
                 runOnUiThread(() -> finishDownload(request, build, null));
@@ -321,12 +410,10 @@ public final class PreviewActivity extends MobileActivity {
 
   private void resetContent() {
     content.removeAllViews();
-    if (downloadControls != null) content.addView(downloadControls);
   }
 
   private void clearDownloadControls() {
-    content.removeView(downloadControls);
-    downloadControls = null;
+    downloadControls.removeAllViews();
     download = null;
   }
 
