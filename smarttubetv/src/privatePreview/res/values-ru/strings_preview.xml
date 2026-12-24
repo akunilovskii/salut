@@ -6,7 +6,7 @@
     <string name="preview_copy_fingerprint">Скопировать отпечаток</string>
     <string name="preview_check_authorization">Проверить доступ</string>
     <string name="preview_check_again">Проверить сборки</string>
-    <string name="preview_unlink">Отключить устройство</string>
+    <string name="preview_unlink">Отвязать устройство</string>
     <string name="preview_not_enrolled">Откройте salut-preview://activate, чтобы подключить устройство.</string>
     <string name="preview_checking">Проверяем доступ и доступные сборки…</string>
     <string name="preview_check_failed">Не удалось проверить сервер тестовых сборок. Повторите попытку при подключении к сети.</string>
@@ -14,10 +14,10 @@
     <string name="preview_build">PR №%1$d · %2$s · %3$s</string>
     <string name="preview_stable">Стабильная · %1$s</string>
     <string name="preview_stable_note">После установки более старой стабильной сборки или сборки без этого канала экран тестовых сборок исчезнет.</string>
-    <string name="preview_currently_installed">Установлена сейчас</string>
+    <string name="preview_currently_installed">Установлено</string>
     <string name="preview_summary">%1$s\nКоммит %2$s · срок до %3$s</string>
     <string name="preview_install">Скачать и установить</string>
-    <string name="preview_cancel">Отменить загрузку</string>
+    <string name="preview_cancel">Отменить</string>
     <string name="preview_downloading">Скачиваем и проверяем APK…</string>
     <string name="preview_install_failed">Не удалось проверить или установить эту сборку.</string>
     <string name="preview_pending_install">Установка была прервана. Продолжите её или отмените ожидающую установку перед загрузкой другой сборки.</string>
@@ -28,4 +28,10 @@
     <string name="preview_notification_title">Доступна тестовая сборка</string>
     <string name="preview_notification_stable">Стабильное обновление · %1$s</string>
     <string name="preview_notification_open">Открыть сборку</string>
+    <string name="preview_search">Поиск сборок</string>
+    <string name="preview_all">Все</string>
+    <string name="preview_branches">Ветки PR</string>
+    <string name="preview_releases">Релизы</string>
+    <string name="preview_collapse">Свернуть</string>
+    <string name="preview_progress">%1$d%% · %2$s / %3$s</string>
 </resources>
