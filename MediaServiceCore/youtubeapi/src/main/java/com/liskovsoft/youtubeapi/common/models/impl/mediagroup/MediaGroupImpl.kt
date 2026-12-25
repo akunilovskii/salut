@@ -6,6 +6,7 @@ import com.liskovsoft.youtubeapi.browse.v2.gen.*
 import com.liskovsoft.youtubeapi.common.models.gen.ItemWrapper
 import com.liskovsoft.youtubeapi.common.models.gen.getBrowseId
 import com.liskovsoft.youtubeapi.common.models.gen.getParams
+import com.liskovsoft.youtubeapi.common.models.gen.getPlaylistId
 import com.liskovsoft.youtubeapi.common.models.gen.isLive
 import com.liskovsoft.youtubeapi.common.models.impl.mediaitem.GuideMediaItem
 import com.liskovsoft.youtubeapi.common.models.impl.mediaitem.NotificationMediaItem
@@ -98,6 +99,11 @@ internal data class ShelfSectionMediaGroup(
     private val shelf: Shelf,
     private val options: MediaGroupOptions
 ): BaseMediaGroup(options) {
+    override fun getShelfPlaylistId(): String? {
+        val endpoint = shelf.shelfRenderer?.endpoint ?: return null
+        return endpoint.getBrowseId()?.takeIf { it.startsWith("VL") && it.length > 2 }?.drop(2)
+            ?: endpoint.getPlaylistId()?.takeIf { it.startsWith("PL") }
+    }
     override fun getParamsInt(): String? = shelf.shelfRenderer?.endpoint?.getParams()
     override fun getItemWrappersInt(): List<ItemWrapper?>? = shelf.getItems()
     override fun getNextPageKeyInt(): String? = shelf.getContinuationToken()

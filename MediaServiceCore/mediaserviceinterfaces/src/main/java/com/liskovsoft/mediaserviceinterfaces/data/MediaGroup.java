@@ -39,5 +39,8 @@ public interface MediaGroup {
     String getReloadPageKey();
     String getNextPageKey();
     String getChannelUrl();
+    /** Playlist represented by the whole shelf, distinct from a video's playback context. */
+    @Nullable
+    default String getShelfPlaylistId() { return null; }
     boolean isEmpty();
 }
