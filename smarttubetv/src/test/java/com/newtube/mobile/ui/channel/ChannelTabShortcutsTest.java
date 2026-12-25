@@ -8,6 +8,8 @@ import android.app.Application;
 
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -82,5 +84,101 @@ public class ChannelTabShortcutsTest {
         video.channelId = CHANNEL;
         video.playlistParams = params;
         return video;
+    }
+
+    private static Video clip(String id) {
+        Video video = new Video();
+        video.videoId = id;
+        return video;
+    }
+
+    @Test public void shelvesDoNotBecomeTabsAndLiveReplaysWinOverVideoDuplicates() {
+        ChannelTabs tabs = new ChannelTabs();
+        ChannelTabs.Row popular = new ChannelTabs.Row("Popular uploads", null);
+        Video live = clip("now");
+        live.isLive = true;
+        popular.cards.addAll(Arrays.asList(clip("a"), clip("b"), live));
+        tabs.add(popular);
+        ChannelTabs.Row past = new ChannelTabs.Row("Прошедшие трансляции", null);
+        past.cards.add(clip("b"));
+        tabs.add(past);
+        ChannelTabs.Row links = new ChannelTabs.Row(null, null);
+        links.cards.add(shortcut("Home", "unknown"));
+        tabs.add(links);
+        assertEquals(Arrays.asList("a"), new ArrayList<>(tabs.items(ChannelTabs.VIDEOS).keySet()));
+        assertEquals(Arrays.asList("now", "b"), new ArrayList<>(tabs.items(ChannelTabs.STREAMS).keySet()));
+        assertTrue(tabs.items(ChannelTabs.PLAYLISTS).isEmpty());
+    }
+
+    @Test public void playlistsOpenByIdAndNeverByFirstVideoOrTitle() {
+        ChannelTabs tabs = new ChannelTabs();
+        ChannelTabs.Row shelf = new ChannelTabs.Row("Live", null);
+        shelf.playlist = "PLone";
+        shelf.cards.add(clip("cover"));
+        tabs.add(shelf);
+        ChannelTabs.Row entries = new ChannelTabs.Row("Playlists", null);
+        Video lockup = new Video();
+        lockup.channelId = "VLPLone";
+        lockup.title = "Live";
+        Video second = new Video();
+        second.playlistId = "PLtwo";
+        second.title = "Live";
+        entries.cards.addAll(Arrays.asList(lockup, second));
+        tabs.add(entries);
+        assertEquals(2, tabs.items(ChannelTabs.PLAYLISTS).size());
+        Video first = tabs.items(ChannelTabs.PLAYLISTS).get("PLone");
+        assertFalse(first.hasVideo());
+        assertTrue(first.hasPlaylist());
+        assertEquals("PLone", first.playlistId);
+        assertTrue(tabs.items(ChannelTabs.VIDEOS).isEmpty());
+        assertTrue(tabs.items(ChannelTabs.STREAMS).isEmpty());
+    }
+
+    @Test public void sharedPlaylistContextMakesOneCardButAnUploadIsStillAVideo() {
+        ChannelTabs tabs = new ChannelTabs();
+        ChannelTabs.Row shelf = new ChannelTabs.Row("Trip", null);
+        Video a = clip("one"), b = clip("two");
+        a.playlistId = b.playlistId = "PLtrip";
+        shelf.cards.addAll(Arrays.asList(a, b));
+        tabs.add(shelf);
+        ChannelTabs.Row videos = new ChannelTabs.Row("Videos", null);
+        Video upload = clip("three");
+        upload.playlistId = "UUuploads";
+        videos.cards.add(upload);
+        tabs.add(videos);
+        assertEquals("Trip", tabs.items(ChannelTabs.PLAYLISTS).get("PLtrip").title);
+        assertEquals(1, tabs.items(ChannelTabs.VIDEOS).size());
+    }
+
+    @Test public void onlyKnownChannelLinksLoadContent() {
+        java.util.Set<String> requested = new java.util.HashSet<>();
+        Video live = shortcut("Live", "8gYHEgVKAIABAg%3D%3D");
+        Video archive = shortcut("Live", "EgZ2aWRlb3MYAyACOARwA");
+        assertEquals(ChannelTabs.STREAMS, ChannelTabs.claimLinkedTab(live, CHANNEL, requested));
+        assertEquals(ChannelTabs.STREAMS, ChannelTabs.claimLinkedTab(archive, CHANNEL, requested));
+        assertEquals(-1, ChannelTabs.claimLinkedTab(archive, CHANNEL, requested));
+        Video link = shortcut("Playlists", "8gYLEgliBAoCEGiAAQI%3D");
+        assertEquals(ChannelTabs.PLAYLISTS, ChannelTabs.claimLinkedTab(link, CHANNEL, requested));
+        assertEquals(-1, ChannelTabs.claimLinkedTab(link, "other", new java.util.HashSet<>()));
+        assertEquals(-1, ChannelTabs.claimLinkedTab(shortcut("Home", "unknown"), CHANNEL, requested));
+    }
+
+    @Test public void duplicateReplayDoesNotLoseTheNextPageOfUploads() {
+        ChannelTabs.Row uploads = new ChannelTabs.Row("Videos", null);
+        uploads.cards.add(clip("replay"));
+        uploads.group = new VideoGroup() {
+            @Override public String getNextPageKey() { return "page-two"; }
+            @Override public boolean isEmpty() { return false; }
+        };
+        ChannelTabs.Row past = new ChannelTabs.Row("Past live streams", null);
+        past.cards.add(clip("replay"));
+        for (boolean streamsFirst : new boolean[]{true, false}) {
+            ChannelTabs tabs = new ChannelTabs();
+            tabs.add(streamsFirst ? past : uploads);
+            tabs.add(streamsFirst ? uploads : past);
+            assertTrue(tabs.items(ChannelTabs.VIDEOS).isEmpty());
+            assertEquals(uploads.group, tabs.continuation(ChannelTabs.VIDEOS));
+            assertEquals(1, tabs.items(ChannelTabs.STREAMS).size());
+        }
     }
 }
