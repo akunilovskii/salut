@@ -8,6 +8,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** A server shelf is a source of cards, never a tab title. */
 final class ChannelTabs {
@@ -44,15 +45,20 @@ final class ChannelTabs {
     private final Map<String, Video> playlists = new LinkedHashMap<>();
     private final Map<Integer, VideoGroup> pages = new LinkedHashMap<>();
 
-    static int linkedTab(Video link, String channelId) {
+    static int claimLinkedTab(Video link, String channelId, Set<String> requested) {
         if (!ChannelTabShortcuts.isShortcut(link) || link.isPlaylistCard() || channelId == null
                 || (!channelId.equals(link.channelId) && !channelId.startsWith("@"))) return -1;
-        switch (ChannelTabShortcuts.destinationKey(link.title, link.playlistParams)) {
-            case "videos": return VIDEOS;
-            case "live": return STREAMS;
-            case "playlists": return PLAYLISTS;
+        String destination = ChannelTabShortcuts.destinationKey(link.title, link.playlistParams);
+        int tab;
+        switch (destination) {
+            case "videos": tab = VIDEOS; break;
+            case "live":
+            case "past-live": tab = STREAMS; break;
+            case "playlists": tab = PLAYLISTS; break;
             default: return -1;
         }
+        // Live and archived broadcasts share a tab but have separate requests.
+        return requested.add(destination) ? tab : -1;
     }
 
     private static String browsePlaylist(String id) {

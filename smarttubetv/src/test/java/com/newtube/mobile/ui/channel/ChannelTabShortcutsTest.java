@@ -151,10 +151,16 @@ public class ChannelTabShortcutsTest {
     }
 
     @Test public void onlyKnownChannelLinksLoadContent() {
+        java.util.Set<String> requested = new java.util.HashSet<>();
+        Video live = shortcut("Live", "8gYHEgVKAIABAg%3D%3D");
+        Video archive = shortcut("Live", "EgZ2aWRlb3MYAyACOARwA");
+        assertEquals(ChannelTabs.STREAMS, ChannelTabs.claimLinkedTab(live, CHANNEL, requested));
+        assertEquals(ChannelTabs.STREAMS, ChannelTabs.claimLinkedTab(archive, CHANNEL, requested));
+        assertEquals(-1, ChannelTabs.claimLinkedTab(archive, CHANNEL, requested));
         Video link = shortcut("Playlists", "8gYLEgliBAoCEGiAAQI%3D");
-        assertEquals(ChannelTabs.PLAYLISTS, ChannelTabs.linkedTab(link, CHANNEL));
-        assertEquals(-1, ChannelTabs.linkedTab(link, "other"));
-        assertEquals(-1, ChannelTabs.linkedTab(shortcut("Home", "unknown"), CHANNEL));
+        assertEquals(ChannelTabs.PLAYLISTS, ChannelTabs.claimLinkedTab(link, CHANNEL, requested));
+        assertEquals(-1, ChannelTabs.claimLinkedTab(link, "other", new java.util.HashSet<>()));
+        assertEquals(-1, ChannelTabs.claimLinkedTab(shortcut("Home", "unknown"), CHANNEL, requested));
     }
 
     @Test public void duplicateReplayDoesNotLoseTheNextPageOfUploads() {

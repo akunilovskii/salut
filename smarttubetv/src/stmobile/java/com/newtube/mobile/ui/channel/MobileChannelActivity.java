@@ -108,7 +108,7 @@ public class MobileChannelActivity extends MobileActivity
     private boolean mPickedTab;
     private int mChannelGeneration;
     private final CompositeDisposable mTabRequests = new CompositeDisposable();
-    private final java.util.Set<Integer> mRequestedTabs = new java.util.HashSet<>();
+    private final java.util.Set<String> mRequestedDestinations = new java.util.HashSet<>();
     /** Sections in display order. */
     private final Map<Integer, Section> mSections = new LinkedHashMap<>();
     /** NEWTUBE(shorts): sections arrived but filtering left nothing of them (#63). */
@@ -662,8 +662,9 @@ public class MobileChannelActivity extends MobileActivity
     private void loadLinkedTabs(List<Video> links) {
         int generation = mChannelGeneration;
         for (Video link : links) {
-            int tab = ChannelTabs.linkedTab(link, mPresenter.getOpenedChannelId());
-            if (tab < 0 || link.mediaItem == null || !mRequestedTabs.add(tab)) continue;
+            if (link.mediaItem == null) continue;
+            int tab = ChannelTabs.claimLinkedTab(link, mPresenter.getOpenedChannelId(), mRequestedDestinations);
+            if (tab < 0) continue;
             mTabRequests.add(YouTubeServiceManager.instance().getContentService()
                     .getChannelObserve(link.mediaItem).subscribe(groups -> runOnUiThread(() -> {
                         if (generation != mChannelGeneration || mTornDown) return;
@@ -734,7 +735,7 @@ public class MobileChannelActivity extends MobileActivity
             if (!mSwipe.isRefreshing()) mChannelSearch.close();
             mChannelGeneration++;
             mTabRequests.clear();
-            mRequestedTabs.clear();
+            mRequestedDestinations.clear();
             mRows.clear();
             mPickedTab = false;
             mSections.clear();
