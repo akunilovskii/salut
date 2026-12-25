@@ -38,7 +38,7 @@ final class ChannelTabShortcuts {
         return result;
     }
 
-    private static String destinationKey(String title, String params) {
+    static String destinationKey(String title, String params) {
         String decoded = params == null ? "" : Uri.decode(params);
         if (decoded.startsWith("8gYHEgVq") || decoded.startsWith("EgZ2aWRlb3MYAyAA")) return "videos";
         if (decoded.startsWith("8gYHEgVK") || decoded.startsWith("EgZ2aWRlb3MYAyACOAJ")) return "live";
@@ -48,8 +48,8 @@ final class ChannelTabShortcuts {
         String name = title == null ? "" : title.trim().toLowerCase(Locale.ROOT);
         switch (name) {
             case "videos": case "видео": return "videos";
-            case "live": case "трансляции": return "live";
-            case "past live streams": case "past streams": case "прошедшие трансляции": return "past-live";
+            case "streams": case "стримы": case "live": case "трансляции": return "live";
+            case "прошедшие стримы": case "past live streams": case "past streams": case "прошедшие трансляции": return "past-live";
             case "playlists": case "плейлисты": return "playlists";
             default: return name.isEmpty() ? "params:" + decoded : "title:" + name;
         }
