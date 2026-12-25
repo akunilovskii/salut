@@ -158,7 +158,7 @@ public class MobileChannelActivity extends MobileActivity
 
         RecyclerView posts = findViewById(R.id.channel_posts_list);
         com.newtube.mobile.ui.playback.MiniPlayerListInset.attach(findViewById(R.id.mobile_mini_player), posts);
-        mPosts = new ChannelPostsFeed(posts, this::rebuildTabs, post -> {
+        mPosts = new ChannelPostsFeed(posts, findViewById(R.id.channel_posts_retry), this::rebuildTabs, post -> {
             Video video = new Video();
             video.videoId = post.videoId;
             video.title = post.videoTitle;

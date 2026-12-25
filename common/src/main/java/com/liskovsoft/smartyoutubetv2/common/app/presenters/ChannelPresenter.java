@@ -450,12 +450,14 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         }
     }
 
-    public void clear() {
+    /** Rows are supplied separately. The view reads the incoming identity during clear(). */
+    public void prepareChannelRows(Video channel) {
+        mChannelId = null;
+        mChannel = channel;
+        postsSelected = false;
         if (getView() != null) {
             getView().clear();
         }
-        mChannel = null;
-        mChannelId = null;
     }
 
     private void extractChannelId(Video item, OnChannelId callback) {

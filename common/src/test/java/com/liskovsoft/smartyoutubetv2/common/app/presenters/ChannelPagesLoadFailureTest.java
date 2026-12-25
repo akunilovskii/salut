@@ -228,12 +228,17 @@ public class ChannelPagesLoadFailureTest {
 
     @Test
     public void handedInChannelReloadsTheWayItWasFetched() {
-        // MediaServiceManager.chooseChannelPresenter: clear() + setChannel(card) + updateRows(rows).
         ChannelPresenter presenter = newChannelPresenter();
         FakeChannelView view = channelView(true);
         presenter.setView(view);
-        presenter.clear();
-        presenter.setChannel(Video.from(mediaItem(null, null, "UC9")));
+        presenter.setChannelId("UC1");
+        presenter.setPostsSelected(true);
+        view.onClear = () -> {
+            assertEquals("UC9", presenter.getOpenedChannelId());
+            assertFalse(presenter.isPostsSelected());
+        };
+        presenter.prepareChannelRows(Video.from(mediaItem(null, null, "UC9")));
+        assertTrue(view.events.contains("clear"));
         presenter.updateRows(Collections.singletonList(group("Videos", "k1", "a")));
 
         assertTrue(presenter.reload(true));
@@ -245,8 +250,7 @@ public class ChannelPagesLoadFailureTest {
     public void nothingToReloadWithoutAChannel() {
         ChannelPresenter presenter = newChannelPresenter();
         presenter.setView(channelView(true));
-        presenter.clear();
-        presenter.setChannel(Video.from(mediaItem("v1", null))); // a video whose channel is unknown
+        presenter.prepareChannelRows(Video.from(mediaItem("v1", null))); // a video whose channel is unknown
 
         assertFalse(presenter.reload(false));
         assertTrue(requests.isEmpty());
@@ -503,7 +507,11 @@ public class ChannelPagesLoadFailureTest {
         @Override public void update(VideoGroup videoGroup) { events.add("update"); lastUpdate = videoGroup; }
         @Override public void setPosition(int index) { }
         @Override public void showProgressBar(boolean show) { progress = show; }
-        @Override public void clear() { events.add("clear"); }
+        Runnable onClear;
+        @Override public void clear() {
+            events.add("clear");
+            if (onClear != null) onClear.run();
+        }
         @Override public void showLoadFailure(int state) { events.add("failure:" + state); failures.add(state); }
         @Override public void showLoadMoreFailure() { events.add("loadMore"); }
     }
