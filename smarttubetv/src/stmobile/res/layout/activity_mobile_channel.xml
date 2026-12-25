@@ -147,6 +147,12 @@
             android:indeterminateTint="@color/mobile_color_primary"
             android:indeterminateTintMode="src_in" />
 
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/channel_posts_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="?android:attr/colorBackground"
+            android:visibility="gone" />
     </FrameLayout>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 

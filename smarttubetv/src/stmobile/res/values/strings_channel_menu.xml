@@ -22,5 +22,13 @@
     <string name="mobile_channel_description">Description</string>
     <string name="mobile_channel_more_info">More info</string>
     <string name="mobile_channel_link_unavailable">No app can open this link.</string>
-    <string name="channel_posts_unavailable">Channel posts are not yet supported in Salut.</string>
+    <string name="posts_title">Posts</string>
+    <string name="posts_empty">No posts yet</string>
+    <string name="posts_loading">Loading posts…</string>
+    <string name="posts_more">Loading more…</string>
+    <string name="posts_retry">Could not load posts. Tap to retry</string>
+    <string name="posts_comments">Comments</string>
+    <string name="posts_login">Sign in required for interactions</string>
+    <string name="posts_read_only">Read only</string>
+    <string name="channel_posts_unavailable">Posts unavailable on this channel</string>
 </resources>
