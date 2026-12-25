@@ -161,6 +161,8 @@
     <string name="mobile_search_no_results">No results for “%1$s”</string>
     <string name="mobile_search_error">Couldn\'t load results.</string>
     <!-- Fallback tab label for a channel section the API delivered without a title. -->
+    <string name="mobile_channel_tab_streams">Streams</string>
+    <string name="mobile_channel_tab_playlists">Playlists</string>
     <string name="mobile_channel_tab_videos">Videos</string>
     <!-- Tab label for the channel's untitled shortcut row (cards opening its own Videos / Live /
          Releases / Playlists tabs), so it does not read "Videos" twice. -->
