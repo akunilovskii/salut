@@ -17,6 +17,7 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 
 final class ChannelPostsFeed {
     private final RecyclerView list;
+    private final View retryDiscovery;
     private final Runnable tabs;
     private final List<ChannelPosts.Post> posts = new ArrayList<>();
     private final PostAdapter adapter;
@@ -24,8 +25,10 @@ final class ChannelPostsFeed {
     private String channel, params, token;
     private boolean selected, loading, finished;
 
-    ChannelPostsFeed(RecyclerView list, Runnable tabs, Consumer<ChannelPosts.Post> play) {
+    ChannelPostsFeed(RecyclerView list, View retryDiscovery, Runnable tabs, Consumer<ChannelPosts.Post> play) {
         this.list = list;
+        this.retryDiscovery = retryDiscovery;
+        retryDiscovery.setOnClickListener(v -> load());
         this.tabs = tabs;
         adapter = new PostAdapter(posts, play, this::load);
         list.setLayoutManager(new LinearLayoutManager(list.getContext()));
@@ -38,6 +41,7 @@ final class ChannelPostsFeed {
 
     void reset(String id, boolean direct) {
         dispose();
+        retryDiscovery.setVisibility(View.GONE);
         channel = id;
         params = token = null;
         posts.clear();
@@ -55,6 +59,7 @@ final class ChannelPostsFeed {
 
     private void load() {
         if (loading || finished || channel == null) return;
+        retryDiscovery.setVisibility(View.GONE);
         loading = true;
         adapter.render(R.string.posts_loading);
         String id = channel;
@@ -88,6 +93,10 @@ final class ChannelPostsFeed {
 
     private void failed(Throwable error) {
         loading = false;
-        adapter.render(R.string.posts_retry);
+        if (params == null && !selected) {
+            retryDiscovery.setVisibility(View.VISIBLE);
+        } else {
+            adapter.render(R.string.posts_retry);
+        }
     }
 }
