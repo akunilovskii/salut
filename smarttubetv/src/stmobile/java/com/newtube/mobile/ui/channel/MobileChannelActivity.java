@@ -86,6 +86,7 @@ public class MobileChannelActivity extends MobileActivity
     private GridLayoutManager mLayoutManager;
     private VideoCardAdapter mAdapter;
     private TabLayout mTabs;
+    private ChannelPostsFeed mPosts;
     private ProgressBar mProgressBar;
     private TextView mTitleView;
     /** The header holds a real channel name (from the card, or from the loaded videos). */
@@ -151,6 +152,15 @@ public class MobileChannelActivity extends MobileActivity
         com.google.android.material.appbar.AppBarLayout appBar = findViewById(R.id.mobile_channel_appbar);
         ChannelTitleFade.bind(mTitleView, appBar);
 
+        RecyclerView posts = findViewById(R.id.channel_posts_list);
+        com.newtube.mobile.ui.playback.MiniPlayerListInset.attach(findViewById(R.id.mobile_mini_player), posts);
+        mPosts = new ChannelPostsFeed(posts, this::rebuildTabs, post -> {
+            Video video = new Video();
+            video.videoId = post.videoId;
+            video.title = post.videoTitle;
+            SourcePlaybackLaunch.prepare(video, java.util.Collections.singletonList(video));
+            mPresenter.onVideoItemClicked(video);
+        });
         mPresenter.setView(this);
         mPresenter.onViewInitialized();
     }
@@ -235,7 +245,12 @@ public class MobileChannelActivity extends MobileActivity
         mTabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override
             public void onTabSelected(TabLayout.Tab tab) {
-                if (mSuppressTabCallback || !(tab.getTag() instanceof Integer)) {
+                if (mSuppressTabCallback) return;
+                boolean posts = tab.getTag() == mPosts;
+                mPresenter.setPostsSelected(posts);
+                mPosts.select(posts);
+                mSwipe.setVisibility(posts ? View.GONE : View.VISIBLE);
+                if (posts || !(tab.getTag() instanceof Integer)) {
                     return;
                 }
                 mActiveSectionId = (Integer) tab.getTag();
@@ -254,6 +269,10 @@ public class MobileChannelActivity extends MobileActivity
 
             @Override
             public void onTabReselected(TabLayout.Tab tab) {
+                if (mPosts.selected()) {
+                    ((RecyclerView) findViewById(R.id.channel_posts_list)).scrollToPosition(0);
+                    return;
+                }
                 mGrid.scrollToPosition(0);
             }
         });
@@ -436,17 +455,27 @@ public class MobileChannelActivity extends MobileActivity
                 tab.setText(title);
             }
 
-            if (section.id == mActiveSectionId && !tab.isSelected()) {
+            if (!mPosts.selected() && section.id == mActiveSectionId && !tab.isSelected()) {
                 tab.select();
             }
             index++;
         }
-        while (mTabs.getTabCount() > mSections.size()) {
+        if (mPosts.available()) {
+            TabLayout.Tab tab = mTabs.getTabAt(index);
+            if (tab == null) {
+                tab = mTabs.newTab();
+                mTabs.addTab(tab, false);
+            }
+            tab.setTag(mPosts).setText(R.string.posts_title);
+            if (mPosts.selected() && !tab.isSelected()) tab.select();
+            index++;
+        }
+        while (mTabs.getTabCount() > index) {
             mTabs.removeTabAt(mTabs.getTabCount() - 1);
         }
 
         // Tab bar only earns its space with 2+ sections; a single section shows as a plain feed.
-        mTabs.setVisibility(mSections.size() > 1 ? View.VISIBLE : View.GONE);
+        mTabs.setVisibility(index > 1 || mPosts.available() ? View.VISIBLE : View.GONE);
 
         mSuppressTabCallback = false;
     }
@@ -538,6 +567,7 @@ public class MobileChannelActivity extends MobileActivity
 
     @Override
     protected void onDestroy() {
+        if (mPosts != null) mPosts.dispose();
         mChannelSearch.destroy();
         if (mHeader != null) mHeader.destroy();
         MiniPlayerBridge.unregisterMiniHost(this);
@@ -737,6 +767,8 @@ public class MobileChannelActivity extends MobileActivity
         runOnUiThread(() -> {
             if (!mSwipe.isRefreshing()) mChannelSearch.close();
             mSections.clear();
+            mPosts.reset(mPresenter.getOpenedChannelId(), mPresenter.isPostsSelected());
+            mSwipe.setVisibility(mPosts.selected() ? View.GONE : View.VISIBLE);
             mShortsEmptied = false;
             mActiveSectionId = -1;
             mLastPaginationTriggerCount = -1;
@@ -749,6 +781,7 @@ public class MobileChannelActivity extends MobileActivity
             mSuppressTabCallback = true;
             mTabs.removeAllTabs();
             mTabs.setVisibility(View.GONE);
+            if (mPosts.selected()) rebuildTabs();
             mSuppressTabCallback = false;
             syncLoadMoreFooter();
             mAdapter.submitList(new ArrayList<>());

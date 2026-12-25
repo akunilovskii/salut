@@ -8512,8 +8512,10 @@ public class MobilePlaybackActivity extends MobileActivity
             Intent intent = new Intent(Intent.ACTION_VIEW, url);
             if (WatchDescriptionText.isYouTubeAppLink(url)) {
                 if (IntentExtractor.extractChannelPosts(intent) != null) {
-                    android.widget.Toast.makeText(MobilePlaybackActivity.this, R.string.channel_posts_unavailable,
-                            android.widget.Toast.LENGTH_LONG).show();
+                    MiniPlayerBridge.prepareNavigation(MobilePlaybackActivity.this);
+                    ChannelPresenter presenter = ChannelPresenter.instance(MobilePlaybackActivity.this);
+                    presenter.setChannel(null);
+                    presenter.openChannel(IntentExtractor.extractChannelId(intent), true);
                     return;
                 }
                 String channelId = IntentExtractor.extractChannelId(intent);

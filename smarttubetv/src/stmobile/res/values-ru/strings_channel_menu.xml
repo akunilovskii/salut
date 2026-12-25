@@ -22,5 +22,13 @@
     <string name="mobile_channel_description">Описание</string>
     <string name="mobile_channel_more_info">О канале</string>
     <string name="mobile_channel_link_unavailable">Нет приложения для открытия ссылки.</string>
-    <string name="channel_posts_unavailable">Просмотр публикаций канала пока недоступен в Salut.</string>
+    <string name="posts_title">Публикации</string>
+    <string name="posts_empty">Публикаций пока нет</string>
+    <string name="posts_loading">Загрузка публикаций…</string>
+    <string name="posts_more">Загрузка…</string>
+    <string name="posts_retry">Не удалось загрузить публикации. Повторить</string>
+    <string name="posts_comments">Комментарии</string>
+    <string name="posts_login">Для взаимодействия нужен вход</string>
+    <string name="posts_read_only">Только просмотр</string>
+    <string name="channel_posts_unavailable">Публикации канала недоступны</string>
 </resources>
