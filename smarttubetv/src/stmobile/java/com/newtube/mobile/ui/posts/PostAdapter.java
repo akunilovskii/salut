@@ -91,7 +91,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
         card.footer(post, link);
     }
 
-    private static final class State {
+    static final class State {
         boolean expanded;
         int page;
     }
@@ -205,35 +205,36 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             TextView body = text(full, 17, false);
             body.setLineSpacing(0, 1.18f);
             body.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
-            if (!state.expanded) {
-                body.setMaxLines(2);
-                body.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-                    int width = r - l;
-                    if (state.expanded || width <= 0 || width == oldR - oldL) return;
-                    StaticLayout layout = StaticLayout.Builder.obtain(full, 0, full.length(),
-                            body.getPaint(), width).setMaxLines(3).build();
-                    if (layout.getLineCount() <= 2) {
-                        body.setText(full);
-                        body.setOnClickListener(null);
-                        return;
-                    }
-                    String suffix = "… " + box.getResources().getString(R.string.posts_expand);
-                    int start = layout.getLineStart(1);
-                    int end = layout.getLineVisibleEnd(1);
-                    float room = Math.max(0, width - body.getPaint().measureText(suffix));
-                    int keep = body.getPaint().breakText(full, start, end, true, room, null);
-                    String prefix = full.substring(0, start + keep);
-                    SpannableString shortText = new SpannableString(prefix + suffix);
-                    shortText.setSpan(new ForegroundColorSpan(secondary), prefix.length(), shortText.length(), 0);
-                    body.setText(shortText);
-                    body.setOnClickListener(clicked -> {
-                        state.expanded = true;
-                        body.setMaxLines(Integer.MAX_VALUE);
-                        body.setText(full);
-                        body.setOnClickListener(null);
-                    });
+            body.setMaxLines(state.expanded ? Integer.MAX_VALUE : 2);
+            body.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                int width = r - l;
+                if (width <= 0 || width == oldR - oldL) return;
+                StaticLayout layout = StaticLayout.Builder.obtain(full, 0, full.length(),
+                        body.getPaint(), width).setMaxLines(3).build();
+                if (layout.getLineCount() <= 2) {
+                    body.setText(full);
+                    body.setOnClickListener(null);
+                    body.setClickable(false);
+                    return;
+                }
+                String suffix = "… " + box.getResources().getString(R.string.posts_expand);
+                int start = layout.getLineStart(1);
+                int end = layout.getLineVisibleEnd(1);
+                float room = Math.max(0, width - body.getPaint().measureText(suffix));
+                int keep = body.getPaint().breakText(full, start, end, true, room, null);
+                String prefix = full.substring(0, start + keep);
+                SpannableString shortText = new SpannableString(prefix + suffix);
+                shortText.setSpan(new ForegroundColorSpan(secondary), prefix.length(), shortText.length(), 0);
+                Runnable render = () -> {
+                    body.setMaxLines(state.expanded ? Integer.MAX_VALUE : 2);
+                    body.setText(state.expanded ? full : shortText);
+                };
+                render.run();
+                body.setOnClickListener(clicked -> {
+                    state.expanded = !state.expanded;
+                    render.run();
                 });
-            }
+            });
             append(body, 8);
         }
 
