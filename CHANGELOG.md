@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 1.21.0 - 2026-12-26
+
+- **Private phone builds:** Search and filter compact build rows, expand them for details and installation, and track or cancel downloads above the list.
+- **Phone video descriptions:** The close icon aligns with the first title line and stays visible in light and dark themes without a dark circle.
+- **Phone playback:** Stop decoding hidden video when the player is in the background and the in-app mini-player is inactive.
+- **Phone channels:** Browse videos, streams and playlists in dedicated tabs. Live broadcasts and recordings share the Streams tab. Individual playlists open from a single list instead of taking up separate tabs.
+- **Phone subscriptions:** The first check sets a baseline. The red dot now tracks a new video at the top of the feed and disappears if it goes away. Tapping Subscriptions always requests a fresh page.
+
 - **Mini-player:** The pause and close icons now use the same line thickness.
 - **Live playback:** The phone player keeps an available HLS stream when checking for DASH triggers a sign-in prompt.
 
