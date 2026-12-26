@@ -77,7 +77,10 @@ public class MobileMainApplication extends MainApplication implements
         com.liskovsoft.smartyoutubetv2.common.app.presenters.SplashPresenter.ChannelPostsHandler {
     @Override
     public void openChannelPosts(android.content.Context context, android.net.Uri url) {
-        android.widget.Toast.makeText(context, R.string.channel_posts_unavailable, android.widget.Toast.LENGTH_LONG).show();
+        var presenter = com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelPresenter.instance(context);
+        presenter.setChannel(null);
+        presenter.openChannel(com.liskovsoft.smartyoutubetv2.common.utils.IntentExtractor.extractChannelId(
+                new android.content.Intent(android.content.Intent.ACTION_VIEW, url)), true);
     }
 
     /** BotGuard warmup for a process whose first Activity never draws (see onCreate). */
