@@ -45,6 +45,7 @@ final class ChannelPostsFeed {
         channel = id;
         params = token = null;
         posts.clear();
+        adapter.reset(id);
         list.scrollToPosition(0);
         loading = finished = false;
         select(direct);

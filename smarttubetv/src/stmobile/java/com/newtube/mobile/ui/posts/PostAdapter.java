@@ -11,7 +11,17 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.youtubeapi.browse.v2.ChannelPosts.Post;
-import com.liskovsoft.youtubeapi.service.YouTubeSignInService;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.graphics.Color;
+import android.text.StaticLayout;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.PagerSnapHelper;
+import com.newtube.mobile.ui.common.ChannelAvatar;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -41,6 +51,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
     }
 
     @Override public void onBindViewHolder(Card card, int position) {
+        card.cancelAvatar();
         card.box.removeAllViews();
         if (position == posts.size()) {
             TextView label = card.label(card.box.getContext().getString(status), 16);
@@ -48,36 +59,60 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             if (status == R.string.posts_more) label.post(more);
             return;
         }
-        Post p = posts.get(position);
-        card.header(p);
-        if (p.body != null) {
-            TextView body = card.text(p.body, 15, false);
-            body.setLineSpacing(card.dp(2), 1);
-            card.append(body, 10);
-        }
-        for (String url : p.images) card.picture(url);
-        if (p.videoId != null) {
-            View.OnClickListener open = v -> play.accept(p);
-            if (p.preview != null) card.picture(p.preview).setOnClickListener(open);
-            TextView title = card.text(p.videoTitle == null ? p.videoId : p.videoTitle, 15, false);
+        Post post = posts.get(position);
+        State state = states.computeIfAbsent(post, ignored -> new State());
+        String link = post.id == null || !post.id.matches("[a-zA-Z0-9_-]+") ? null
+                : "https://www.youtube.com/post/" + post.id;
+        card.header(post, channel, link);
+        if (post.body != null) card.body(post.body, state);
+        if (!post.images.isEmpty()) card.gallery(post, state);
+        if (post.videoId != null) {
+            View.OnClickListener open = v -> play.accept(post);
+            if (post.preview != null) {
+                FrameLayout frame = card.frame(16f / 9);
+                frame.addView(card.image(post.preview), -1, -1);
+                frame.setOnClickListener(open);
+            }
+            TextView title = card.text(post.videoTitle == null ? post.videoId : post.videoTitle, 15, false);
             title.setTypeface(Typeface.DEFAULT_BOLD);
             card.icon(title, R.drawable.ic_mini_play);
             title.setOnClickListener(open);
             title.setMinimumHeight(card.dp(48));
             card.append(title, 0);
         }
-        for (String choice : p.choices) {
-            TextView option = card.text(choice, 14, false);
-            option.setBackground(card.rounded(true));
-            option.setPadding(card.dp(14), card.dp(10), card.dp(14), card.dp(10));
-            card.append(option, 8);
+        for (String choice : post.choices) {
+            TextView option = card.text(choice, 15, false);
+            option.setBackground(card.rounded(Color.TRANSPARENT, true));
+            option.setMinimumHeight(card.dp(44));
+            option.setPadding(card.dp(12), card.dp(6), card.dp(12), card.dp(6));
+            card.append(option, 6);
         }
-        card.footer(p);
+        if (post.votes != null) card.append(card.text(post.votes, 14, true), 8);
+        card.footer(post, link);
+    }
+
+    private static final class State {
+        boolean expanded;
+        int page;
+    }
+
+    // Post objects live for the entire feed, including pagination and row recycling.
+    private final IdentityHashMap<Post, State> states = new IdentityHashMap<>();
+    private String channel;
+
+    public void reset(String channel) {
+        this.channel = channel;
+        states.clear();
+    }
+
+    @Override public void onViewRecycled(Card card) {
+        card.cancelAvatar();
     }
 
     static final class Card extends RecyclerView.ViewHolder {
         final LinearLayout box;
         final int primary, secondary, divider;
+        ChannelAvatar portrait;
 
         Card(LinearLayout view) {
             super(view);
@@ -87,7 +122,6 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             divider = view.getContext().getColor(R.color.mobile_color_divider);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            box.setPadding(dp(16), dp(16), dp(16), 0);
         }
 
         int dp(int value) {
@@ -96,7 +130,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
 
         void append(View child, int gap) {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.topMargin = dp(gap);
+            params.setMargins(dp(12), dp(gap), dp(12), 0);
             box.addView(child, params);
         }
 
@@ -117,78 +151,246 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             return label;
         }
 
-        void header(Post post) {
-            LinearLayout header = new LinearLayout(box.getContext());
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            if (post.avatar != null) {
-                ImageView avatar = new ImageView(box.getContext());
-                header.addView(avatar, dp(36), dp(36));
-                Glide.with(avatar).load(post.avatar).circleCrop().into(avatar);
-            }
-            LinearLayout info = new LinearLayout(box.getContext());
-            info.setOrientation(LinearLayout.VERTICAL);
-            if (post.avatar != null) info.setPaddingRelative(dp(12), 0, 0, 0);
-            if (post.author != null) {
-                TextView author = text(post.author, 14, false);
-                author.setTypeface(Typeface.DEFAULT_BOLD);
-                info.addView(author);
-            }
-            if (post.date != null) info.addView(text(post.date, 12, true));
-            header.addView(info);
-            append(header, 0);
+        void cancelAvatar() {
+            if (portrait != null) portrait.cancel();
+            portrait = null;
         }
 
-        GradientDrawable rounded(boolean border) {
+        ImageButton action(int icon, int description) {
+            ImageButton button = new ImageButton(box.getContext());
+            button.setImageResource(icon);
+            button.setColorFilter(primary);
+            button.setContentDescription(box.getResources().getString(description));
+            button.setBackgroundColor(Color.TRANSPARENT);
+            button.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+            return button;
+        }
+
+        void header(Post post, String channel, String link) {
+            LinearLayout header = new LinearLayout(box.getContext());
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            ImageView avatar = new ImageView(box.getContext());
+            header.addView(avatar, dp(36), dp(36));
+            portrait = new ChannelAvatar(avatar);
+            portrait.bind(post.authorId != null ? post.authorId : channel, post.avatar);
+            if (post.avatar == null) portrait.loadProfileIfMissing();
+            LinearLayout info = new LinearLayout(box.getContext());
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.setPaddingRelative(dp(12), 0, 0, 0);
+            if (post.author != null) {
+                TextView author = text(post.author, 16, false);
+                author.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                info.addView(author);
+            }
+            if (post.date != null) info.addView(text(post.date, 14, true));
+            header.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+            if (link != null) {
+                ImageButton menu = action(R.drawable.ic_mobile_more_vert, R.string.posts_copy);
+                menu.setOnClickListener(v -> {
+                    PopupMenu popup = new PopupMenu(v.getContext(), v);
+                    popup.getMenu().add(R.string.posts_copy);
+                    popup.setOnMenuItemClickListener(item -> {
+                        v.getContext().getSystemService(ClipboardManager.class)
+                                .setPrimaryClip(ClipData.newPlainText(null, link));
+                        return true;
+                    });
+                    popup.show();
+                });
+                header.addView(menu);
+            }
+            append(header, 12);
+        }
+
+        void body(String full, State state) {
+            TextView body = text(full, 17, false);
+            body.setLineSpacing(0, 1.18f);
+            body.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+            if (!state.expanded) {
+                body.setMaxLines(2);
+                body.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                    int width = r - l;
+                    if (state.expanded || width <= 0 || width == oldR - oldL) return;
+                    StaticLayout layout = StaticLayout.Builder.obtain(full, 0, full.length(),
+                            body.getPaint(), width).setMaxLines(3).build();
+                    if (layout.getLineCount() <= 2) {
+                        body.setText(full);
+                        body.setOnClickListener(null);
+                        return;
+                    }
+                    String suffix = "… " + box.getResources().getString(R.string.posts_expand);
+                    int start = layout.getLineStart(1);
+                    int end = layout.getLineVisibleEnd(1);
+                    float room = Math.max(0, width - body.getPaint().measureText(suffix));
+                    int keep = body.getPaint().breakText(full, start, end, true, room, null);
+                    String prefix = full.substring(0, start + keep);
+                    SpannableString shortText = new SpannableString(prefix + suffix);
+                    shortText.setSpan(new ForegroundColorSpan(secondary), prefix.length(), shortText.length(), 0);
+                    body.setText(shortText);
+                    body.setOnClickListener(clicked -> {
+                        state.expanded = true;
+                        body.setMaxLines(Integer.MAX_VALUE);
+                        body.setText(full);
+                        body.setOnClickListener(null);
+                    });
+                });
+            }
+            append(body, 8);
+        }
+
+        GradientDrawable rounded(int color, boolean border) {
             GradientDrawable shape = new GradientDrawable();
             shape.setCornerRadius(dp(12));
-            shape.setColor(box.getContext().getColor(R.color.mobile_color_surface));
+            shape.setColor(color);
             if (border) shape.setStroke(dp(1), divider);
             return shape;
         }
 
-        View picture(String url) {
+        FrameLayout frame(float ratio) {
+            FrameLayout media = new FrameLayout(box.getContext()) {
+                @Override protected void onMeasure(int width, int height) {
+                    int pixels = Math.round(MeasureSpec.getSize(width) / ratio);
+                    super.onMeasure(width, MeasureSpec.makeMeasureSpec(pixels, MeasureSpec.EXACTLY));
+                }
+            };
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = dp(10);
+            box.addView(media, params);
+            return media;
+        }
+
+        ImageView image(String url) {
             ImageView image = new ImageView(box.getContext());
-            image.setBackground(rounded(false));
-            image.setClipToOutline(true);
-            image.setAdjustViewBounds(true);
-            image.setMaxHeight(dp(512));
-            image.setMinimumHeight(dp(128));
-            append(image, 10);
             Glide.with(image).load(url).fitCenter().into(image);
             return image;
+        }
+
+        void gallery(Post post, State state) {
+            int count = post.images.size();
+            FrameLayout frame = frame(post.imageRatios.get(0));
+            if (count == 1) {
+                frame.addView(image(post.images.get(0)), -1, -1);
+                return;
+            }
+            RecyclerView pages = new RecyclerView(box.getContext());
+            pages.setNestedScrollingEnabled(false);
+            LinearLayoutManager layout = new LinearLayoutManager(box.getContext(), RecyclerView.HORIZONTAL, false);
+            pages.setLayoutManager(layout);
+            pages.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                @Override public int getItemCount() { return count; }
+                @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+                    ImageView photo = new ImageView(parent.getContext());
+                    photo.setLayoutParams(new RecyclerView.LayoutParams(-1, -1));
+                    return new RecyclerView.ViewHolder(photo) {};
+                }
+                @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int index) {
+                    Glide.with(holder.itemView).load(post.images.get(index)).fitCenter().into((ImageView) holder.itemView);
+                }
+            });
+            PagerSnapHelper snap = new PagerSnapHelper();
+            snap.attachToRecyclerView(pages);
+            pages.scrollToPosition(state.page);
+            frame.addView(pages, -1, -1);
+            TextView counter = text("", 13, false);
+            counter.setTextColor(Color.WHITE);
+            counter.setBackground(rounded(0xB0000000, false));
+            counter.setPadding(dp(9), dp(3), dp(9), dp(3));
+            FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+            corner.topMargin = corner.rightMargin = dp(10);
+            frame.addView(counter, corner);
+            LinearLayout dots = new LinearLayout(box.getContext());
+            dots.setGravity(Gravity.CENTER);
+            for (int i = 0; i < count; i++) {
+                View dot = new View(box.getContext());
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(6), dp(6));
+                params.leftMargin = params.rightMargin = dp(2);
+                dots.addView(dot, params);
+            }
+            append(dots, 8);
+            Runnable update = () -> {
+                counter.setText((state.page + 1) + "/" + count);
+                for (int i = 0; i < count; i++)
+                    dots.getChildAt(i).setBackground(rounded(i == state.page ? primary : divider, false));
+            };
+            update.run();
+            pages.addOnScrollListener(new RecyclerView.OnScrollListener() {
+                @Override public void onScrolled(RecyclerView view, int dx, int dy) {
+                    View current = snap.findSnapView(layout);
+                    if (current == null) return;
+                    int page = layout.getPosition(current);
+                    if (page >= 0 && page != state.page) {
+                        state.page = page;
+                        update.run();
+                    }
+                }
+            });
         }
 
         void icon(TextView label, int resource) {
             Drawable icon = box.getContext().getDrawable(resource).mutate();
             icon.setTint(label.getCurrentTextColor());
-            icon.setBounds(0, 0, dp(20), dp(20));
+            icon.setBounds(0, 0, dp(22), dp(22));
             label.setCompoundDrawablesRelative(icon, null, null, null);
             label.setCompoundDrawablePadding(dp(6));
         }
 
-        void footer(Post post) {
+        void footer(Post post, String link) {
             LinearLayout counts = new LinearLayout(box.getContext());
             counts.setGravity(Gravity.CENTER_VERTICAL);
+            counts.setMinimumHeight(dp(56));
             if (post.likes != null) {
-                TextView likes = text(post.likes, 13, false);
+                TextView likes = text(post.likes, 14, false);
                 likes.setContentDescription(box.getResources().getString(R.string.mobile_watch_likes_count, post.likes));
                 icon(likes, R.drawable.ic_watch_thumb_up_outline);
-                likes.setPaddingRelative(0, 0, dp(24), 0);
                 counts.addView(likes);
             }
+            counts.addView(new Space(box.getContext()), new LinearLayout.LayoutParams(0, 1, 1));
+            if (link != null) {
+                ImageButton share = action(R.drawable.ic_watch_share, R.string.mobile_watch_share);
+                share.setOnClickListener(v -> {
+                    Intent intent = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, link);
+                    v.getContext().startActivity(Intent.createChooser(intent, null));
+                });
+                counts.addView(share);
+            }
             String caption = box.getResources().getString(R.string.posts_comments);
-            TextView comments = text(post.comments == null ? caption : post.comments, 13, false);
-            if (post.comments != null) comments.setContentDescription(caption + " " + post.comments);
-            icon(comments, R.drawable.ic_watch_comment);
-            counts.addView(comments);
-            append(counts, 14);
-            int notice = YouTubeSignInService.instance().isSigned()
-                    ? R.string.posts_read_only : R.string.posts_login;
-            append(text(box.getResources().getString(notice), 12, true), 6);
+            if (post.comments != null) {
+                TextView comments = text(post.comments, 14, false);
+                comments.setContentDescription(caption + " " + post.comments);
+                icon(comments, R.drawable.ic_watch_comment);
+                counts.addView(comments);
+            }
+            if (counts.getChildCount() > 1) append(counts, 0);
+            if (post.comment != null) {
+                LinearLayout preview = new LinearLayout(box.getContext());
+                preview.setOrientation(LinearLayout.VERTICAL);
+                preview.setBackground(rounded(0xFF272727, false));
+                preview.setPadding(dp(12), dp(10), dp(12), dp(12));
+                TextView heading = text(caption, 14, false);
+                heading.setTextColor(Color.WHITE);
+                heading.setTypeface(Typeface.DEFAULT_BOLD);
+                preview.addView(heading);
+                LinearLayout row = new LinearLayout(box.getContext());
+                row.setPadding(0, dp(8), 0, 0);
+                if (post.commentAvatar != null) {
+                    ImageView avatar = new ImageView(box.getContext());
+                    row.addView(avatar, dp(24), dp(24));
+                    Glide.with(avatar).load(post.commentAvatar).circleCrop().into(avatar);
+                }
+                TextView sample = text(post.comment, 14, false);
+                sample.setTextColor(Color.WHITE);
+                sample.setMaxLines(2);
+                sample.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                if (post.commentAvatar != null) sample.setPaddingRelative(dp(10), 0, 0, 0);
+                row.addView(sample);
+                preview.addView(row);
+                append(preview, 0);
+            }
             View line = new View(box.getContext());
             line.setBackgroundColor(divider);
-            line.setMinimumHeight(dp(1));
-            append(line, 14);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1));
+            if (post.comment != null || counts.getChildCount() == 1) params.topMargin = dp(12);
+            box.addView(line, params);
         }
     }
 }
