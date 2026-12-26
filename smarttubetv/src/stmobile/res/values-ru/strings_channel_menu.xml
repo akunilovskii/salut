@@ -22,7 +22,9 @@
     <string name="mobile_channel_description">Описание</string>
     <string name="mobile_channel_more_info">О канале</string>
     <string name="mobile_channel_link_unavailable">Нет приложения для открытия ссылки.</string>
-    <string name="posts_title">Публикации</string>
+    <string name="posts_title">Записи</string>
+    <string name="posts_expand">Читать дальше</string>
+    <string name="posts_copy">Копировать ссылку</string>
     <string name="posts_empty">Публикаций пока нет</string>
     <string name="posts_loading">Загрузка публикаций…</string>
     <string name="posts_more">Загрузка…</string>

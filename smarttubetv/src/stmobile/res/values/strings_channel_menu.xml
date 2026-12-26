@@ -23,6 +23,8 @@
     <string name="mobile_channel_more_info">More info</string>
     <string name="mobile_channel_link_unavailable">No app can open this link.</string>
     <string name="posts_title">Posts</string>
+    <string name="posts_expand">Read more</string>
+    <string name="posts_copy">Copy link</string>
     <string name="posts_empty">No posts yet</string>
     <string name="posts_loading">Loading posts…</string>
     <string name="posts_more">Loading more…</string>

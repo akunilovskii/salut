@@ -2,6 +2,24 @@
   "schemaVersion": 1,
   "features": [
     {
+      "id": "phone-channel-posts",
+      "behavior": "Show native channel Posts when available, preserve the default tab, and select Posts for direct links. Keep expanded text and gallery position per post within the feed.",
+      "files": [
+        "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/ChannelPosts.java",
+        "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/PostsSource.kt",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/ChannelPostsFeed.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/posts/PostAdapter.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/MobileChannelActivity.java"
+      ],
+      "tests": [
+        "MediaServiceCore/youtubeapi/src/test/java/com/liskovsoft/youtubeapi/browse/v2/ChannelPostsTest.java"
+      ],
+      "checks": [
+        "Swipe a gallery horizontally, scroll away and back, then verify the same image and expanded text.",
+        "Verify author avatar, comment count, poll totals, video playback, retry and pagination."
+      ]
+    },
+    {
       "id": "playback-history-and-download-stability",
       "behavior": "Playback keeps manual quality and custom network recovery while validating session textures, preload identity and live windows. History writes follow account ownership and downloads verify resumed ranges.",
       "files": [

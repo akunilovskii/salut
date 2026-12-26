@@ -130,6 +130,7 @@ public final class ChannelProfileParser {
         String result = null;
         if (images != null && images.isJsonArray()) for (JsonElement image : images.getAsJsonArray()) {
             String url = string(at(image, "url"));
+            if (url != null && url.startsWith("//")) url = "https:" + url;
             if (url != null && url.startsWith("https://")) result = url;
         }
         return result;
