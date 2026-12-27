@@ -12,7 +12,10 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.youtubeapi.browse.v2.PostActions;
+import com.liskovsoft.youtubeapi.browse.v2.PostDiscussion;
 import com.liskovsoft.youtubeapi.browse.v2.PostDiscussion.Row;
+import com.liskovsoft.smartyoutubetv2.tv.BuildConfig;
+import com.liskovsoft.youtubeapi.service.ChannelStateService;
 import com.liskovsoft.youtubeapi.service.YouTubeSignInService;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Single;
@@ -23,6 +26,8 @@ import java.util.List;
 
 /** Post-specific continuation and compose parameters, using the watch page composer. */
 public final class PostCommentsSheet {
+    private static final boolean DIAGNOSTICS = BuildConfig.DEBUG || BuildConfig.PRIVATE_PREVIEW;
+    private final String owner = ChannelStateService.accountKey();
     private final Activity host;
     private final BottomSheetDialog dialog;
     private final String channel, post;
@@ -48,7 +53,7 @@ public final class PostCommentsSheet {
         this.host = host;
         this.channel = channel;
         this.post = post;
-        this.count = count;
+        this.count = PostDiscussion.countLabel(count);
         dialog = new BottomSheetDialog(host);
         LinearLayout box = new LinearLayout(host);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -56,8 +61,12 @@ public final class PostCommentsSheet {
         LinearLayout bar = new LinearLayout(host);
         title = label(18);
         title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setSingleLine();
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setPaddingRelative(dp(12), 0, dp(2), 0);
         bar.addView(title, new LinearLayout.LayoutParams(0, dp(56), 1));
         sort = label(14);
+        sort.setPaddingRelative(dp(5), 0, dp(5), 0);
         bar.addView(sort, -2, dp(56));
         TextView close = label(24);
         close.setGravity(Gravity.CENTER);
@@ -112,6 +121,10 @@ public final class PostCommentsSheet {
     private void open(Row thread) {
         if (read != null) read.dispose();
         parent = thread;
+        if (thread == null) {
+            publicOnly = false;
+            createParams = null;
+        }
         next = null;
         rows.clear();
         if (thread != null) rows.add(thread);
@@ -145,21 +158,23 @@ public final class PostCommentsSheet {
         boolean order = newest;
         boolean anonymous = publicOnly;
         read = Single.fromCallable(() -> PostActions.comments(channel, post, order, cursor, watch, anonymous,
-                        com.liskovsoft.smartyoutubetv2.tv.BuildConfig.DEBUG))
+                        DIAGNOSTICS))
                 .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
                 .subscribe(page -> {
                     read = null;
                     if (cursor == null) {
                         createParams = page.createParams;
-                        if (page.count != null) count = page.count;
+                        String number = PostDiscussion.countLabel(page.count);
+                        if (number != null) count = number;
                         updateTitle();
                     }
-                    if (page.readOnly && !publicOnly) {
+                    if ((page.readOnly || !owner.equals(ChannelStateService.accountKey())) && !publicOnly) {
                         publicOnly = true;
                         createParams = null;
                         for (Row row : rows) row.replyParams = null;
                         adapter.notifyDataSetChanged();
                     }
+                    if (publicOnly) page.restrictToReading();
                     String params = publicOnly ? null : parent == null ? createParams : parent.replyParams;
                     compose.setVisibility(params == null ? View.GONE : View.VISIBLE);
                     compose.setText(parent == null ? R.string.mobile_comments_add_hint : R.string.mobile_comments_reply_hint);
@@ -189,7 +204,7 @@ public final class PostCommentsSheet {
             @Override public void onClosed(CommentComposer sender, String draft) { composer = null; }
             @Override public void onSend(CommentComposer sender, String message) {
                 sender.setSending(true);
-                write = Single.fromCallable(() -> PostActions.submit(params, message, reply))
+                write = Single.fromCallable(() -> PostActions.submit(params, message, reply, owner, DIAGNOSTICS))
                         .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
                         .subscribe(ok -> {
                             sender.finish();

@@ -86,8 +86,27 @@ public final class PostDiscussion {
         return page;
     }
 
+    public static String countLabel(String label) {
+        if (label == null) return null;
+        java.util.regex.Matcher match = java.util.regex.Pattern.compile(
+                "(?iu)\\d+(?:[.,\\p{Zs}]\\d+)*(?:[\\p{Zs}]*(?:тыс\\.?|млн|млрд|[kmb])(?!\\p{L}))?").matcher(label);
+        return match.find() ? match.group() : null;
+    }
+
+    // Generic "params" is meaningful only inside the corresponding write command.
+    private static String writeParams(JsonElement node, boolean reply) {
+        String key = reply ? "createReplyParams" : "createCommentParams";
+        String value = params(node, key);
+        if (reply && value == null) value = params(node, "createCommentReplyParams");
+        if (value == null) {
+            JsonElement command = find(node, reply ? "createCommentReplyEndpoint" : "createCommentEndpoint");
+            value = string(at(command, "params"));
+        }
+        return value == null || value.trim().isEmpty() ? null : value;
+    }
+
     private void header(JsonObject root) {
-        createParams = params(root, "createCommentParams");
+        createParams = writeParams(root, false);
         JsonElement header = find(root, "commentsHeaderRenderer");
         count = text(at(header, "countText"));
         if (count == null) count = text(find(root, "commentsCount"));
@@ -99,7 +118,7 @@ public final class PostDiscussion {
         }
     }
 
-    void restrictToReading() {
+    public void restrictToReading() {
         readOnly = true;
         createParams = null;
         for (Row row : rows) row.replyParams = null;
@@ -189,8 +208,9 @@ public final class PostDiscussion {
             row.published = text(at(post, "properties", "publishedTime"));
             row.replyCount = text(at(post, "toolbar", "replyCount"));
         }
-        row.replyParams = params(item, "createReplyParams");
-        if (row.replyParams == null) row.replyParams = params(entities.get(params(model, "toolbarSurfaceKey")), "createReplyParams");
+        row.replyParams = writeParams(legacy != null ? legacy : model, true);
+        if (row.replyParams == null) row.replyParams = writeParams(entities.get(params(model, "toolbarSurfaceKey")), true);
+        if (row.replyParams == null) row.replyParams = writeParams(entity, true);
         JsonElement replies = at(item, "replies");
         if (replies == null) replies = find(item, "commentRepliesRenderer");
         row.replies = ChannelClips.token(replies);

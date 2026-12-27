@@ -12,13 +12,16 @@ import java.util.function.Consumer;
 final class ChannelShortsOverlay extends FrameLayout {
     private final TextView caption;
     private final ImageButton comments;
+    // Video holds its group weakly. Keep the loop identity alive for the whole session.
+    private final SourcePlaybackLaunch.Snapshot source;
     private final List<Video> videos;
     private int current;
 
-    ChannelShortsOverlay(MobilePlaybackActivity host, List<Video> videos, Consumer<Video> play,
+    ChannelShortsOverlay(MobilePlaybackActivity host, SourcePlaybackLaunch.Snapshot source, Consumer<Video> play,
                          Runnable pause, Runnable back, View like, View dislike, View share, View save, Runnable discussion) {
         super(host);
-        this.videos = videos;
+        this.source = source;
+        this.videos = source.videos;
         setClickable(true);
         setOnClickListener(v -> pause.run());
         setOnTouchListener(new OnTouchListener() {
@@ -78,6 +81,8 @@ final class ChannelShortsOverlay extends FrameLayout {
             Video candidate = videos.get(i);
             if (!candidate.videoId.equals(video.videoId)) continue;
             current = i;
+            video.isShorts = true;
+            video.setGroup(source.group);
             String name = video.author != null ? video.author : candidate.author;
             String title = video.title != null ? video.title : candidate.title;
             caption.setText((name != null ? name + "\n" : "") + (title != null ? title : ""));

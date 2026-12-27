@@ -179,6 +179,7 @@ android {
         def sourceDateEpoch = System.getenv('SOURCE_DATE_EPOCH')
         buildConfigField "long", "TIMESTAMP", (sourceDateEpoch ? (sourceDateEpoch as long) * 1000L : System.currentTimeMillis()) + "L"
         buildConfigField "boolean", "BENCHMARK", "false"
+        buildConfigField "boolean", "PRIVATE_PREVIEW", project.hasProperty('salutUnsignedPreview') ? "true" : "false"
         // NEWTUBE(fdroid): -Pfdroid turns the in-app updater off - F-Droid delivers the updates, and
         // its inclusion policy forbids self-updates that aren't an explicit opt-in.
         buildConfigField "boolean", "IN_APP_UPDATES", project.hasProperty('fdroid') ? "false" : "true"

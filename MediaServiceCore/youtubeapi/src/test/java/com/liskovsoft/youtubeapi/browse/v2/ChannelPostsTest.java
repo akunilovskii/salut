@@ -107,6 +107,21 @@ public class ChannelPostsTest {
         assertFalse(poll.canVote(1));
         assertEquals(1, poll.selected);
         assertEquals("61%", poll.results.get(1));
+        var feedback = new PostPoll(JsonParser.parseString("""
+            {"choices":[{"text":"One","selectServiceEndpoint":{"commandExecutorCommand":{"commands":[
+              {"commandMetadata":{"webCommandMetadata":{"apiUrl":"/youtubei/v1/feedback"}},
+               "feedbackEndpoint":{"feedbackToken":"server-choice"}}]}}},
+              {"text":"Two","deselectServiceEndpoint":{"feedbackEndpoint":{"feedbackToken":"undo"}}}]}
+            """));
+        assertTrue(feedback.canVote(0));
+        assertEquals("/youtubei/v1/feedback", feedback.path(0));
+        assertEquals("server-choice", feedback.payload(0).getAsJsonArray("feedbackTokens").get(0).getAsString());
+        assertFalse(feedback.canVote(1));
+        assertTrue(PostPoll.rejected(JsonParser.parseString("""
+            {"feedbackResponses":[{"isProcessed":false}]}
+            """).getAsJsonObject()));
+        assertFalse(feedback.confirms(poll, 0));
+        assertTrue(poll.confirms(feedback, 1));
     }
 
     @Test public void postDetailUsesServerDiscussionAndPublicEntitiesWithoutWriteActions() {
@@ -122,18 +137,26 @@ public class ChannelPostsTest {
         assertEquals("create", detail.createParams);
         var page = PostDiscussion.parse(JsonParser.parseString("""
             {"onResponseReceivedCommands":[{"reloadContinuationItemsCommand":{"continuationItems":[
+              {"commentsHeaderRenderer":{"countText":{"runs":[{"text":"33"},{"text":" комментария"}]},
+                "createRenderer":{"submitButton":{"serviceEndpoint":{"createCommentEndpoint":{"params":"top-command"}}}}}},
               {"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{"commentKey":"key","toolbarSurfaceKey":"toolbar"}}}}
             ]}}],"frameworkUpdates":{"entityBatchUpdate":{"mutations":[
               {"entityKey":"key","payload":{"commentEntityPayload":{"author":{"displayName":"Reader"},
                 "properties":{"commentId":"c","content":{"content":"Message"}}}}},
-              {"entityKey":"toolbar","payload":{"createReplyParams":"reply"}}
+              {"entityKey":"toolbar","payload":{"commentToolbarSurfaceEntityPayload":{"replyCommand":{"innertubeCommand":{
+                "createCommentReplyDialogEndpoint":{"dialog":{"replyButton":{"serviceEndpoint":{"createCommentReplyEndpoint":{"params":"reply"}}}}}}}}}}
             ]}}}
             """).getAsJsonObject());
+        assertEquals("33", PostDiscussion.countLabel(page.count));
+        assertEquals("1,2 тыс.", PostDiscussion.countLabel("Комментарии 1,2 тыс."));
+        assertNull(PostDiscussion.countLabel("Комментарии"));
+        assertEquals("top-command", page.createParams);
         assertEquals("Message", page.rows.get(0).message);
         assertEquals("Reader", page.rows.get(0).author);
         assertEquals("reply", page.rows.get(0).replyParams);
         page.restrictToReading();
         assertTrue(page.readOnly);
+        assertNull(page.createParams);
         assertNull(page.rows.get(0).replyParams);
         assertEquals(1, page.rows.size());
     }

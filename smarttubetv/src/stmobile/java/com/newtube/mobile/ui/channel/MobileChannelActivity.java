@@ -763,7 +763,7 @@ public class MobileChannelActivity extends MobileActivity
         for (Video video : mStreams.source) tabs.items(ChannelTabs.VIDEOS).remove(video.videoId);
         addTab(tabs, previous, ChannelTabs.VIDEOS, R.string.mobile_channel_tab_videos, landed, dropped);
         if (!mShorts.source.isEmpty()) {
-            Section shorts = new Section(ChannelTabs.SHORTS, getString(R.string.header_shorts));
+            Section shorts = new Section(ChannelTabs.SHORTS, getString(R.string.channel_clips_tab));
             shorts.videos.addAll(mShorts.source);
             mSections.put(shorts.id, shorts);
         }

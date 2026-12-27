@@ -9,16 +9,20 @@ object PostsSource {
     private val api = RetrofitHelper.create(BrowseApi::class.java)
     private fun read(query: String) = checkNotNull(RetrofitHelper.get(api.getChannelProfile(query), false))
 
-    private fun postPage(query: String): com.google.gson.JsonObject {
+    private fun postPage(query: String, parse: (com.google.gson.JsonObject) -> ChannelPosts): ChannelPosts {
+        var signed: com.google.gson.JsonObject? = null
         if (com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance().isSigned()) {
             try {
                 com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance().checkAuth()
-                RetrofitHelper.get(api.getChannelProfile(query))?.let { return it }
+                if (!com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper.authHeaders["Authorization"].isNullOrBlank())
+                    signed = RetrofitHelper.get(api.getChannelProfile(query))
             } catch (_: Exception) {
                 // Public posts are still readable if this account cannot use WEB.
             }
         }
-        return read(query)
+        val page = parse(signed ?: read(query))
+        if (signed != null) page.posts.forEach { it.poll.authMode = "oauthWEB" }
+        return page
     }
 
     @JvmStatic fun clips(channel: String, shorts: Boolean, token: String?): ChannelClips {
@@ -41,11 +45,13 @@ object PostsSource {
 
     @JvmStatic fun load(channel: String, params: String, token: String?): ChannelPosts {
         if (token != null) {
-            val root = postPage(BrowseApiHelper.getContinuationQuery(AppClient.WEB, token))
-            return ChannelPosts.parse(ChannelProfileParser.find(root, "continuationItems"))
+            return postPage(BrowseApiHelper.getContinuationQuery(AppClient.WEB, token)) { root ->
+                ChannelPosts.parse(ChannelProfileParser.find(root, "continuationItems"))
+            }
         }
         val id = checkNotNull(UtilsService.canonicalChannelId(channel))
-        val root = postPage(BrowseApiHelper.getChannelQuery(AppClient.WEB, id, params))
-        return ChannelPosts.parse(at(ChannelPosts.tab(root), "content"))
+        return postPage(BrowseApiHelper.getChannelQuery(AppClient.WEB, id, params)) { root ->
+            ChannelPosts.parse(at(ChannelPosts.tab(root), "content"))
+        }
     }
 }
