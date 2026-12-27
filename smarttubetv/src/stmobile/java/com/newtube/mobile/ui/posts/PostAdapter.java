@@ -110,7 +110,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             option.setPadding(card.dp(12), card.dp(6), card.dp(12), card.dp(6));
             if (owner != null && post.id != null && !chosen) {
                 MobileSnackbar.bindAnchor(option, post);
-                option.setOnClickListener(v -> vote(v, owner, post, state, poll, index));
+                option.setOnClickListener(v -> vote(v, post, state, poll, index));
             }
             card.append(option, 6);
         }
@@ -122,7 +122,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
 
     public void dispose() { writes.clear(); }
 
-    private void vote(View option, String owner, Post post, State state, PostPoll poll, int index) {
+    private void vote(View option, Post post, State state, PostPoll poll, int index) {
         if (state.voting) return;
         android.content.Context context = option.getContext();
         MobileSnackbar.Anchor anchor = MobileSnackbar.anchor(option);
@@ -133,7 +133,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             return;
         }
         state.voting = true;
-        writes.add(Single.fromCallable(() -> PostActions.vote(owner, post, poll, index, DIAGNOSTICS))
+        writes.add(Single.fromCallable(() -> PostActions.vote(post, poll, index, DIAGNOSTICS, BuildConfig.PRIVATE_PREVIEW))
                 .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
                 .subscribe(result -> {
                     state.voting = false;

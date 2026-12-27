@@ -1212,8 +1212,7 @@ public class MobilePlaybackActivity extends MobileActivity
             mControlsRoot.animate().cancel();
             mControlsRoot.setVisibility(View.GONE);
             mTimeBar.setVisibility(View.GONE);
-            if (mChannelShorts != null) mChannelShorts.setVisibility(
-                    mShortComments || mIsInPip || mPipEnterPending ? View.GONE : View.VISIBLE);
+            syncShortSurface();
             return;
         }
 
@@ -1616,6 +1615,7 @@ public class MobilePlaybackActivity extends MobileActivity
             SystemPipBridge.onPipEnded();
         }
         mPipEnterPending = false;
+        syncShortSurface();
         updateSwipeBrightness(); // NEWTUBE(gestures): after an undone PiP entry is cleared above
         if (!mIsInPip && mTimeBar != null && mTimeBar.getVisibility() != View.VISIBLE) {
             // NEWTUBE(seek bar): PiP hid the bar (applyPipVideoOnlyLayout); an entry undone before
@@ -2072,6 +2072,16 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private ChannelShortsOverlay mChannelShorts;
     private boolean mOpeningShort;
+    private int mBeforeShortResize = -1;
+
+    private void syncShortSurface() {
+        if (mChannelShorts == null) return;
+        boolean local = ChannelShortsOverlay.localFullscreen(mShortComments, isCastOverlayShown(), mIsInPip || mPipEnterPending);
+        mChannelShorts.setVisibility(local ? View.VISIBLE : View.GONE);
+        if (mPlayerView == null) return;
+        int mode = ChannelShortsOverlay.resizeMode(local, isVerticalVideo());
+        if (mPlayerView.getResizeMode() != mode) mPlayerView.setResizeMode(mode);
+    }
     private int mBeforeShortOrientation = ORIENTATION_NONE;
 
     private void setShortOrientation(boolean active) {
@@ -2131,6 +2141,8 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         if (source == null || !source.channelShorts) {
             if (leaving) {
+                if (mPlayerView != null && mBeforeShortResize != -1) mPlayerView.setResizeMode(mBeforeShortResize);
+                mBeforeShortResize = -1;
                 setShortOrientation(false);
                 if (!mIsInPip && !mPipEnterPending) mTimeBar.setVisibility(View.VISIBLE);
                 applyShortLayout();
@@ -2139,12 +2151,13 @@ public class MobilePlaybackActivity extends MobileActivity
             return;
         }
         hideControls();
+        if (mBeforeShortResize == -1) mBeforeShortResize = getResizeMode();
         mChannelShorts = new ChannelShortsOverlay(this, source,
                 next -> mPresenter.openVideo(next), this::togglePlayPause, this::handleBack,
                 mWatchLike, mWatchDislike, mWatchShare, mWatchSave, this::openShortComments);
         mChannelShorts.bind(video);
         setShortOrientation(true);
-        mChannelShorts.setVisibility(mIsInPip || mPipEnterPending ? View.GONE : View.VISIBLE);
+        syncShortSurface();
         content.addView(mChannelShorts, -1, -1);
         applyShortLayout();
     }
@@ -2809,7 +2822,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** Video-only window: what PiP shows. Idempotent; onPictureInPictureModeChanged exit undoes it. */
     private void applyPipVideoOnlyLayout() {
-        if (mChannelShorts != null) mChannelShorts.setVisibility(View.GONE);
+        if (mChannelShorts != null) {
+            mChannelShorts.setVisibility(View.GONE);
+            if (mPlayerView != null) mPlayerView.setResizeMode(RESIZE_MODE_DEFAULT);
+        }
         cancelAutoHide();
         hideControls();
         // NEWTUBE(hold-speed): a hold does not follow the video into PiP (no touch ends it there).
@@ -3444,6 +3460,8 @@ public class MobilePlaybackActivity extends MobileActivity
                     target != null ? target.getName() : ""));
         }
         mCastOverlay.setVisibility(View.VISIBLE);
+        if (mShortComments && mCommentsPanel != null) mCommentsPanel.closeImmediately();
+        syncShortSurface();
         cancelHoldSpeed();
         updateSeekBarLine(); // the TV plays it now: no local progress line under the overlay
         hideControls();
@@ -3458,6 +3476,7 @@ public class MobilePlaybackActivity extends MobileActivity
         Utils.removeCallbacks(mCastProgressRunnable);
         if (mCastOverlay != null) {
             mCastOverlay.setVisibility(View.GONE);
+            syncShortSurface();
         }
         updateSeekBarLine();
     }
@@ -4057,7 +4076,10 @@ public class MobilePlaybackActivity extends MobileActivity
             return;
         }
         mVideoShapePending = false;
-        if (inChannelShorts()) return;
+        if (inChannelShorts()) {
+            syncShortSurface();
+            return;
+        }
         boolean upright = mLayoutOverride == Configuration.ORIENTATION_LANDSCAPE
                 && getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
         if (!upright || isVerticalVideo() || mIsInPip || mPipEnterPending || isFinishing()
@@ -4961,6 +4983,7 @@ public class MobilePlaybackActivity extends MobileActivity
             // An unknown size keeps the last one, as the content frame does (DoubleTapPlayerViewImpl).
             if (videoSize.width > 0 && videoSize.height > 0) {
                 mVideoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height;
+                syncShortSurface();
                 applyControlsInsets();
             }
         }
@@ -9676,6 +9699,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void setResizeMode(int mode) {
+        if (mChannelShorts != null) {
+            syncShortSurface();
+            return;
+        }
         if (mPlayerView != null) {
             mPlayerView.setResizeMode(mode);
         }
@@ -9750,6 +9777,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 }
             }
             mVideoShapePending = true; // NEWTUBE(issue #69): known again at its first frame
+            syncShortSurface();
             showPlaybackNotice(null);
             cancelHoldSpeed();
             // NEWTUBE(gestures): a drag held across an autoplay would have seeked the new video to

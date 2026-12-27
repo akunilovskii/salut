@@ -10,6 +10,7 @@ import static com.liskovsoft.youtubeapi.browse.v2.ChannelProfileParser.*;
 public final class ChannelPosts {
     public final List<Post> posts = new ArrayList<>();
     public String next;
+    public boolean signed;
 
     public static final class Post {
         public final String author, avatar, date, body, likes, comments, videoId, videoTitle, preview;
@@ -114,6 +115,9 @@ public final class ChannelPosts {
                     case "backstagePostRenderer":
                     case "postRenderer":
                         posts.add(new Post(entry.getValue(), null));
+                        break;
+                    case "nextContinuationData":
+                        next = string(at(entry.getValue(), "continuation"));
                         break;
                     case "continuationItemRenderer":
                         next = string(at(find(entry.getValue(), "continuationCommand"), "token"));

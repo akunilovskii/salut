@@ -157,8 +157,8 @@ public final class PostCommentsSheet {
         status.setOnClickListener(null);
         boolean order = newest;
         boolean anonymous = publicOnly;
-        read = Single.fromCallable(() -> PostActions.comments(channel, post, order, cursor, watch, anonymous,
-                        DIAGNOSTICS))
+        read = Single.fromCallable(() -> PostActions.comments(post, order, cursor, watch, anonymous,
+                        BuildConfig.PRIVATE_PREVIEW))
                 .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
                 .subscribe(page -> {
                     read = null;

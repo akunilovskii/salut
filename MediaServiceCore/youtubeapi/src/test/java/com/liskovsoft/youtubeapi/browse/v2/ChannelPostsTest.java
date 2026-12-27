@@ -5,6 +5,16 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ChannelPostsTest {
+    @Test public void previewErrorsOnlyReportKnownProtocolEnums() {
+        assertEquals("status=INVALID_ARGUMENT reason=badRequest", PostReadError.describe("""
+                {"error":{"status":"INVALID_ARGUMENT","message":"private","errors":[{"reason":"badRequest"}]}}
+                """));
+        assertEquals("status=UNKNOWN reason=UNKNOWN", PostReadError.describe("""
+                {"error":{"status":"private","details":[{"reason":"private"}]}}
+                """));
+        assertEquals("status=UNKNOWN reason=UNKNOWN", PostReadError.describe("not JSON"));
+    }
+
     @Test public void discoversByEndpointAndKeepsFeedCursorSeparateFromComments() {
         var root = JsonParser.parseString("""
                 {"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[
@@ -125,6 +135,10 @@ public class ChannelPostsTest {
     }
 
     @Test public void postDetailUsesServerDiscussionAndPublicEntitiesWithoutWriteActions() {
+        var tv = PostDiscussion.detail(JsonParser.parseString("""
+            {"comments":{"continuations":[{"nextContinuationData":{"continuation":"tv-discussion"}}]}}
+            """).getAsJsonObject());
+        assertEquals("tv-discussion", tv.next);
         var detail = PostDiscussion.publicDetail("""
             <script>var ytInitialData = {"contents":{"postId":"post","related":{"continuationCommand":{"token":"other"}},
               "sections":[{"itemSectionRenderer":{"targetId":"comments-section","contents":[
