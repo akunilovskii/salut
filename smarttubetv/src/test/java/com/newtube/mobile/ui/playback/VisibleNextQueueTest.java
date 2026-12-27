@@ -90,6 +90,22 @@ public class VisibleNextQueueTest {
     }
 
     @Test
+    public void channelShortsKeepLoopIdentityAfterHandoffAndSwipe() {
+        Video first = video("first");
+        Video second = video("second");
+        SourcePlaybackLaunch.prepareShorts(first, Arrays.asList(first, second));
+        assertTrue(SourcePlaybackLaunch.pendingShort(first));
+        assertFalse(SourcePlaybackLaunch.pendingShort(second));
+        SourcePlaybackLaunch.Snapshot source = SourcePlaybackLaunch.takeSource(first);
+        assertTrue(source.channelShorts);
+        assertFalse(SourcePlaybackLaunch.pendingShort(first));
+        assertTrue(first.belongsToShortsGroup());
+        assertTrue(source.videos.get(1).belongsToShortsGroup());
+        assertSame(source.group, second.getGroup());
+        assertFalse(video("regular").belongsToShortsGroup());
+    }
+
+    @Test
     public void lastChannelVideoKeepsAnEmptySourceInsteadOfRecommendations() {
         Video last = video("last");
         VisibleNextQueue queue = new VisibleNextQueue();

@@ -25,6 +25,12 @@ public final class SourcePlaybackLaunch {
     public static void prepareShorts(Video video, List<Video> videos) {
         prepare(video, videos, false);
         sChannelShorts = true;
+        sGroup = VideoGroup.from(sVideos);
+        sGroup.setType(com.liskovsoft.mediaserviceinterfaces.data.MediaGroup.TYPE_SHORTS);
+        for (Video clip : sVideos) {
+            clip.isShorts = true;
+            clip.setGroup(sGroup);
+        }
     }
 
     public static void prepare(Video video, List<Video> visible) {
@@ -72,6 +78,11 @@ public final class SourcePlaybackLaunch {
             this.title = title;
             this.headerInfo = sHeaderInfo;
         }
+    }
+
+    static boolean pendingShort(Video video) {
+        return sChannelShorts && video != null && sVideoId != null && sVideoId.equals(video.videoId)
+                && SystemClock.elapsedRealtime() - sPreparedAt < 30_000;
     }
 
     static Snapshot takeSource(Video video) {

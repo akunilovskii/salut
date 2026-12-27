@@ -39,7 +39,8 @@
     <string name="channel_soon">Скоро</string>
     <string name="channel_live_now">В эфире</string>
     <string name="channel_streams_retry">Не удалось загрузить трансляции. Повторить</string>
-    <string name="channel_shorts_retry">Не удалось загрузить Shorts. Повторить</string>
+    <string name="channel_clips_tab">Клипы</string>
+    <string name="channel_shorts_retry">Не удалось загрузить клипы. Повторить</string>
     <string name="channel_shelf_retry">Не удалось загрузить. Повторить</string>
     <string name="channel_signin">Войдите, чтобы голосовать или комментировать</string>
     <string name="channel_write_error">Действие не подтверждено. Обновите ленту.</string>

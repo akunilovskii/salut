@@ -5,6 +5,8 @@ import com.liskovsoft.youtubeapi.browse.v2.PostActions;
 import com.liskovsoft.youtubeapi.browse.v2.PostPoll;
 import com.liskovsoft.youtubeapi.service.YouTubeSignInService;
 import com.newtube.mobile.ui.playback.PostCommentsSheet;
+import com.newtube.mobile.ui.common.MobileSnackbar;
+import com.liskovsoft.smartyoutubetv2.tv.BuildConfig;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
@@ -34,6 +36,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
+    private static final boolean DIAGNOSTICS = BuildConfig.DEBUG || BuildConfig.PRIVATE_PREVIEW;
     private final List<Post> posts;
     private final Consumer<Post> play;
     private final Runnable more;
@@ -93,6 +96,8 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
         for (int i = 0; i < poll.labels.size(); i++) {
             int index = i;
             boolean chosen = poll.selected == i;
+            if (DIAGNOSTICS) android.util.Log.d("PostPoll", "stage=render auth=" + poll.authMode
+                    + " endpoint=" + poll.endpointClass(i) + " canVote=" + poll.canVote(i));
             String percent = poll.selected >= 0 ? poll.results.get(i) : null;
             String label = (chosen ? "✓  " : "") + poll.labels.get(i);
             TextView option = card.text(percent == null ? label : label + "   " + percent, 15, false);
@@ -104,7 +109,8 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             option.setMinimumHeight(card.dp(44));
             option.setPadding(card.dp(12), card.dp(6), card.dp(12), card.dp(6));
             if (owner != null && post.id != null && !chosen) {
-                option.setOnClickListener(v -> vote(card, owner, post, state, poll, index));
+                MobileSnackbar.bindAnchor(option, post);
+                option.setOnClickListener(v -> vote(v, owner, post, state, poll, index));
             }
             card.append(option, 6);
         }
@@ -116,24 +122,23 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
 
     public void dispose() { writes.clear(); }
 
-    private void vote(Card card, String owner, Post post, State state, PostPoll poll, int index) {
+    private void vote(View option, String owner, Post post, State state, PostPoll poll, int index) {
         if (state.voting) return;
-        android.content.Context context = card.box.getContext();
+        android.content.Context context = option.getContext();
+        MobileSnackbar.Anchor anchor = MobileSnackbar.anchor(option);
+        java.util.function.IntConsumer notice = message -> MobileSnackbar.show(context,
+                context.getString(message), null, null, MobileSnackbar.NOTICE_DURATION_MS, anchor);
         if (!YouTubeSignInService.instance().isSigned()) {
-            Toast.makeText(context, R.string.channel_signin, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (!poll.canVote(index)) {
-            Toast.makeText(context, R.string.channel_no_vote, Toast.LENGTH_SHORT).show();
+            notice.accept(R.string.channel_signin);
             return;
         }
         state.voting = true;
-        writes.add(Single.fromCallable(() -> PostActions.vote(owner, post, poll, index))
+        writes.add(Single.fromCallable(() -> PostActions.vote(owner, post, poll, index, DIAGNOSTICS))
                 .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
                 .subscribe(result -> {
                     state.voting = false;
                     if (result.selected != index) {
-                        Toast.makeText(context, R.string.channel_no_result, Toast.LENGTH_LONG).show();
+                        notice.accept(R.string.channel_no_result);
                         return;
                     }
                     state.poll = result;
@@ -141,7 +146,8 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
                     if (position >= 0) notifyItemChanged(position);
                 }, error -> {
                     state.voting = false;
-                    Toast.makeText(context, R.string.channel_write_error, Toast.LENGTH_LONG).show();
+                    notice.accept(error instanceof PostActions.VoteUnavailable
+                            ? R.string.channel_no_vote : R.string.channel_write_error);
                 }));
     }
 
