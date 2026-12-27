@@ -37,7 +37,7 @@ final class ChannelPostsFeed {
 
     boolean available() { return selected || params != null && !params.isEmpty(); }
     boolean selected() { return selected; }
-    void dispose() { adapter.dispose(); if (request != null) request.dispose(); finished = true; }
+    void dispose() { if (request != null) request.dispose(); finished = true; }
 
     void reset(String id, boolean direct) {
         dispose();
