@@ -9,7 +9,78 @@ import static com.liskovsoft.youtubeapi.browse.v2.ChannelProfileParser.*;
 public final class PostDiscussion {
     public static final class Row {
         public String id, author, avatar, message, replies, replyParams, published, replyCount;
-        public boolean repliesUseWatch;
+        public boolean repliesUseWatch, creatorPreview, expanded, loading, failed, child;
+        public final Footer footer = new Footer(this);
+        public final List<Row> children = new ArrayList<>();
+
+        public boolean hasReplies() { return replies != null || !children.isEmpty(); }
+
+        public void appendReplies(PostDiscussion page) {
+            Set<String> seen = new HashSet<>();
+            for (Row old : children) if (old.id != null) seen.add(old.id);
+            for (Row reply : page.rows) {
+                if (reply.id != null && !seen.add(reply.id)) continue;
+                reply.child = true;
+                children.add(reply);
+            }
+            replies = Objects.equals(replies, page.next) ? null : page.next;
+            repliesUseWatch = page.nextUsesWatch;
+            loading = failed = false;
+        }
+
+        public void restrictToReading() {
+            replyParams = null;
+            for (Row child : children) child.restrictToReading();
+        }
+    }
+
+    public static final class Footer {
+        public final Row parent;
+        private Footer(Row parent) { this.parent = parent; }
+    }
+
+    /** One list per sort order, using stable row and footer identities. */
+    public static final class Threads {
+        public final List<Row> roots = new ArrayList<>();
+        public final List<Object> visible = new ArrayList<>();
+
+        public Row append(PostDiscussion page, boolean first) {
+            Row auto = null;
+            for (Row row : page.rows) {
+                roots.add(row);
+                visible.add(row);
+                if (first && auto == null && row.creatorPreview && row.children.isEmpty() && row.replies != null) {
+                    auto = row;
+                    row.expanded = true;
+                }
+                insertChildren(row, visible.size());
+            }
+            return auto;
+        }
+
+        private void insertChildren(Row row, int start) {
+            if (!row.expanded) return;
+            visible.addAll(start, row.children);
+            if (row.replies != null) visible.add(start + row.children.size(), row.footer);
+        }
+
+        public void refresh(Row row) {
+            int index = visible.indexOf(row);
+            if (index < 0) return;
+            int end = index + 1;
+            while (end < visible.size()) {
+                Object item = visible.get(end);
+                if (item instanceof Row && !((Row) item).child) break;
+                end++;
+            }
+            visible.subList(index + 1, end).clear();
+            insertChildren(row, index + 1);
+        }
+
+        public void clear() {
+            roots.clear();
+            visible.clear();
+        }
     }
 
     public final List<Row> rows = new ArrayList<>();
@@ -124,9 +195,12 @@ public final class PostDiscussion {
     public void restrictToReading() {
         readOnly = true;
         createParams = null;
-        for (Row row : rows) row.replyParams = null;
+        for (Row row : rows) row.restrictToReading();
     }
-    private final Map<String, JsonElement> entities = new HashMap<>();
+    private final Map<String, JsonElement> entities;
+
+    public PostDiscussion() { this(new HashMap<>()); }
+    private PostDiscussion(Map<String, JsonElement> entities) { this.entities = entities; }
 
     private static String params(JsonElement value, String key) {
         JsonElement data = find(value, key);
@@ -189,8 +263,11 @@ public final class PostDiscussion {
 
     private void add(JsonElement item) {
         Row row = new Row();
-        JsonElement legacy = find(item, "commentRenderer");
-        JsonElement model = find(item, "commentViewModel");
+        // A nested preview may use a different renderer from its parent.
+        JsonElement comment = at(item, "comment");
+        if (comment == null) comment = item;
+        JsonElement legacy = at(comment, "commentRenderer");
+        JsonElement model = at(comment, "commentViewModel");
         JsonElement entity = entities.get(params(model, "commentKey"));
         JsonElement post = find(entity, "commentEntityPayload");
         if (post == null) post = find(model, "commentEntityPayload");
@@ -209,16 +286,32 @@ public final class PostDiscussion {
             if (row.author == null) row.author = text(at(model, "authorText"));
             row.avatar = string(at(post, "author", "avatarThumbnailUrl"));
             row.published = text(at(post, "properties", "publishedTime"));
-            row.replyCount = text(at(post, "toolbar", "replyCount"));
         }
+        JsonElement replyCount = legacy == null ? at(post, "toolbar", "replyCount") : at(legacy, "replyCount");
+        row.replyCount = replyCount != null && replyCount.isJsonPrimitive() && replyCount.getAsJsonPrimitive().isNumber()
+                ? replyCount.getAsString() : text(replyCount);
         row.replyParams = writeParams(legacy != null ? legacy : model, true);
         if (row.replyParams == null) row.replyParams = writeParams(entities.get(params(model, "toolbarSurfaceKey")), true);
         if (row.replyParams == null) row.replyParams = writeParams(entity, true);
         JsonElement replies = at(item, "replies");
         if (replies == null) replies = find(item, "commentRepliesRenderer");
-        row.replies = ChannelClips.token(replies);
-        row.repliesUseWatch = watchContinuation(replies);
-        if (row.replies == null) row.replies = string(at(find(replies, "nextContinuationData"), "continuation"));
+        JsonElement renderer = at(replies, "commentRepliesRenderer");
+        if (renderer == null) renderer = replies;
+        row.creatorPreview = at(renderer, "viewRepliesCreatorThumbnail") != null;
+        if (renderer == null) {
+            if (row.message != null) rows.add(row);
+            return;
+        }
+        PostDiscussion nested = new PostDiscussion(entities);
+        nested.walk(at(renderer, "contents"));
+        nested.walk(at(renderer, "continuations"));
+        row.appendReplies(nested);
+        row.expanded = !row.children.isEmpty();
+        if (row.replies == null) {
+            row.replies = ChannelClips.token(renderer);
+            row.repliesUseWatch = watchContinuation(renderer);
+            if (row.replies == null) row.replies = string(at(find(renderer, "nextContinuationData"), "continuation"));
+        }
         if (row.replyCount == null) row.replyCount = text(find(replies, "moreText"));
         if (row.message != null) rows.add(row);
     }

@@ -22,8 +22,7 @@ import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.disposables.Disposable;
 import io.reactivex.rxjava3.schedulers.Schedulers;
-import java.util.ArrayList;
-import java.util.List;
+import io.reactivex.rxjava3.disposables.CompositeDisposable;
 
 /** Post-specific continuation and compose parameters, using the watch page composer. */
 public final class PostCommentsSheet {
@@ -35,10 +34,10 @@ public final class PostCommentsSheet {
     private final RecyclerView list;
     private final TextView title, sort, status, compose;
     private final Rows adapter = new Rows();
-    private final List<Row> rows = new ArrayList<>();
+    private final PostDiscussion.Threads threads = new PostDiscussion.Threads();
+    private final CompositeDisposable branches = new CompositeDisposable();
     private String count, next, createParams;
     private boolean newest, nextUsesWatch, publicOnly;
-    private Row parent;
     private Disposable read, write;
     private CommentComposer composer;
 
@@ -82,7 +81,7 @@ public final class PostCommentsSheet {
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(RecyclerView view, int dx, int dy) {
                 if (next != null && read == null && status.getVisibility() == View.GONE
-                        && layout.findLastVisibleItemPosition() >= rows.size() - 4) load(next, nextUsesWatch);
+                        && layout.findLastVisibleItemPosition() >= threads.visible.size() - 4) load(next, nextUsesWatch);
             }
         });
         status = label(14);
@@ -95,12 +94,8 @@ public final class PostCommentsSheet {
         dialog.setContentView(box, new ViewGroup.LayoutParams(-1, height));
         dialog.getBehavior().setPeekHeight(height);
         dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
-        dialog.setOnKeyListener((d, code, event) -> {
-            if (code != android.view.KeyEvent.KEYCODE_BACK || parent == null) return false;
-            if (event.getAction() == android.view.KeyEvent.ACTION_UP) open(null);
-            return true;
-        });
         dialog.setOnDismissListener(d -> {
+            branches.dispose();
             if (read != null) read.dispose();
             if (write != null) write.dispose();
             if (composer != null) composer.dismiss();
@@ -109,34 +104,28 @@ public final class PostCommentsSheet {
 
     private void show() {
         dialog.show();
-        open(null);
+        reload();
     }
 
     private boolean switchSort(boolean latest) {
         newest = latest;
-        open(null);
+        reload();
         return true;
     }
 
-    private void open(Row thread) {
+    private void reload() {
         if (read != null) read.dispose();
-        parent = thread;
-        if (thread == null) {
-            publicOnly = false;
-            createParams = null;
-        }
-        next = null;
-        rows.clear();
-        if (thread != null) rows.add(thread);
+        branches.clear();
+        threads.clear();
+        publicOnly = false;
+        createParams = next = null;
         adapter.notifyDataSetChanged();
         list.scrollToPosition(0);
-        sort.setText(thread != null ? R.string.mobile_comments_title :
-                newest ? R.string.mobile_comments_sort_newest : R.string.mobile_comments_sort_top);
-        if (thread != null) sort.setOnClickListener(v -> open(null));
-        else sort.setOnClickListener(this::showSort);
+        sort.setText(newest ? R.string.mobile_comments_sort_newest : R.string.mobile_comments_sort_top);
+        sort.setOnClickListener(this::showSort);
         updateTitle();
         compose.setVisibility(View.GONE);
-        load(thread == null ? null : thread.replies, thread != null && thread.repliesUseWatch);
+        load(null, false);
     }
 
     private void showSort(View view) {
@@ -147,8 +136,7 @@ public final class PostCommentsSheet {
     }
 
     private void updateTitle() {
-        title.setText(parent != null ? host.getString(R.string.mobile_comments_replies_title) :
-                host.getString(R.string.mobile_comments_title) + (count == null ? "" : " " + count));
+        title.setText(host.getString(R.string.mobile_comments_title) + (count == null ? "" : " " + count));
     }
 
     private void load(String cursor, boolean watch) {
@@ -171,26 +159,63 @@ public final class PostCommentsSheet {
                     if ((page.readOnly || !owner.equals(ChannelStateService.accountKey())) && !publicOnly) {
                         publicOnly = true;
                         createParams = null;
-                        for (Row row : rows) row.replyParams = null;
+                        for (Row row : threads.roots) row.restrictToReading();
                         adapter.notifyDataSetChanged();
                     }
                     if (publicOnly) page.restrictToReading();
-                    String params = publicOnly ? null : parent == null ? createParams : parent.replyParams;
+                    String params = publicOnly ? null : createParams;
                     compose.setVisibility(params == null ? View.GONE : View.VISIBLE);
-                    compose.setText(parent == null ? R.string.mobile_comments_add_hint : R.string.mobile_comments_reply_hint);
-                    compose.setOnClickListener(v -> edit(params, parent != null));
+                    compose.setText(R.string.mobile_comments_add_hint);
+                    compose.setOnClickListener(v -> edit(params, false));
                     next = java.util.Objects.equals(cursor, page.next) ? null : page.next;
                     nextUsesWatch = page.nextUsesWatch;
-                    int start = rows.size();
-                    rows.addAll(page.rows);
-                    adapter.notifyItemRangeInserted(start, page.rows.size());
-                    status.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+                    int start = threads.visible.size();
+                    Row auto = threads.append(page, cursor == null);
+                    adapter.notifyItemRangeInserted(start, threads.visible.size() - start);
+                    status.setVisibility(threads.roots.isEmpty() ? View.VISIBLE : View.GONE);
+                    if (auto != null) loadReplies(auto);
                     status.setText(R.string.channel_no_comments);
                 }, error -> {
                     read = null;
                     status.setText(R.string.channel_shelf_retry);
                     status.setOnClickListener(v -> load(cursor, watch));
                 });
+    }
+
+    private void refresh(Row row) {
+        int index = threads.visible.indexOf(row);
+        if (index < 0) return;
+        int oldSize = threads.visible.size();
+        threads.refresh(row);
+        int delta = threads.visible.size() - oldSize;
+        // Keep the parent anchored. On pagination the old footer becomes the first new reply.
+        int after = index + 1;
+        int count = row.expanded ? row.children.size() + (row.replies == null ? 0 : 1) : 0;
+        if (delta > 0) adapter.notifyItemRangeInserted(after + count - delta, delta);
+        if (delta < 0) adapter.notifyItemRangeRemoved(after + count, -delta);
+        adapter.notifyItemChanged(index, Boolean.TRUE);
+        if (count > 0) adapter.notifyItemRangeChanged(after, count, Boolean.TRUE);
+    }
+
+    private void loadReplies(Row row) {
+        if (row.loading || row.replies == null || !threads.roots.contains(row)) return;
+        row.loading = true;
+        row.failed = false;
+        refresh(row);
+        String token = row.replies;
+        boolean watch = row.repliesUseWatch, order = newest, anonymous = publicOnly;
+        branches.add(Single.fromCallable(() -> PostActions.comments(post, order, token, watch, anonymous,
+                        BuildConfig.PRIVATE_PREVIEW))
+                .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
+                .subscribe(page -> {
+                    if (publicOnly || !owner.equals(ChannelStateService.accountKey())) page.restrictToReading();
+                    row.appendReplies(page);
+                    refresh(row);
+                }, error -> {
+                    row.loading = false;
+                    row.failed = true;
+                    refresh(row);
+                }));
     }
 
     private void edit(String params, boolean reply) {
@@ -210,7 +235,7 @@ public final class PostCommentsSheet {
                             sender.finish();
                             Toast.makeText(host, reply ? R.string.mobile_comments_reply_posted :
                                     R.string.mobile_comments_posted, Toast.LENGTH_SHORT).show();
-                            open(parent);
+                            reload();
                         }, error -> {
                             sender.setSending(false);
                             Toast.makeText(host, R.string.channel_write_error, Toast.LENGTH_LONG).show();
@@ -236,22 +261,44 @@ public final class PostCommentsSheet {
     }
 
     private final class Rows extends RecyclerView.Adapter<Holder> {
-        @Override public int getItemCount() { return rows.size(); }
+        @Override public int getItemCount() { return threads.visible.size(); }
         @Override public Holder onCreateViewHolder(ViewGroup group, int type) {
             LinearLayout box = new LinearLayout(host);
             box.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             return new Holder(box);
         }
         @Override public void onBindViewHolder(Holder holder, int index) {
-            Row row = rows.get(index);
+            Object item = threads.visible.get(index);
             LinearLayout box = holder.box;
             box.removeAllViews();
-            box.setPadding(dp(parent == null || row == parent ? 12 : 42), dp(10), dp(8), dp(6));
+            boolean nested = item instanceof PostDiscussion.Footer || ((Row) item).child;
+            box.setPaddingRelative(dp(nested ? 28 : 12), 0, dp(8), 0);
+            if (nested) {
+                View line = new View(host);
+                line.setBackgroundColor(host.getColor(R.color.mobile_color_on_surface_secondary));
+                line.setAlpha(.35f);
+                LinearLayout.LayoutParams rail = new LinearLayout.LayoutParams(dp(1), -1);
+                rail.setMarginEnd(dp(13));
+                box.addView(line, rail);
+            }
+            if (item instanceof PostDiscussion.Footer) {
+                Row parent = ((PostDiscussion.Footer) item).parent;
+                TextView more = label(14);
+                more.setText(parent.loading ? R.string.channel_loading :
+                        parent.failed ? R.string.channel_shelf_retry : R.string.post_more_replies);
+                if (!parent.loading) more.setOnClickListener(v -> loadReplies(parent));
+                box.addView(more, -1, dp(48));
+                return;
+            }
+            Row row = (Row) item;
             ImageView avatar = new ImageView(host);
-            box.addView(avatar, dp(34), dp(34));
+            LinearLayout.LayoutParams photo = new LinearLayout.LayoutParams(dp(34), dp(34));
+            photo.topMargin = dp(10);
+            box.addView(avatar, photo);
             CommentsAdapter.loadAvatar(avatar, row.avatar, dp(34));
             LinearLayout body = new LinearLayout(host);
             body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(0, dp(6), 0, dp(6));
             box.addView(body, -1, -2);
             TextView meta = label(13);
             meta.setTextColor(host.getColor(R.color.mobile_color_on_surface_secondary));
@@ -267,11 +314,16 @@ public final class PostCommentsSheet {
                 reply.setOnClickListener(v -> edit(row.replyParams, true));
                 actions.addView(reply, -2, dp(44));
             }
-            if (parent == null && row.replies != null) {
+            if (!row.child && row.hasReplies()) {
                 TextView branch = label(14);
-                branch.setText(host.getString(R.string.mobile_comments_replies_title) +
-                        (row.replyCount == null ? "" : " " + row.replyCount));
-                branch.setOnClickListener(v -> open(row));
+                String number = PostDiscussion.countLabel(row.replyCount);
+                branch.setText(host.getString(row.expanded ? R.string.post_hide_replies : R.string.mobile_comments_replies_title)
+                        + (number == null ? "" : " " + number));
+                branch.setOnClickListener(v -> {
+                    row.expanded = !row.expanded;
+                    if (row.expanded && row.children.isEmpty() && !row.loading) loadReplies(row);
+                    else refresh(row);
+                });
                 actions.addView(branch, -2, dp(44));
             }
             body.addView(actions);

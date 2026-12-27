@@ -194,6 +194,96 @@ public class ChannelPostsTest {
         assertEquals(1, page.rows.size());
     }
 
+    @Test public void failedDetailStillChecksOnlyMatchingChannelThread() {
+        var channel = JsonParser.parseString("""
+            {"contents":[{"postThreadRenderer":{"post":{"postRenderer":{"postId":"other"}}}},
+              {"postThreadRenderer":{"post":{"postRenderer":{"postId":"target"}},
+                "comments":{"nextContinuationData":{"continuation":"discussion"}}}}]}
+            """);
+        int[] reads = {0, 0};
+        var source = PostDetailRead.resolve(() -> {
+            reads[0]++;
+            throw new PostDetailRead.ReadFailure();
+        }, data -> PostDiscussion.detail(data).next != null, () -> {
+            reads[1]++;
+            return ChannelPosts.actionThread(channel, "target");
+        });
+        assertArrayEquals(new int[]{1, 1}, reads);
+        assertEquals("discussion", PostDiscussion.detail(source).next);
+        assertNull(PostDetailRead.resolve(() -> { throw new PostDetailRead.ReadFailure(); },
+                data -> true, () -> ChannelPosts.actionThread(channel, "missing")));
+    }
+
+    @Test public void creatorPreviewIsBoundedAndInlinePagesSurviveCollapseUntilSort() {
+        var page = PostDiscussion.parse(JsonParser.parseString("""
+            {"onResponseReceivedEndpoints":[{"reloadContinuationItemsCommand":{"continuationItems":[
+              {"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{"commentKey":"top"}},
+                "replies":{"commentRepliesRenderer":{"viewRepliesCreatorThumbnail":{"thumbnails":[{"url":"//example.org/icon"}]},
+                  "contents":[{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"first"}}}}]}}}},
+              {"commentThreadRenderer":{"comment":{"commentRenderer":{"commentId":"b","contentText":"Second"}},
+                "replies":{"commentRepliesRenderer":{"viewRepliesCreatorThumbnail":{},
+                  "contents":[{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"second"}}}}]}}}},
+              {"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{"commentKey":"third"}},
+                "replies":{"commentRepliesRenderer":{"contents":[{"commentRenderer":{"commentId":"preview","contentText":"Inline",
+                  "createReplyParams":"reply"}}]}}}}
+            ]}}],"frameworkUpdates":{"entityBatchUpdate":{"mutations":[
+              {"entityKey":"top","payload":{"commentEntityPayload":{"properties":{"commentId":"a","content":{"content":"First"}},
+                "toolbar":{"replyCount":3}}}},
+              {"entityKey":"third","payload":{"commentEntityPayload":{"properties":{"commentId":"c","content":{"content":"Third"}}}}}
+            ]}}}
+            """).getAsJsonObject());
+        var threads = new PostDiscussion.Threads();
+        var first = threads.append(page, true);
+        assertSame(page.rows.get(0), first);
+        assertEquals("3", first.replyCount);
+        assertEquals("first", first.replies);
+        assertFalse(page.rows.get(1).expanded);
+        var third = page.rows.get(2);
+        assertEquals("Third", third.message);
+        assertEquals("Inline", third.children.get(0).message);
+        assertSame(third.children.get(0), threads.visible.get(4));
+        page.restrictToReading();
+        assertNull(third.children.get(0).replyParams);
+        var replies = PostDiscussion.parse(JsonParser.parseString("""
+            {"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[
+              {"commentViewModel":{"commentViewModel":{"commentKey":"answer"}}},
+              {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"more"}}}}
+            ]}}],"frameworkUpdates":{"entityBatchUpdate":{"mutations":[
+              {"entityKey":"answer","payload":{"commentEntityPayload":{"author":{"displayName":"From server"},
+                "properties":{"commentId":"r","content":{"content":"Reply"}}}}}
+            ]}}}
+            """).getAsJsonObject());
+        first.appendReplies(replies);
+        threads.refresh(first);
+        assertSame(first.children.get(0), threads.visible.get(1));
+        assertEquals("From server", first.children.get(0).author);
+        assertEquals("more", first.replies);
+        first.expanded = false;
+        threads.refresh(first);
+        assertSame(page.rows.get(1), threads.visible.get(1));
+        assertTrue(threads.visible.contains(third.children.get(0)));
+        first.expanded = true;
+        threads.refresh(first);
+        assertSame(first.footer, threads.visible.get(2));
+        first.appendReplies(PostDiscussion.parse(JsonParser.parseString("""
+            {"continuationContents":{"commentRepliesContinuation":{"contents":[
+              {"commentRenderer":{"commentId":"r","contentText":"Reply"}},
+              {"commentRenderer":{"commentId":"s","contentText":"Another reply"}}]}}}
+            """).getAsJsonObject()));
+        threads.refresh(first);
+        assertEquals(2, first.children.size());
+        assertNull(first.replies);
+        assertSame(first.children.get(1), threads.visible.get(2));
+        threads.clear();
+        var sorted = PostDiscussion.parse(JsonParser.parseString("""
+            {"contents":[{"commentRenderer":{"commentId":"new","contentText":"Newest"}}]}
+            """).getAsJsonObject());
+        threads.append(sorted, true);
+        threads.refresh(first);
+        assertEquals(1, threads.visible.size());
+        assertSame(sorted.rows.get(0), threads.visible.get(0));
+    }
+
     @Test public void threadKeepsReplyCursorAndWriteParamsSeparateFromPage() {
         var page = PostDiscussion.parse(JsonParser.parseString("""
             {"onResponseReceivedEndpoints":[{"reloadContinuationItemsCommand":{"continuationItems":[

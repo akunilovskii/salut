@@ -28,6 +28,25 @@ internal interface PostActionApi {
     @POST fun send(@Url url: String, @Body body: String): Call<JsonObject?>
 }
 
+// Only discovery reads are optional. Do not catch session failures or repeat a write.
+internal object PostDetailRead {
+    class ReadFailure : IllegalStateException()
+
+    @JvmStatic fun resolve(fetch: () -> JsonObject?, usable: (JsonObject) -> Boolean,
+                           channel: () -> JsonObject?): JsonObject? {
+        val result = try {
+            fetch()
+        } catch (e: ReadFailure) {
+            if (Thread.currentThread().isInterrupted) throw e
+            null
+        } catch (e: java.io.IOException) {
+            if (Thread.currentThread().isInterrupted || e is java.io.InterruptedIOException) throw e
+            null
+        }
+        return if (result != null && usable(result)) result else channel()
+    }
+}
+
 object PostActions {
     private val api = RetrofitHelper.create(PostActionApi::class.java)
 
@@ -64,7 +83,6 @@ object PostActions {
     }
 
     private class MissingAction : IllegalStateException()
-    private class ReadFailure : IllegalStateException()
 
     private fun read(call: Call<JsonObject?>, stage: String, signed: Boolean, preview: Boolean): JsonObject {
         if (!signed) RetrofitOkHttpHelper.addAuthSkip(call.request())
@@ -85,7 +103,7 @@ object PostActions {
             } finally {
                 error?.close()
             }
-            throw ReadFailure()
+            throw PostDetailRead.ReadFailure()
         }
         return data
     }
@@ -107,7 +125,10 @@ object PostActions {
         return thread
     }
 
-    private fun detail(post: String, preview: Boolean): JsonObject? {
+    private fun detail(post: ChannelPosts.Post, preview: Boolean, usable: (JsonObject) -> Boolean) =
+        PostDetailRead.resolve({ fetchDetail(post.id, preview) }, usable) { channelThread(post, preview) }
+
+    private fun fetchDetail(post: String, preview: Boolean): JsonObject? {
         require(post.matches(Regex("[a-zA-Z0-9_-]+")))
         val url = JsonObject().apply { addProperty("url", "https://www.youtube.com/post/$post") }
         val query = PostDataHelper.createQueryTV(url.toString().removeSurrounding("{", "}"))
@@ -144,15 +165,13 @@ object PostActions {
                 page(cursor, watch)
             } else {
                 val section = if (signed) {
-                    val direct = detail(post.id, preview)?.let { PostDiscussion.detail(it) }
-                    if (direct != null && direct.next != null) direct else {
-                        val thread = channelThread(post, preview)?.let { PostDiscussion.detail(it) }
-                        if (thread == null || thread.next == null) {
-                            failure(preview, "oauthTV.discovery", 200, "discussion")
-                            throw MissingAction()
-                        }
-                        thread
+                    val source = detail(post, preview) { PostDiscussion.detail(it).next != null }
+                    val thread = source?.let { PostDiscussion.detail(it) }
+                    if (thread == null || thread.next == null) {
+                        failure(preview, "oauthTV.discovery", 200, "discussion")
+                        throw MissingAction()
                     }
+                    thread
                 } else {
                     val response = api.detail(post.id).execute()
                     response.errorBody()?.close()
@@ -183,7 +202,7 @@ object PostActions {
                 return load(true)
             } catch (e: Exception) {
                 if (Thread.currentThread().isInterrupted || e is InterruptedException || cursor != null) throw e
-                if (e !is MissingAction && e !is ReadFailure) failure(preview, "oauthTV.discovery", 0, "discussion", e)
+                if (e !is MissingAction && e !is PostDetailRead.ReadFailure) failure(preview, "oauthTV.discovery", 0, "discussion", e)
             }
         }
         check(cursor == null || publicOnly)
@@ -238,10 +257,12 @@ object PostActions {
             fun pollFrom(data: JsonObject?) = data?.let {
                 ChannelPosts.parse(it).posts.firstOrNull { item -> item.id == post.id }?.poll
             }
-            val direct = pollFrom(PostActions.detail(post.id, preview))
-            val refreshed = if (direct != null && direct.labels == original.labels &&
-                (stage == "reload" || direct.canVote(index) || direct.confirms(original, index))) direct
-                else pollFrom(channelThread(post, preview))
+            val source = PostActions.detail(post, preview) {
+                val direct = pollFrom(it)
+                direct != null && direct.labels == original.labels &&
+                    (stage == "reload" || direct.canVote(index) || direct.confirms(original, index))
+            }
+            val refreshed = pollFrom(source)
             if (refreshed == null || refreshed.labels != original.labels) throw VoteUnavailable()
             refreshed.authMode = "oauthTV"
             return refreshed
