@@ -18,6 +18,7 @@ import org.robolectric.annotation.ConscryptMode;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /** NEWTUBE(#63): the channel's untitled shortcut row is labelled "More", not "Videos". */
 @RunWith(RobolectricTestRunner.class)
@@ -107,6 +108,17 @@ public class ChannelTabShortcutsTest {
         tabs.add(links);
         assertEquals(Arrays.asList("a"), new ArrayList<>(tabs.items(ChannelTabs.VIDEOS).keySet()));
         assertEquals(Arrays.asList("now", "b"), new ArrayList<>(tabs.items(ChannelTabs.STREAMS).keySet()));
+        ChannelTabs.Row upcoming = new ChannelTabs.Row("Предстоящие трансляции", null);
+        upcoming.cards.add(clip("soon"));
+        tabs.add(upcoming);
+        tabs.addStream(clip("soon")); // WEB duplicate without a time badge
+        tabs.addStream(clip("archive"));
+        List<Video> ordered = new ArrayList<>(tabs.items(ChannelTabs.STREAMS).values());
+        ChannelTabs.orderStreams(ordered);
+        assertEquals("now", ordered.get(0).videoId);
+        assertEquals("soon", ordered.get(1).videoId);
+        assertEquals("b", ordered.get(2).videoId);
+        assertEquals("archive", ordered.get(3).videoId);
         assertTrue(tabs.items(ChannelTabs.PLAYLISTS).isEmpty());
     }
 

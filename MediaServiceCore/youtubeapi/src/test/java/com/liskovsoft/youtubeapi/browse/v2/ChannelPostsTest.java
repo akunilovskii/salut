@@ -63,12 +63,14 @@ public class ChannelPostsTest {
                   {"chipCloudChipRenderer":{"text":"Oldest","navigationEndpoint":{"continuationCommand":{"token":"old"}}}}
                 ]}},"contents":[{"shortsLockupViewModel":{"onTap":{"reelWatchEndpoint":{"videoId":"short","thumbnail":{"thumbnails":[{"url":"https://example.org/cover"}]}}},
                   "overlayMetadata":{"primaryText":{"content":"Clip"},"secondaryText":{"content":"53 views"}}}},
+                  {"shortsLockupViewModel":{"contentId":"ru","accessibilityText":"Тема ролика, 12,3 тыс. просмотров - смотреть"}},
                   {"continuationItemRenderer":{"continuationCommand":{"token":"page"}}}]}}}}
             ]}}
             """);
         var page = ChannelClips.parse(root, true, false, false);
         assertArrayEquals(new String[]{null, "popular", "old"}, page.sorts);
-        assertEquals(1, page.clips.size());
+        assertEquals(2, page.clips.size());
+        assertEquals("12,3 тыс. просмотров", page.clips.get(1).views);
         assertEquals("short", page.clips.get(0).id);
         assertEquals("https://example.org/cover", page.clips.get(0).thumbnail);
         assertEquals("53 views", page.clips.get(0).views);
@@ -80,10 +82,12 @@ public class ChannelPostsTest {
         var data = JsonParser.parseString("""
             {"continuationItems":[
               {"videoRenderer":{"videoId":"premiere","upcomingEventData":{"startTime":"1900000000"}}},
+              {"lockupViewModel":{"contentId":"scheduled","metadata":{"metadataParts":[{"text":{"content":"Запланировано на завтра"}}]}}},
               {"videoRenderer":{"videoId":"archive","lengthText":{"simpleText":"17:03"}}}]}
             """);
         var all = ChannelClips.parse(data, false, true, false);
-        assertEquals(2, all.clips.size());
+        assertEquals(3, all.clips.size());
+        assertTrue(all.clips.get(1).upcoming);
         assertTrue(all.clips.get(0).upcoming);
         assertEquals(1900000000000L, all.clips.get(0).scheduled);
         var filtered = ChannelClips.parse(data, false, true, true);
@@ -103,6 +107,35 @@ public class ChannelPostsTest {
         assertFalse(poll.canVote(1));
         assertEquals(1, poll.selected);
         assertEquals("61%", poll.results.get(1));
+    }
+
+    @Test public void postDetailUsesServerDiscussionAndPublicEntitiesWithoutWriteActions() {
+        var detail = PostDiscussion.publicDetail("""
+            <script>var ytInitialData = {"contents":{"postId":"post","related":{"continuationCommand":{"token":"other"}},
+              "sections":[{"itemSectionRenderer":{"targetId":"comments-section","contents":[
+                {"continuationItemRenderer":{"continuationEndpoint":{"commandMetadata":{"webCommandMetadata":{"apiUrl":"/youtubei/v1/browse"}},
+                  "continuationCommand":{"token":"discussion"}}}}]}}]},
+              "commentsHeaderRenderer":{"createCommentEndpoint":{"createCommentParams":"create"}}};</script>
+            """, "post");
+        assertEquals("discussion", detail.next);
+        assertFalse(detail.nextUsesWatch);
+        assertEquals("create", detail.createParams);
+        var page = PostDiscussion.parse(JsonParser.parseString("""
+            {"onResponseReceivedCommands":[{"reloadContinuationItemsCommand":{"continuationItems":[
+              {"commentThreadRenderer":{"commentViewModel":{"commentViewModel":{"commentKey":"key","toolbarSurfaceKey":"toolbar"}}}}
+            ]}}],"frameworkUpdates":{"entityBatchUpdate":{"mutations":[
+              {"entityKey":"key","payload":{"commentEntityPayload":{"author":{"displayName":"Reader"},
+                "properties":{"commentId":"c","content":{"content":"Message"}}}}},
+              {"entityKey":"toolbar","payload":{"createReplyParams":"reply"}}
+            ]}}}
+            """).getAsJsonObject());
+        assertEquals("Message", page.rows.get(0).message);
+        assertEquals("Reader", page.rows.get(0).author);
+        assertEquals("reply", page.rows.get(0).replyParams);
+        page.restrictToReading();
+        assertTrue(page.readOnly);
+        assertNull(page.rows.get(0).replyParams);
+        assertEquals(1, page.rows.size());
     }
 
     @Test public void threadKeepsReplyCursorAndWriteParamsSeparateFromPage() {

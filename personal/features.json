@@ -3,7 +3,7 @@
   "features": [
     {
       "id": "phone-channel-posts",
-      "behavior": "Show native channel Posts when available, preserve the default tab, and select Posts for direct links. Keep expanded text and gallery position per post within the feed. Polls use server actions and confirmed results. Post comments use post-specific cursors, sorting, threads and composer parameters.",
+      "behavior": "Show native channel Posts when available, preserve the default tab, and select Posts for direct links. Keep expanded text and gallery position per post within the feed. Polls use server actions and confirmed results. Post comments use WEB post detail cursors, sorting, threads and server composer parameters. Public fallback is read-only.",
       "files": [
         "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/ChannelPosts.java",
         "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/PostsSource.kt",
@@ -42,8 +42,8 @@
         "smarttubetv/src/test/java/com/newtube/mobile/ui/channel/ChannelTabShortcutsTest.java"
       ],
       "checks": [
-        "Verify Latest, Popular and Oldest, swipe to adjacent Shorts and return to the same grid position.",
-        "Check scheduled broadcasts with Hide on channel pages both off and on."
+        "Verify Russian views, Latest, Popular and Oldest, swipe, open comments and Save, and return to the same grid position.",
+        "Check scheduling with Hide on channel pages off and on, live and upcoming before archives, and discovery retry without any rows."
       ]
     },
     {

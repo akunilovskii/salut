@@ -96,6 +96,26 @@ public final class ChannelClips {
         }
     }
 
+    private static final java.util.regex.Pattern VIEWS = java.util.regex.Pattern.compile(
+            "(?iu)(?:[0-9][0-9.,\\p{Zs}]*|нет|no)\\s*(?:(?:тыс(?:яч[аи]?)?|млн|миллион(?:а|ов)?|млрд|[kmb])\\.?)?[\\s\\p{Zs}]*(?:просмотр(?:ов|а)?|просм\\.?|views?)(?![\\p{L}\\d])");
+
+    private static String viewLabel(JsonElement node) {
+        if (node == null) return null;
+        if (node.isJsonPrimitive()) {
+            java.util.regex.Matcher match = VIEWS.matcher(node.getAsString());
+            if (match.find()) return match.group();
+        } else if (node.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> field : node.getAsJsonObject().entrySet()) {
+                String label = viewLabel(field.getValue());
+                if (label != null) return label;
+            }
+        } else if (node.isJsonArray()) for (JsonElement child : node.getAsJsonArray()) {
+            String label = viewLabel(child);
+            if (label != null) return label;
+        }
+        return null;
+    }
+
     private static Clip clip(JsonElement node) {
         Clip c = new Clip();
         c.id = string(at(node, "videoId"));
@@ -112,12 +132,18 @@ public final class ChannelClips {
         c.views = text(at(overlay, "secondaryText"));
         if (c.views == null) c.views = text(at(node, "viewCountText"));
         if (c.views == null) c.views = text(at(node, "shortViewCountText"));
+        if (c.views == null) c.views = viewLabel(at(node, "accessibilityText"));
+        if (c.views == null) c.views = viewLabel(at(node, "accessibility"));
+        if (c.views == null) c.views = viewLabel(at(node, "accessibilityData"));
+        if (c.views == null) c.views = viewLabel(at(node, "thumbnailOverlays"));
+        if (c.views == null) c.views = viewLabel(overlay);
+        if (c.views == null) c.views = viewLabel(at(node, "metadata"));
         c.date = text(at(node, "publishedTimeText"));
         JsonElement parts = find(at(node, "metadata"), "metadataParts");
         if (parts != null && parts.isJsonArray()) for (JsonElement part : parts.getAsJsonArray()) {
             String label = text(at(part, "text"));
             if (c.views == null) c.views = label;
-            else c.date = label;
+            else if (label != null && !label.equals(c.views)) c.date = label;
         }
         c.duration = text(at(node, "lengthText"));
         JsonElement badge = find(node, "thumbnailOverlayTimeStatusRenderer");
@@ -130,7 +156,13 @@ public final class ChannelClips {
             try { c.scheduled = Long.parseLong(time.getAsString()) * 1000L; }
             catch (NumberFormatException ignored) { }
         }
-        c.upcoming = find(node, "upcomingEventBadge") != null || time != null || "UPCOMING".equals(style) || (type != null && type.contains("UPCOMING"));
+        String schedule = (String.valueOf(c.duration) + " " + c.date + " " + c.views + " " +
+                text(at(node, "accessibilityText"))).toLowerCase(java.util.Locale.ROOT);
+        boolean planned = schedule.contains("запланирован") || schedule.contains("scheduled for")
+                || schedule.contains("начнется через") || schedule.contains("начнётся через")
+                || schedule.contains("premieres in") || schedule.contains("премьера через")
+                || "скоро".equalsIgnoreCase(c.duration) || "upcoming".equalsIgnoreCase(c.duration);
+        c.upcoming = planned || find(node, "upcomingEventBadge") != null || time != null || "UPCOMING".equals(style) || (type != null && type.contains("UPCOMING"));
         c.live = !c.upcoming && (find(node, "liveBadge") != null || "LIVE".equals(style) || (type != null && type.contains("LIVE")));
         return c;
     }
