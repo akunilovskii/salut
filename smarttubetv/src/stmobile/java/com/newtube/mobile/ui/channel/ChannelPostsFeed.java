@@ -23,7 +23,6 @@ final class ChannelPostsFeed {
     private final PostAdapter adapter;
     private Disposable request;
     private String channel, params, token;
-    private boolean signedCursor;
     private boolean selected, loading, finished;
 
     ChannelPostsFeed(RecyclerView list, View retryDiscovery, Runnable tabs, Consumer<ChannelPosts.Post> play) {
@@ -45,7 +44,6 @@ final class ChannelPostsFeed {
         retryDiscovery.setVisibility(View.GONE);
         channel = id;
         params = token = null;
-        signedCursor = false;
         posts.clear();
         adapter.reset(id);
         list.scrollToPosition(0);
@@ -82,14 +80,12 @@ final class ChannelPostsFeed {
         } else {
             String page = token;
             String endpoint = params;
-            boolean signed = signedCursor;
-            request = Single.fromCallable(() -> PostsSource.load(id, endpoint, page, signed,
+            request = Single.fromCallable(() -> PostsSource.load(id, endpoint, page,
                             com.liskovsoft.smartyoutubetv2.tv.BuildConfig.PRIVATE_PREVIEW))
                     .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
                     .subscribe(result -> {
                         loading = false;
                         posts.addAll(result.posts);
-                        signedCursor = result.signed;
                         token = result.next;
                         finished = token == null || token.equals(page);
                         adapter.render(!finished ? R.string.posts_more : posts.isEmpty() ? R.string.posts_empty : 0);

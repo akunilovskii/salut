@@ -10,13 +10,13 @@ import static com.liskovsoft.youtubeapi.browse.v2.ChannelProfileParser.*;
 public final class ChannelPosts {
     public final List<Post> posts = new ArrayList<>();
     public String next;
-    public boolean signed;
 
     public static final class Post {
         public final String author, avatar, date, body, likes, comments, videoId, videoTitle, preview;
         public final String id, authorId, votes, comment, commentAvatar;
         public final List<Float> imageRatios = new ArrayList<>();
         public final List<String> images = new ArrayList<>();
+        String feedChannel, tabParams;
         public final PostPoll poll;
         public final List<String> choices;
 
@@ -87,6 +87,45 @@ public final class ChannelPosts {
             JsonElement tab = at(item, "tabRenderer");
             String url = string(at(tab, "endpoint", "commandMetadata", "webCommandMetadata", "url"));
             if (url != null && url.matches(".*/(posts|community)/?([?#].*)?")) return tab;
+        }
+        return null;
+    }
+
+    static ChannelPosts webPage(JsonObject root, boolean continuation, String channel, String params) {
+        JsonElement content = continuation ? find(root, "continuationItems") : at(tab(root), "content");
+        if (continuation && content == null) content = at(root, "continuationContents");
+        ChannelPosts page = parse(content);
+        // Only the first page can be addressed by channel and tab parameters alone.
+        if (!continuation) for (Post post : page.posts) {
+            post.feedChannel = channel;
+            post.tabParams = params;
+        }
+        return page;
+    }
+
+    // Restrict action discovery to one thread. Never take a neighbouring poll or its discussion.
+    static JsonObject actionThread(JsonElement node, String id) {
+        if (node == null) return null;
+        if (node.isJsonArray()) {
+            for (JsonElement child : node.getAsJsonArray()) {
+                JsonObject match = actionThread(child, id);
+                if (match != null) return match;
+            }
+        } else if (node.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> entry : node.getAsJsonObject().entrySet()) {
+                String key = entry.getKey();
+                JsonElement value = entry.getValue();
+                if (key.equals("backstagePostThreadRenderer") || key.equals("postThreadRenderer")) {
+                    if (id.equals(string(at(value, "post", "backstagePostRenderer", "postId")))
+                            || id.equals(string(at(value, "post", "postRenderer", "postId"))))
+                        return node.getAsJsonObject();
+                } else if (key.equals("backstagePostRenderer") || key.equals("postRenderer")) {
+                    if (id.equals(string(at(value, "postId")))) return node.getAsJsonObject();
+                } else if (!key.equals("comments") && !key.equals("replies")) {
+                    JsonObject match = actionThread(value, id);
+                    if (match != null) return match;
+                }
+            }
         }
         return null;
     }

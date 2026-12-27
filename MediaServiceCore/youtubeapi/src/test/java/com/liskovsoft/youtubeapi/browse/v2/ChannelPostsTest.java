@@ -21,7 +21,7 @@ public class ChannelPostsTest {
                   {"tabRenderer":{"endpoint":{"commandMetadata":{"webCommandMetadata":{"url":"/@test/videos"}}}}},
                   {"tabRenderer":{"endpoint":{"commandMetadata":{"webCommandMetadata":{"url":"/@test/posts"}}},
                     "content":{"contents":[
-                      {"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{
+                      {"backstagePostThreadRenderer":{"post":{"backstagePostRenderer":{"postId":"poll",
                         "authorThumbnail":{"thumbnails":[{"url":"//example.org/avatar"}]},
                         "actionButtons":{"commentActionButtonsRenderer":{"replyButton":{"buttonRenderer":{"text":{"simpleText":"42"}}}}},
                         "contentText":{"runs":[{"text":"Hello "},{"text":"world"}]},
@@ -29,12 +29,31 @@ public class ChannelPostsTest {
                       }},"comments":{"commentsEntryPointHeaderRenderer":{
                         "teaserContent":{"simpleText":"Preview"},
                         "teaserAvatar":{"thumbnails":[{"url":"//example.org/reader"}]}}}}},
+                      {"postRenderer":{"postId":"photo","contentText":{"simpleText":"Photo"}}},
                       {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"more"}}}},
                       {"comments":{"continuationItemRenderer":{"continuationCommand":{"token":"wrong"}}}}
                     ]}}}
                 ]}}}
                 """).getAsJsonObject();
-        var page = ChannelPosts.parse(ChannelProfileParser.at(ChannelPosts.tab(root), "content"));
+        var page = ChannelPosts.webPage(root, false, "channel", "params");
+        assertEquals(2, page.posts.size());
+        assertEquals("poll", page.posts.get(0).id);
+        assertEquals("photo", page.posts.get(1).id);
+        assertEquals("params", page.posts.get(0).tabParams);
+        var account = JsonParser.parseString("""
+                {"contents":[{"postThreadRenderer":{"post":{"postRenderer":{"postId":"photo"}},
+                    "comments":{"nextContinuationData":{"continuation":"photo-only"}}}}]}
+                """);
+        assertNull(ChannelPosts.actionThread(account, "poll"));
+        assertEquals("photo-only", PostDiscussion.detail(ChannelPosts.actionThread(account, "photo")).next);
+        var more = ChannelPosts.webPage(JsonParser.parseString("""
+                {"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[
+                    {"postRenderer":{"postId":"later"}},{"continuationItemRenderer":{"continuationCommand":{"token":"last"}}}
+                ]}}]}
+                """).getAsJsonObject(), true, "channel", "params");
+        assertEquals("later", more.posts.get(0).id);
+        assertNull(more.posts.get(0).tabParams);
+        assertEquals("last", more.next);
         assertEquals("https://example.org/avatar", page.posts.get(0).avatar);
         assertEquals("42", page.posts.get(0).comments);
         assertEquals("https://example.org/reader", page.posts.get(0).commentAvatar);

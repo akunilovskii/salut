@@ -398,7 +398,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
 
         void footer(Post post, String link, String owner) {
             View.OnClickListener discussion = post.id == null || owner == null ? null : v ->
-                    PostCommentsSheet.open(v, owner, post.id, post.comments);
+                    PostCommentsSheet.open(v, post);
             LinearLayout counts = new LinearLayout(box.getContext());
             counts.setGravity(Gravity.CENTER_VERTICAL);
             counts.setMinimumHeight(dp(56));
