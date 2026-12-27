@@ -1,16 +1,8 @@
 package com.newtube.mobile.ui.posts;
 
 import android.graphics.Typeface;
-import com.liskovsoft.youtubeapi.browse.v2.PostActions;
 import com.liskovsoft.youtubeapi.browse.v2.PostPoll;
-import com.liskovsoft.youtubeapi.service.YouTubeSignInService;
 import com.newtube.mobile.ui.playback.PostCommentsSheet;
-import com.newtube.mobile.ui.common.MobileSnackbar;
-import com.liskovsoft.smartyoutubetv2.tv.BuildConfig;
-import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
-import io.reactivex.rxjava3.core.Single;
-import io.reactivex.rxjava3.disposables.CompositeDisposable;
-import io.reactivex.rxjava3.schedulers.Schedulers;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -36,7 +28,6 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
-    private static final boolean DIAGNOSTICS = BuildConfig.DEBUG || BuildConfig.PRIVATE_PREVIEW;
     private final List<Post> posts;
     private final Consumer<Post> play;
     private final Runnable more;
@@ -91,69 +82,12 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             title.setMinimumHeight(card.dp(48));
             card.append(title, 0);
         }
-        PostPoll poll = state.poll == null ? post.poll : state.poll;
-        String owner = post.authorId != null ? post.authorId : channel;
-        for (int i = 0; i < poll.labels.size(); i++) {
-            int index = i;
-            boolean chosen = poll.selected == i;
-            if (DIAGNOSTICS) android.util.Log.d("PostPoll", "stage=render auth=" + poll.authMode
-                    + " endpoint=" + poll.endpointClass(i) + " canVote=" + poll.canVote(i));
-            String percent = poll.selected >= 0 ? poll.results.get(i) : null;
-            String label = (chosen ? "✓  " : "") + poll.labels.get(i);
-            TextView option = card.text(percent == null ? label : label + "   " + percent, 15, false);
-            GradientDrawable border = new GradientDrawable();
-            border.setColor(chosen ? card.divider : Color.TRANSPARENT);
-            border.setStroke(card.dp(1), chosen ? card.primary : card.secondary);
-            option.setBackground(border);
-            option.setSelected(chosen);
-            option.setMinimumHeight(card.dp(44));
-            option.setPadding(card.dp(12), card.dp(6), card.dp(12), card.dp(6));
-            if (owner != null && post.id != null && !chosen) {
-                MobileSnackbar.bindAnchor(option, post);
-                option.setOnClickListener(v -> vote(v, post, state, poll, index));
-            }
-            card.append(option, 6);
-        }
-        if (poll.total != null) card.append(card.text(poll.total, 14, true), 8);
-        card.footer(post, link, owner);
-    }
-
-    private final CompositeDisposable writes = new CompositeDisposable();
-
-    public void dispose() { writes.clear(); }
-
-    private void vote(View option, Post post, State state, PostPoll poll, int index) {
-        if (state.voting) return;
-        android.content.Context context = option.getContext();
-        MobileSnackbar.Anchor anchor = MobileSnackbar.anchor(option);
-        java.util.function.IntConsumer notice = message -> MobileSnackbar.show(context,
-                context.getString(message), null, null, MobileSnackbar.NOTICE_DURATION_MS, anchor);
-        if (!YouTubeSignInService.instance().isSigned()) {
-            notice.accept(R.string.channel_signin);
-            return;
-        }
-        state.voting = true;
-        writes.add(Single.fromCallable(() -> PostActions.vote(post, poll, index, DIAGNOSTICS, BuildConfig.PRIVATE_PREVIEW))
-                .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
-                .subscribe(result -> {
-                    state.voting = false;
-                    if (result.selected != index) {
-                        notice.accept(R.string.channel_no_result);
-                        return;
-                    }
-                    state.poll = result;
-                    int position = posts.indexOf(post);
-                    if (position >= 0) notifyItemChanged(position);
-                }, error -> {
-                    state.voting = false;
-                    notice.accept(error instanceof PostActions.VoteUnavailable
-                            ? R.string.channel_no_vote : R.string.channel_write_error);
-                }));
+        card.poll(post.poll);
+        card.footer(post, link, post.authorId != null ? post.authorId : channel);
     }
 
     static final class State {
-        boolean expanded, voting;
-        PostPoll poll;
+        boolean expanded;
         int page;
     }
 
@@ -163,7 +97,6 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
 
     public void reset(String channel) {
         this.channel = channel;
-        dispose();
         states.clear();
     }
 
@@ -211,6 +144,23 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             label.setGravity(Gravity.CENTER);
             append(label, 0);
             return label;
+        }
+
+        void poll(PostPoll poll) {
+            for (int i = 0; i < poll.labels.size(); i++) {
+                String result = poll.results.get(i);
+                String line = poll.labels.get(i) + (result == null ? "" : "  ·  " + result);
+                boolean selected = poll.selected == i;
+                TextView option = text(selected ? "✓  " + line : line, 15, false);
+                option.setSelected(selected);
+                if (selected) option.setContentDescription(line);
+                append(option, 8);
+            }
+            if (poll.reported < poll.labels.size()) {
+                int caption = poll.reported == 0 ? R.string.post_poll_missing : R.string.post_poll_partial;
+                append(text(box.getResources().getString(caption), 14, true), 8);
+            }
+            if (poll.total != null) append(text(poll.total, 14, true), 8);
         }
 
         void cancelAvatar() {
@@ -300,11 +250,10 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             append(body, 8);
         }
 
-        GradientDrawable rounded(int color, boolean border) {
+        GradientDrawable rounded(int color) {
             GradientDrawable shape = new GradientDrawable();
             shape.setCornerRadius(dp(12));
             shape.setColor(color);
-            if (border) shape.setStroke(dp(1), divider);
             return shape;
         }
 
@@ -355,7 +304,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             frame.addView(pages, -1, -1);
             TextView counter = text("", 13, false);
             counter.setTextColor(Color.WHITE);
-            counter.setBackground(rounded(0xB0000000, false));
+            counter.setBackground(rounded(0xB0000000));
             counter.setPadding(dp(9), dp(3), dp(9), dp(3));
             FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
             corner.topMargin = corner.rightMargin = dp(10);
@@ -372,7 +321,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             Runnable update = () -> {
                 counter.setText((state.page + 1) + "/" + count);
                 for (int i = 0; i < count; i++)
-                    dots.getChildAt(i).setBackground(rounded(i == state.page ? primary : divider, false));
+                    dots.getChildAt(i).setBackground(rounded(i == state.page ? primary : divider));
             };
             update.run();
             pages.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -432,7 +381,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             if (post.comment != null) {
                 LinearLayout preview = new LinearLayout(box.getContext());
                 preview.setOrientation(LinearLayout.VERTICAL);
-                preview.setBackground(rounded(0xFF272727, false));
+                preview.setBackground(rounded(0xFF272727));
                 preview.setPadding(dp(12), dp(10), dp(12), dp(12));
                 TextView heading = text(caption, 14, false);
                 heading.setTextColor(Color.WHITE);

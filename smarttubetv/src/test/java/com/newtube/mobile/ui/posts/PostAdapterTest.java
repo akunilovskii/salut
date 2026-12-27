@@ -30,6 +30,29 @@ public class PostAdapterTest {
         return (TextView) row.getChildAt(0);
     }
 
+    @Test public void pollRowsExposeTextAndSelectionWithoutClickableControls() {
+        LinearLayout row = new LinearLayout(RuntimeEnvironment.getApplication());
+        PostAdapter.Card card = new PostAdapter.Card(row);
+        card.poll(new com.liskovsoft.youtubeapi.browse.v2.PostPoll(com.google.gson.JsonParser.parseString(
+                "{\"choices\":[{\"text\":\"One\",\"isSelected\":true,\"votePercentage\":\"42%\"},{\"text\":\"Two\"}],\"totalVotes\":\"17 votes\"}")));
+        TextView chosen = (TextView) row.getChildAt(0);
+        assertTrue(chosen.isSelected());
+        assertTrue(chosen.getContentDescription().toString().contains("42%"));
+        assertEquals("Two", ((TextView) row.getChildAt(1)).getText().toString());
+        assertEquals(row.getResources().getString(R.string.post_poll_partial), ((TextView) row.getChildAt(2)).getText());
+        assertEquals("17 votes", ((TextView) row.getChildAt(3)).getText().toString());
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View line = row.getChildAt(i);
+            assertFalse(line.isClickable());
+            assertFalse(line.hasOnClickListeners());
+            assertNull(line.getBackground());
+        }
+        row.removeAllViews();
+        card.poll(new com.liskovsoft.youtubeapi.browse.v2.PostPoll(com.google.gson.JsonParser.parseString(
+                "{\"choices\":[{\"text\":\"Only\",\"selectServiceEndpoint\":{\"signInEndpoint\":{}}}]}")));
+        assertEquals(row.getResources().getString(R.string.post_poll_missing), ((TextView) row.getChildAt(1)).getText());
+    }
+
     @Test public void tapRestoresPreviewBeforeAndAfterRebindingWithoutMovingGallery() {
         String full = "First line\nSecond line\nThird line";
         PostAdapter.State state = new PostAdapter.State();

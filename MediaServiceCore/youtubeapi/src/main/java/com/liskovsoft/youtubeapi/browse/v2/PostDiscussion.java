@@ -42,11 +42,13 @@ public final class PostDiscussion {
     /** One list per sort order, using stable row and footer identities. */
     public static final class Threads {
         public final List<Row> roots = new ArrayList<>();
+        private final Set<String> rootIds = new HashSet<>();
         public final List<Object> visible = new ArrayList<>();
 
         public Row append(PostDiscussion page, boolean first) {
             Row auto = null;
             for (Row row : page.rows) {
+                if (row.id != null && !rootIds.add(row.id)) continue;
                 roots.add(row);
                 visible.add(row);
                 if (first && auto == null && row.creatorPreview && row.children.isEmpty() && row.replies != null) {
@@ -78,6 +80,7 @@ public final class PostDiscussion {
         }
 
         public void clear() {
+            rootIds.clear();
             roots.clear();
             visible.clear();
         }
@@ -308,9 +311,17 @@ public final class PostDiscussion {
         row.appendReplies(nested);
         row.expanded = !row.children.isEmpty();
         if (row.replies == null) {
-            row.replies = ChannelClips.token(renderer);
-            row.repliesUseWatch = watchContinuation(renderer);
-            if (row.replies == null) row.replies = string(at(find(renderer, "nextContinuationData"), "continuation"));
+            // Contents have already been parsed. Never borrow a preview child's cursor.
+            if (renderer.isJsonObject()) {
+                JsonObject controls = new JsonObject();
+                for (Map.Entry<String, JsonElement> field : renderer.getAsJsonObject().entrySet()) {
+                    if (!field.getKey().equals("contents") && !field.getKey().equals("continuations"))
+                        controls.add(field.getKey(), field.getValue());
+                }
+                row.replies = ChannelClips.token(controls);
+                row.repliesUseWatch = watchContinuation(controls);
+                if (row.replies == null) row.replies = string(at(find(controls, "nextContinuationData"), "continuation"));
+            }
         }
         if (row.replyCount == null) row.replyCount = text(find(replies, "moreText"));
         if (row.message != null) rows.add(row);

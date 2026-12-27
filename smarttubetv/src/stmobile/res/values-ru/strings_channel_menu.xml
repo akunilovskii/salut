@@ -44,11 +44,11 @@
     <string name="channel_shelf_retry">Не удалось загрузить. Повторить</string>
     <string name="channel_signin">Войдите, чтобы голосовать или комментировать</string>
     <string name="channel_write_error">Действие не подтверждено. Обновите ленту.</string>
-    <string name="channel_no_result">Результаты недоступны</string>
     <string name="channel_dismiss">Закрыть</string>
     <string name="channel_loading">Загрузка…</string>
     <string name="channel_no_comments">Комментариев пока нет</string>
-    <string name="channel_no_vote">Голосование недоступно</string>
+    <string name="post_poll_missing">YouTube не передал результаты по вариантам</string>
+    <string name="post_poll_partial">YouTube передал результаты не для всех вариантов</string>
     <string name="post_hide_replies">Скрыть ответы</string>
     <string name="post_more_replies">Ещё ответы</string>
 </resources>

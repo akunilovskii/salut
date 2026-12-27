@@ -44,11 +44,11 @@
     <string name="channel_shelf_retry">Load failed. Retry</string>
     <string name="channel_signin">Sign in to vote or comment</string>
     <string name="channel_write_error">Could not confirm the action. Refresh the feed.</string>
-    <string name="channel_no_result">Results unavailable</string>
     <string name="channel_dismiss">Close</string>
     <string name="channel_loading">Loading…</string>
     <string name="channel_no_comments">No comments yet</string>
-    <string name="channel_no_vote">Voting unavailable</string>
+    <string name="post_poll_missing">YouTube did not provide results for individual options</string>
+    <string name="post_poll_partial">YouTube provided results for only some options</string>
     <string name="post_hide_replies">Hide replies</string>
     <string name="post_more_replies">More replies</string>
 </resources>

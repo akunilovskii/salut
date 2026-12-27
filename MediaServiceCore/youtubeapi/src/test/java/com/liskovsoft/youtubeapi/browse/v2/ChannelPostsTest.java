@@ -124,33 +124,32 @@ public class ChannelPostsTest {
         assertEquals("archive", filtered.clips.get(0).id);
     }
 
-    @Test public void pollSeparatesSelectCommandFromConfirmedChoice() {
-        var poll = new PostPoll(JsonParser.parseString("""
-            {"choices":[{"text":"One","selectServiceEndpoint":{
-                "commandMetadata":{"webCommandMetadata":{"apiUrl":"/youtubei/v1/backstage/perform_post_action"}},
-                "performPostActionEndpoint":{"params":"vote"}}},
+    @Test public void pollUsesOnlyReportedResultsAndExplicitSelection() {
+        var publicPoll = new PostPoll(JsonParser.parseString("""
+            {"totalVotes":{"simpleText":"97 votes"},"choices":[
+              {"text":{"runs":[{"text":"One"}]},"selectServiceEndpoint":{"signInEndpoint":{}}},
+              {"text":"Two","votePercentageIfSelected":"61%","votePercentageIfNotSelected":"60%"}]}
+            """));
+        assertEquals("97 votes", publicPoll.total);
+        assertEquals(-1, publicPoll.selected);
+        assertEquals(0, publicPoll.reported);
+        assertNull(publicPoll.results.get(1));
+        var partial = new PostPoll(JsonParser.parseString("""
+            {"choices":[{"text":"One","votePercentage":{"simpleText":"39%"},"voteCountText":{"runs":[{"text":"38 votes"}]}},
               {"text":"Two","isSelected":true,"votePercentageIfSelected":"61%"}]}
             """));
-        assertTrue(poll.canVote(0));
-        assertEquals("vote", poll.payload(0).get("params").getAsString());
-        assertFalse(poll.canVote(1));
-        assertEquals(1, poll.selected);
-        assertEquals("61%", poll.results.get(1));
-        var feedback = new PostPoll(JsonParser.parseString("""
-            {"choices":[{"text":"One","selectServiceEndpoint":{"commandExecutorCommand":{"commands":[
-              {"commandMetadata":{"webCommandMetadata":{"apiUrl":"/youtubei/v1/feedback"}},
-               "feedbackEndpoint":{"feedbackToken":"server-choice"}}]}}},
-              {"text":"Two","deselectServiceEndpoint":{"feedbackEndpoint":{"feedbackToken":"undo"}}}]}
+        assertEquals(1, partial.selected);
+        assertEquals(1, partial.reported);
+        assertEquals("39% · 38 votes", partial.results.get(0));
+        assertNull(partial.results.get(1));
+        var complete = new PostPoll(JsonParser.parseString("""
+            {"selectedChoiceIndex":1,"choices":[{"text":"One","voteCount":0},
+              {"text":"Two","votePercentageText":"100%"}]}
             """));
-        assertTrue(feedback.canVote(0));
-        assertEquals("/youtubei/v1/feedback", feedback.path(0));
-        assertEquals("server-choice", feedback.payload(0).getAsJsonArray("feedbackTokens").get(0).getAsString());
-        assertFalse(feedback.canVote(1));
-        assertTrue(PostPoll.rejected(JsonParser.parseString("""
-            {"feedbackResponses":[{"isProcessed":false}]}
-            """).getAsJsonObject()));
-        assertFalse(feedback.confirms(poll, 0));
-        assertTrue(poll.confirms(feedback, 1));
+        assertEquals(1, complete.selected);
+        assertEquals(2, complete.reported);
+        assertEquals("0", complete.results.get(0));
+        assertEquals("100%", complete.results.get(1));
     }
 
     @Test public void postDetailUsesServerDiscussionAndPublicEntitiesWithoutWriteActions() {
@@ -299,5 +298,23 @@ public class ChannelPostsTest {
         assertTrue(page.rows.get(0).repliesUseWatch);
         assertFalse(page.nextUsesWatch);
         assertEquals("next", page.next);
+        var threads = new PostDiscussion.Threads();
+        threads.append(page, true);
+        var later = PostDiscussion.parse(JsonParser.parseString("""
+            {"onResponseReceivedEndpoints":[{"appendContinuationItemsAction":{"continuationItems":[
+              {"commentRenderer":{"commentId":"c","contentText":"message"}},
+              {"commentThreadRenderer":{"comment":{"commentRenderer":{"commentId":"d","contentText":"second"}},
+                "replies":{"commentRepliesRenderer":{"contents":[
+                  {"commentThreadRenderer":{"comment":{"commentRenderer":{"commentId":"child","contentText":"preview"}},
+                    "replies":{"continuationCommand":{"token":"deeper"}}}}
+                ]}}}},
+              {"continuationItemRenderer":{"continuationCommand":{"token":"last"}}}
+            ]}}]}
+            """).getAsJsonObject());
+        assertNull(threads.append(later, false));
+        assertEquals(2, threads.roots.size());
+        assertNull(threads.roots.get(1).replies);
+        assertEquals("deeper", threads.roots.get(1).children.get(0).replies);
+        assertEquals("last", later.next);
     }
 }
