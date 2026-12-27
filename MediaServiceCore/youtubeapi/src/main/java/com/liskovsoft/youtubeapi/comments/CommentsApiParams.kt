@@ -63,7 +63,7 @@ internal object CommentsApiParams {
     private fun encode(proto: Proto): String = URLEncoder.encode(proto.bytes.readByteString().base64(), "UTF-8")
 
     /** Just enough protobuf: varints, strings and nested messages, in the order written. */
-    private class Proto {
+    internal class Proto {
         val bytes = Buffer()
 
         fun varint(field: Int, value: Long): Proto = apply { tag(field, 0); writeVarint(value) }

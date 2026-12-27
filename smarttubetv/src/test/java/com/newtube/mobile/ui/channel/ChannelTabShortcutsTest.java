@@ -154,6 +154,8 @@ public class ChannelTabShortcutsTest {
         java.util.Set<String> requested = new java.util.HashSet<>();
         Video live = shortcut("Live", "8gYHEgVKAIABAg%3D%3D");
         Video archive = shortcut("Live", "EgZ2aWRlb3MYAyACOARwA");
+        Video scheduled = shortcut("Upcoming", "EgZ2aWRlb3MYAyACOANwA");
+        assertEquals(ChannelTabs.STREAMS, ChannelTabs.claimLinkedTab(scheduled, CHANNEL, requested));
         assertEquals(ChannelTabs.STREAMS, ChannelTabs.claimLinkedTab(live, CHANNEL, requested));
         assertEquals(ChannelTabs.STREAMS, ChannelTabs.claimLinkedTab(archive, CHANNEL, requested));
         assertEquals(-1, ChannelTabs.claimLinkedTab(archive, CHANNEL, requested));

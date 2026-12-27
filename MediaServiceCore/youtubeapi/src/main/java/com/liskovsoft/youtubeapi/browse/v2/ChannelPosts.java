@@ -16,7 +16,8 @@ public final class ChannelPosts {
         public final String id, authorId, votes, comment, commentAvatar;
         public final List<Float> imageRatios = new ArrayList<>();
         public final List<String> images = new ArrayList<>();
-        public final List<String> choices = new ArrayList<>();
+        public final PostPoll poll;
+        public final List<String> choices;
 
         Post(JsonElement post, JsonElement discussion) {
             id = string(at(post, "postId"));
@@ -46,13 +47,9 @@ public final class ChannelPosts {
             JsonElement gallery = at(media, "postMultiImageRenderer", "images");
             if (gallery != null && gallery.isJsonArray())
                 for (JsonElement item : gallery.getAsJsonArray()) addImage(item);
-            votes = text(at(media, "pollRenderer", "totalVotes"));
-            JsonElement options = at(media, "pollRenderer", "choices");
-            if (options != null && options.isJsonArray())
-                for (JsonElement option : options.getAsJsonArray()) {
-                    String label = text(at(option, "text"));
-                    if (label != null) choices.add(label);
-                }
+            poll = new PostPoll(at(media, "pollRenderer"));
+            votes = poll.total;
+            choices = poll.labels;
         }
 
         private static String count(JsonElement... candidates) {

@@ -1,6 +1,14 @@
 package com.newtube.mobile.ui.posts;
 
 import android.graphics.Typeface;
+import com.liskovsoft.youtubeapi.browse.v2.PostActions;
+import com.liskovsoft.youtubeapi.browse.v2.PostPoll;
+import com.liskovsoft.youtubeapi.service.YouTubeSignInService;
+import com.newtube.mobile.ui.playback.PostCommentsSheet;
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Single;
+import io.reactivex.rxjava3.disposables.CompositeDisposable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -80,19 +88,66 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             title.setMinimumHeight(card.dp(48));
             card.append(title, 0);
         }
-        for (String choice : post.choices) {
-            TextView option = card.text(choice, 15, false);
-            option.setBackground(card.rounded(Color.TRANSPARENT, true));
+        PostPoll poll = state.poll == null ? post.poll : state.poll;
+        String owner = post.authorId != null ? post.authorId : channel;
+        for (int i = 0; i < poll.labels.size(); i++) {
+            int index = i;
+            boolean chosen = poll.selected == i;
+            String percent = poll.selected >= 0 ? poll.results.get(i) : null;
+            String label = (chosen ? "✓  " : "") + poll.labels.get(i);
+            TextView option = card.text(percent == null ? label : label + "   " + percent, 15, false);
+            GradientDrawable border = new GradientDrawable();
+            border.setColor(chosen ? card.divider : Color.TRANSPARENT);
+            border.setStroke(card.dp(1), chosen ? card.primary : card.secondary);
+            option.setBackground(border);
+            option.setSelected(chosen);
             option.setMinimumHeight(card.dp(44));
             option.setPadding(card.dp(12), card.dp(6), card.dp(12), card.dp(6));
+            if (owner != null && post.id != null && !chosen) {
+                option.setOnClickListener(v -> vote(card, owner, post, state, poll, index));
+            }
             card.append(option, 6);
         }
-        if (post.votes != null) card.append(card.text(post.votes, 14, true), 8);
-        card.footer(post, link);
+        if (poll.total != null) card.append(card.text(poll.total, 14, true), 8);
+        card.footer(post, link, owner);
+    }
+
+    private final CompositeDisposable writes = new CompositeDisposable();
+
+    public void dispose() { writes.clear(); }
+
+    private void vote(Card card, String owner, Post post, State state, PostPoll poll, int index) {
+        if (state.voting) return;
+        android.content.Context context = card.box.getContext();
+        if (!YouTubeSignInService.instance().isSigned()) {
+            Toast.makeText(context, R.string.channel_signin, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!poll.canVote(index)) {
+            Toast.makeText(context, R.string.channel_no_vote, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        state.voting = true;
+        writes.add(Single.fromCallable(() -> PostActions.vote(owner, post, poll, index))
+                .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
+                .subscribe(result -> {
+                    state.voting = false;
+                    if (result.selected != index) {
+                        Toast.makeText(context, R.string.channel_no_result, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    state.poll = result;
+                    int position = posts.indexOf(post);
+                    if (position >= 0) notifyItemChanged(position);
+                }, error -> {
+                    state.voting = false;
+                    Toast.makeText(context, R.string.channel_write_error, Toast.LENGTH_LONG).show();
+                }));
     }
 
     static final class State {
-        boolean expanded;
+        boolean expanded, voting;
+        PostPoll poll;
         int page;
     }
 
@@ -102,6 +157,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
 
     public void reset(String channel) {
         this.channel = channel;
+        dispose();
         states.clear();
     }
 
@@ -334,7 +390,9 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             label.setCompoundDrawablePadding(dp(6));
         }
 
-        void footer(Post post, String link) {
+        void footer(Post post, String link, String owner) {
+            View.OnClickListener discussion = post.id == null || owner == null ? null : v ->
+                    PostCommentsSheet.open(v, owner, post.id, post.comments);
             LinearLayout counts = new LinearLayout(box.getContext());
             counts.setGravity(Gravity.CENTER_VERTICAL);
             counts.setMinimumHeight(dp(56));
@@ -355,9 +413,12 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
                 counts.addView(share);
             }
             String caption = box.getResources().getString(R.string.posts_comments);
-            if (post.comments != null) {
+            if (post.comments != null || discussion != null) {
                 TextView comments = text(post.comments, 14, false);
-                comments.setContentDescription(caption + " " + post.comments);
+                comments.setContentDescription(post.comments == null ? caption : caption + " " + post.comments);
+                comments.setMinimumHeight(dp(48));
+                comments.setMinimumWidth(dp(48));
+                if (discussion != null) comments.setOnClickListener(discussion);
                 icon(comments, R.drawable.ic_watch_comment);
                 counts.addView(comments);
             }
@@ -385,6 +446,7 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
                 if (post.commentAvatar != null) sample.setPaddingRelative(dp(10), 0, 0, 0);
                 row.addView(sample);
                 preview.addView(row);
+                if (discussion != null) preview.setOnClickListener(discussion);
                 append(preview, 0);
             }
             View line = new View(box.getContext());

@@ -33,4 +33,17 @@
     <string name="posts_login">Sign in required for interactions</string>
     <string name="posts_read_only">Read only</string>
     <string name="channel_posts_unavailable">Posts unavailable on this channel</string>
+    <string name="channel_latest">Latest</string>
+    <string name="channel_popular">Popular</string>
+    <string name="channel_oldest">Oldest</string>
+    <string name="channel_soon">Upcoming</string>
+    <string name="channel_live_now">LIVE</string>
+    <string name="channel_shelf_retry">Load failed. Retry</string>
+    <string name="channel_signin">Sign in to vote or comment</string>
+    <string name="channel_write_error">Could not confirm the action. Refresh the feed.</string>
+    <string name="channel_no_result">Results unavailable</string>
+    <string name="channel_dismiss">Close</string>
+    <string name="channel_loading">Loading…</string>
+    <string name="channel_no_comments">No comments yet</string>
+    <string name="channel_no_vote">Voting unavailable</string>
 </resources>

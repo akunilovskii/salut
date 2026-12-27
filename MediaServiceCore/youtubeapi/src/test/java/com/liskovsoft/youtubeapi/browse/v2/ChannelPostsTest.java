@@ -50,4 +50,75 @@ public class ChannelPostsTest {
         assertEquals("clip", page.posts.get(1).videoId);
         assertNull(page.next);
     }
+
+    @Test public void shortsUseServerOrderKeysAndIgnoreFallbackVideos() {
+        var root = JsonParser.parseString("""
+            {"contents":{"tabs":[
+              {"tabRenderer":{"endpoint":{"commandMetadata":{"webCommandMetadata":{"url":"/@a/videos"}}},
+                "content":{"videoRenderer":{"videoId":"wrong"}}}},
+              {"tabRenderer":{"endpoint":{"commandMetadata":{"webCommandMetadata":{"url":"/@a/shorts"}}},
+                "content":{"richGridRenderer":{"header":{"feedFilterChipBarRenderer":{"contents":[
+                  {"chipCloudChipRenderer":{"text":"Latest"}},
+                  {"chipCloudChipRenderer":{"text":"Popular","navigationEndpoint":{"continuationCommand":{"token":"popular"}}}},
+                  {"chipCloudChipRenderer":{"text":"Oldest","navigationEndpoint":{"continuationCommand":{"token":"old"}}}}
+                ]}},"contents":[{"shortsLockupViewModel":{"onTap":{"reelWatchEndpoint":{"videoId":"short","thumbnail":{"thumbnails":[{"url":"https://example.org/cover"}]}}},
+                  "overlayMetadata":{"primaryText":{"content":"Clip"},"secondaryText":{"content":"53 views"}}}},
+                  {"continuationItemRenderer":{"continuationCommand":{"token":"page"}}}]}}}}
+            ]}}
+            """);
+        var page = ChannelClips.parse(root, true, false, false);
+        assertArrayEquals(new String[]{null, "popular", "old"}, page.sorts);
+        assertEquals(1, page.clips.size());
+        assertEquals("short", page.clips.get(0).id);
+        assertEquals("https://example.org/cover", page.clips.get(0).thumbnail);
+        assertEquals("53 views", page.clips.get(0).views);
+        assertEquals("page", page.next);
+        assertTrue(ChannelClips.parse(root, false, false, false).clips.isEmpty());
+    }
+
+    @Test public void scheduledBroadcastDependsOnChannelFilterAndKeepsArchive() {
+        var data = JsonParser.parseString("""
+            {"continuationItems":[
+              {"videoRenderer":{"videoId":"premiere","upcomingEventData":{"startTime":"1900000000"}}},
+              {"videoRenderer":{"videoId":"archive","lengthText":{"simpleText":"17:03"}}}]}
+            """);
+        var all = ChannelClips.parse(data, false, true, false);
+        assertEquals(2, all.clips.size());
+        assertTrue(all.clips.get(0).upcoming);
+        assertEquals(1900000000000L, all.clips.get(0).scheduled);
+        var filtered = ChannelClips.parse(data, false, true, true);
+        assertEquals(1, filtered.clips.size());
+        assertEquals("archive", filtered.clips.get(0).id);
+    }
+
+    @Test public void pollSeparatesSelectCommandFromConfirmedChoice() {
+        var poll = new PostPoll(JsonParser.parseString("""
+            {"choices":[{"text":"One","selectServiceEndpoint":{
+                "commandMetadata":{"webCommandMetadata":{"apiUrl":"/youtubei/v1/backstage/perform_post_action"}},
+                "performPostActionEndpoint":{"params":"vote"}}},
+              {"text":"Two","isSelected":true,"votePercentageIfSelected":"61%"}]}
+            """));
+        assertTrue(poll.canVote(0));
+        assertEquals("vote", poll.payload(0).get("params").getAsString());
+        assertFalse(poll.canVote(1));
+        assertEquals(1, poll.selected);
+        assertEquals("61%", poll.results.get(1));
+    }
+
+    @Test public void threadKeepsReplyCursorAndWriteParamsSeparateFromPage() {
+        var page = PostDiscussion.parse(JsonParser.parseString("""
+            {"onResponseReceivedEndpoints":[{"reloadContinuationItemsCommand":{"continuationItems":[
+              {"commentsHeaderRenderer":{"createCommentParams":"post-token"}},
+              {"commentThreadRenderer":{"comment":{"commentRenderer":{"commentId":"c","contentText":"message",
+                "reply":{"createReplyParams":"reply-token"}}},"replies":{"continuationCommand":{"token":"thread","request":"CONTINUATION_REQUEST_TYPE_WATCH_NEXT"}}}},
+              {"continuationItemRenderer":{"continuationCommand":{"token":"next"}}}
+            ]}}]}
+            """).getAsJsonObject());
+        assertEquals("post-token", page.createParams);
+        assertEquals("reply-token", page.rows.get(0).replyParams);
+        assertEquals("thread", page.rows.get(0).replies);
+        assertTrue(page.rows.get(0).repliesUseWatch);
+        assertFalse(page.nextUsesWatch);
+        assertEquals("next", page.next);
+    }
 }

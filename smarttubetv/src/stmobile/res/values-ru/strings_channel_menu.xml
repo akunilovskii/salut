@@ -33,4 +33,17 @@
     <string name="posts_login">Для взаимодействия нужен вход</string>
     <string name="posts_read_only">Только просмотр</string>
     <string name="channel_posts_unavailable">Публикации канала недоступны</string>
+    <string name="channel_latest">Новые</string>
+    <string name="channel_popular">Популярные</string>
+    <string name="channel_oldest">Старые</string>
+    <string name="channel_soon">Скоро</string>
+    <string name="channel_live_now">В эфире</string>
+    <string name="channel_shelf_retry">Не удалось загрузить. Повторить</string>
+    <string name="channel_signin">Войдите, чтобы голосовать или комментировать</string>
+    <string name="channel_write_error">Действие не подтверждено. Обновите ленту.</string>
+    <string name="channel_no_result">Результаты недоступны</string>
+    <string name="channel_dismiss">Закрыть</string>
+    <string name="channel_loading">Загрузка…</string>
+    <string name="channel_no_comments">Комментариев пока нет</string>
+    <string name="channel_no_vote">Голосование недоступно</string>
 </resources>
