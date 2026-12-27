@@ -12,6 +12,8 @@ public final class SourcePlaybackLaunch {
     private static String sVideoId;
     private static List<Video> sVideos;
     private static boolean sPlaylist;
+    private static boolean sChannelShorts;
+
     private static VideoGroup sGroup;
     private static List<Video> sPendingQueue;
     private static long sPreparedAt;
@@ -19,6 +21,11 @@ public final class SourcePlaybackLaunch {
     private static PlaylistHeaderInfo sHeaderInfo;
 
     private SourcePlaybackLaunch() { }
+
+    public static void prepareShorts(Video video, List<Video> videos) {
+        prepare(video, videos, false);
+        sChannelShorts = true;
+    }
 
     public static void prepare(Video video, List<Video> visible) {
         prepare(video, visible, false);
@@ -41,6 +48,7 @@ public final class SourcePlaybackLaunch {
         sVideoId = video != null ? video.videoId : null;
         sVideos = new ArrayList<>(visible);
         sPlaylist = playlist;
+        sChannelShorts = false;
         sTitle = null;
         sHeaderInfo = null;
         sGroup = video != null ? video.getGroup() : null;
@@ -52,6 +60,7 @@ public final class SourcePlaybackLaunch {
     static final class Snapshot {
         final List<Video> videos;
         final boolean playlist;
+        final boolean channelShorts = sChannelShorts;
         final VideoGroup group;
         final String title;
         final PlaylistHeaderInfo headerInfo;
@@ -75,6 +84,7 @@ public final class SourcePlaybackLaunch {
         }
         sPendingQueue = null;
         sVideos = null;
+        sChannelShorts = false;
         sVideoId = null;
         sGroup = null;
         sTitle = null;

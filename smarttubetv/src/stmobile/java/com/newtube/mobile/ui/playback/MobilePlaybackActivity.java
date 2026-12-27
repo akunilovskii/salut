@@ -2050,7 +2050,33 @@ public class MobilePlaybackActivity extends MobileActivity
         return true;
     }
 
+    private ChannelShortsOverlay mChannelShorts;
+
+    private void bindChannelShort(Video video, SourcePlaybackLaunch.Snapshot source) {
+        if (source == null && mChannelShorts == null) return;
+        if (source == null && mChannelShorts.bind(video)) return;
+        ViewGroup content = findViewById(android.R.id.content);
+        if (mChannelShorts != null) {
+            content.removeView(mChannelShorts);
+            mChannelShorts = null;
+            setLayoutOverride(Configuration.ORIENTATION_UNDEFINED);
+        }
+        if (source == null || !source.channelShorts) return;
+        setLayoutOverride(Configuration.ORIENTATION_LANDSCAPE);
+        hideControls();
+        mChannelShorts = new ChannelShortsOverlay(this, source.videos,
+                next -> mPresenter.openVideo(next), this::togglePlayPause, this::handleBack,
+                mWatchLike, mWatchDislike, mWatchShare);
+        mChannelShorts.bind(video);
+        content.addView(mChannelShorts, -1, -1);
+    }
+
     private void handleBack() {
+        if (mChannelShorts != null) {
+            mPresenter.onFinish();
+            finish();
+            return;
+        }
         if (mClosing) {
             return;
         }
@@ -3671,7 +3697,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void showControlsInternal(boolean animate) {
-        if (mIsInPip) {
+        if (mIsInPip || mChannelShorts != null) {
             return;
         }
         mControlsVisible = true;
@@ -9623,6 +9649,8 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         SourcePlaybackLaunch.Snapshot source = SourcePlaybackLaunch.takeSource(item);
+        bindChannelShort(item, source);
+        if (source != null && source.channelShorts) source = null;
 
         // Same keep-last-known-good rule as bindWatchVideo: a same-video rebind with an empty
         // title (bare error-reload Video) must not blank the controls title.

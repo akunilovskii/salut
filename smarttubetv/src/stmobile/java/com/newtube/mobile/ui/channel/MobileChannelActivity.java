@@ -86,6 +86,7 @@ public class MobileChannelActivity extends MobileActivity
     private VideoCardAdapter mAdapter;
     private TabLayout mTabs;
     private ChannelPostsFeed mPosts;
+    private ChannelShelf mShorts, mStreams;
     private ProgressBar mProgressBar;
     private TextView mTitleView;
     /** The header holds a real channel name (from the card, or from the loaded videos). */
@@ -165,6 +166,19 @@ public class MobileChannelActivity extends MobileActivity
             SourcePlaybackLaunch.prepare(video, java.util.Collections.singletonList(video));
             mPresenter.onVideoItemClicked(video);
         });
+        mShorts = new ChannelShelf(this, true, posts, () -> regroup(null, 0), () -> { },
+                (video, videos) -> {
+                    SourcePlaybackLaunch.prepareShorts(video, videos);
+                    com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter.instance(this).openVideo(video);
+                }, this::onVideoLongClicked);
+        mStreams = new ChannelShelf(this, false, posts, () -> regroup(null, 0), () -> {
+            if (mActiveSectionId == ChannelTabs.STREAMS && mPagingSectionId != ChannelTabs.STREAMS
+                    && mLoadMoreFailedSectionId != ChannelTabs.STREAMS
+                    && hasMore(anchorOf(mSections.get(ChannelTabs.STREAMS)))) retryLoadMore();
+        }, (video, videos) -> {
+            SourcePlaybackLaunch.prepare(video, videos);
+            mPresenter.onVideoItemClicked(video);
+        }, this::onVideoLongClicked);
         mPresenter.setView(this);
         mPresenter.onViewInitialized();
     }
@@ -253,7 +267,7 @@ public class MobileChannelActivity extends MobileActivity
                 boolean posts = tab.getTag() == mPosts;
                 mPresenter.setPostsSelected(posts);
                 mPosts.select(posts);
-                mSwipe.setVisibility(posts ? View.GONE : View.VISIBLE);
+                if (posts) showSurface();
                 if (posts || !(tab.getTag() instanceof Integer)) {
                     return;
                 }
@@ -281,9 +295,15 @@ public class MobileChannelActivity extends MobileActivity
                     ((RecyclerView) findViewById(R.id.channel_posts_list)).scrollToPosition(0);
                     return;
                 }
-                mGrid.scrollToPosition(0);
+                if (mActiveSectionId == ChannelTabs.SHORTS) mShorts.top();
+                else if (mActiveSectionId == ChannelTabs.STREAMS) mStreams.top();
+                else mGrid.scrollToPosition(0);
             }
         });
+    }
+
+    String channelLabel() {
+        return mTitleView.getText().toString();
     }
 
     private void onVideoClicked(Video video) {
@@ -402,7 +422,7 @@ public class MobileChannelActivity extends MobileActivity
 
     /** The video the section's next page continues from: the last of its group, Shorts included. */
     private static Video anchorOf(Section section) {
-        List<Video> raw = section.group != null ? section.group.getVideos() : null;
+        List<Video> raw = section != null && section.group != null ? section.group.getVideos() : null;
         if (raw != null && !raw.isEmpty()) {
             return raw.get(raw.size() - 1);
         }
@@ -486,11 +506,21 @@ public class MobileChannelActivity extends MobileActivity
     }
 
     /** Push the active section's videos into the grid. */
+    private void showSurface() {
+        boolean shorts = !mPosts.selected() && mActiveSectionId == ChannelTabs.SHORTS;
+        boolean streams = !mPosts.selected() && mActiveSectionId == ChannelTabs.STREAMS;
+        mShorts.show(shorts);
+        mStreams.show(streams);
+        mSwipe.setVisibility(mPosts.selected() || shorts || streams ? View.GONE : View.VISIBLE);
+    }
+
     private void showActiveSection(boolean scrollToTop) {
+        showSurface();
         Section active = mSections.get(mActiveSectionId);
         mLastPaginationTriggerCount = -1;
         syncLoadMoreFooter();
-        mAdapter.submitList(active != null ? new ArrayList<>(active.videos) : new ArrayList<>());
+        boolean standard = mActiveSectionId != ChannelTabs.SHORTS && mActiveSectionId != ChannelTabs.STREAMS;
+        mAdapter.submitList(standard && active != null ? new ArrayList<>(active.videos) : new ArrayList<>());
         if (scrollToTop) {
             mGrid.scrollToPosition(0);
         }
@@ -573,6 +603,8 @@ public class MobileChannelActivity extends MobileActivity
     @Override
     protected void onDestroy() {
         if (mPosts != null) mPosts.dispose();
+        if (mShorts != null) mShorts.dispose();
+        if (mStreams != null) mStreams.dispose();
         mChannelSearch.destroy();
         if (mHeader != null) mHeader.destroy();
         MiniPlayerBridge.unregisterMiniHost(this);
@@ -634,8 +666,7 @@ public class MobileChannelActivity extends MobileActivity
             int shortsDropped = (group.getVideos() != null ? group.getVideos().size() : 0)
                     - (shown != null ? shown.size() : 0);
             mFilteredEmpty |= content && shortsDropped > 0;
-            // ...and no Shorts tab: the channel's Shorts section (emptied here, or already by the
-            // service under a stored "Hide shorts from a channel") never becomes a tab. Any other
+            // The dedicated Shorts grid has its own source. Any other
             // section keeps its tab while it has more to load, even if this page was all Shorts
             // (its last Short is the next page's anchor); one with nothing now and nothing more to
             // load, or nothing to continue from, is left out.
@@ -680,6 +711,8 @@ public class MobileChannelActivity extends MobileActivity
                     break;
             }
             if (content) row.group = group;
+            Section paging = mSections.get(mPagingSectionId);
+            if (paging != null && paging.group != null && paging.group.getId() == id) mPagingSectionId = -1;
             regroup(content ? group : null, shortsDropped);
             if (sourceTab == -1 && content && ChannelTabShortcuts.isShortcutRow(shown)) {
                 loadLinkedTabs(shown);
@@ -711,8 +744,23 @@ public class MobileChannelActivity extends MobileActivity
         for (ChannelTabs.Row source : mRows.values()) tabs.add(source);
         Map<Integer, Section> previous = new LinkedHashMap<>(mSections);
         mSections.clear();
+        for (Video video : mStreams.source) tabs.items(ChannelTabs.VIDEOS).remove(video.videoId);
         addTab(tabs, previous, ChannelTabs.VIDEOS, R.string.mobile_channel_tab_videos, landed, dropped);
+        if (!mShorts.source.isEmpty()) {
+            Section shorts = new Section(ChannelTabs.SHORTS, getString(R.string.header_shorts));
+            shorts.videos.addAll(mShorts.source);
+            mSections.put(shorts.id, shorts);
+        }
+        for (Video video : mStreams.source) {
+            tabs.items(ChannelTabs.STREAMS).put(video.videoId, video);
+        }
         addTab(tabs, previous, ChannelTabs.STREAMS, R.string.mobile_channel_tab_streams, landed, dropped);
+        Section streams = mSections.get(ChannelTabs.STREAMS);
+        if (streams != null) {
+            streams.videos.sort(java.util.Comparator.comparingInt(video ->
+                    video.isUpcoming ? 0 : video.isLive ? 1 : 2));
+            mStreams.submit(streams.videos);
+        }
         addTab(tabs, previous, ChannelTabs.PLAYLISTS, R.string.mobile_channel_tab_playlists, landed, dropped);
 
         for (Section tab : mSections.values()) {
@@ -724,6 +772,10 @@ public class MobileChannelActivity extends MobileActivity
         }
         if (!mPickedTab || !mSections.containsKey(mActiveSectionId)) {
             mActiveSectionId = mSections.isEmpty() ? -1 : mSections.keySet().iterator().next();
+            if (mActiveSectionId == ChannelTabs.SHORTS && mSections.size() > 1) {
+                mActiveSectionId = mSections.containsKey(ChannelTabs.STREAMS)
+                        ? ChannelTabs.STREAMS : ChannelTabs.PLAYLISTS;
+            }
         }
         if (hasContent()) hideLoadState();
         else mFilteredEmpty = true;
@@ -769,6 +821,8 @@ public class MobileChannelActivity extends MobileActivity
             mRows.clear();
             mPickedTab = false;
             mSections.clear();
+            mShorts.reset(mPresenter.getOpenedChannelId());
+            mStreams.reset(mPresenter.getOpenedChannelId());
             mPosts.reset(mPresenter.getOpenedChannelId(), mPresenter.isPostsSelected());
             mSwipe.setVisibility(mPosts.selected() ? View.GONE : View.VISIBLE);
             mFilteredEmpty = false;
@@ -849,6 +903,7 @@ public class MobileChannelActivity extends MobileActivity
     public void showLoadMoreFailure() {
         runOnUiThread(() -> {
             mLoadMoreFailedSectionId = mPagingSectionId != -1 ? mPagingSectionId : mActiveSectionId;
+            if (mLoadMoreFailedSectionId == ChannelTabs.STREAMS) mStreams.retryNative(this::retryLoadMore);
             syncLoadMoreFooter();
         });
     }

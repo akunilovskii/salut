@@ -3,20 +3,47 @@
   "features": [
     {
       "id": "phone-channel-posts",
-      "behavior": "Show native channel Posts when available, preserve the default tab, and select Posts for direct links. Keep expanded text and gallery position per post within the feed.",
+      "behavior": "Show native channel Posts when available, preserve the default tab, and select Posts for direct links. Keep expanded text and gallery position per post within the feed. Polls use server actions and confirmed results. Post comments use post-specific cursors, sorting, threads and composer parameters.",
       "files": [
         "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/ChannelPosts.java",
         "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/PostsSource.kt",
         "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/ChannelPostsFeed.java",
         "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/posts/PostAdapter.java",
-        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/MobileChannelActivity.java"
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/MobileChannelActivity.java",
+        "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/PostActions.kt",
+        "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/PostPoll.java",
+        "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/PostDiscussion.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/PostCommentsSheet.java"
       ],
       "tests": [
         "MediaServiceCore/youtubeapi/src/test/java/com/liskovsoft/youtubeapi/browse/v2/ChannelPostsTest.java"
       ],
       "checks": [
         "Swipe a gallery horizontally, scroll away and back, then verify the same image and expanded text.",
-        "Verify author avatar, comment count, poll totals, video playback, retry and pagination."
+        "Verify author avatar, comment count, poll totals, video playback, retry and pagination.",
+        "Verify signed-out and unavailable actions, comment sorting and independent replies pagination without writing to production."
+      ]
+    },
+    {
+      "id": "phone-channel-shorts-streams",
+      "behavior": "Show channel-only Shorts in a three-column grid with server ordering and vertical playback. Merge scheduled, live and archived broadcasts into compact rows with channel upcoming filtering.",
+      "files": [
+        "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/ChannelClips.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/ChannelShelf.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/ChannelTabs.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/ChannelTabShortcuts.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/MobileChannelActivity.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/ChannelShortsOverlay.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/SourcePlaybackLaunch.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/MobilePlaybackActivity.java"
+      ],
+      "tests": [
+        "MediaServiceCore/youtubeapi/src/test/java/com/liskovsoft/youtubeapi/browse/v2/ChannelPostsTest.java",
+        "smarttubetv/src/test/java/com/newtube/mobile/ui/channel/ChannelTabShortcutsTest.java"
+      ],
+      "checks": [
+        "Verify Latest, Popular and Oldest, swipe to adjacent Shorts and return to the same grid position.",
+        "Check scheduled broadcasts with Hide on channel pages both off and on."
       ]
     },
     {

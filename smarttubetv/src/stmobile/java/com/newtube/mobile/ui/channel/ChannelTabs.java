@@ -14,7 +14,7 @@ import java.util.Set;
 final class ChannelTabs {
     static final int VIDEOS = 0;
     static final int STREAMS = 1;
-    // Posts needs its own native data source and renderer before it can be offered.
+    static final int SHORTS = 4;
     static final int PLAYLISTS = 3;
 
     static final class Row {
@@ -29,7 +29,7 @@ final class ChannelTabs {
             String params = media != null ? media.getParams() : null;
             String key = ChannelTabShortcuts.destinationKey(title, params);
             if (key.startsWith("params:")) key = ChannelTabShortcuts.destinationKey(title, null);
-            streams = "live".equals(key) || "past-live".equals(key)
+            streams = "upcoming".equals(key) || "live".equals(key) || "past-live".equals(key)
                     || (media != null && media.getType() == MediaGroup.TYPE_LIVE);
             if (media != null) {
                 playlist = media.getShelfPlaylistId();
@@ -53,6 +53,7 @@ final class ChannelTabs {
         switch (destination) {
             case "videos": tab = VIDEOS; break;
             case "live":
+            case "upcoming":
             case "past-live": tab = STREAMS; break;
             case "playlists": tab = PLAYLISTS; break;
             default: return -1;

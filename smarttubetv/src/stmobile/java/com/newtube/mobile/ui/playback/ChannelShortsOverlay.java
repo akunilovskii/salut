@@ -1,0 +1,92 @@
+package com.newtube.mobile.ui.playback;
+
+import android.graphics.Color;
+import android.view.*;
+import android.widget.*;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.tv.R;
+import java.util.List;
+import java.util.function.Consumer;
+
+/** Gesture surface on the existing player, only for the explicit channel Shorts handoff. */
+final class ChannelShortsOverlay extends FrameLayout {
+    private final TextView caption;
+    private final List<Video> videos;
+    private int current;
+
+    ChannelShortsOverlay(MobilePlaybackActivity host, List<Video> videos, Consumer<Video> play,
+                         Runnable pause, Runnable back, View like, View dislike, View share) {
+        super(host);
+        this.videos = videos;
+        setClickable(true);
+        setOnClickListener(v -> pause.run());
+        setOnTouchListener(new OnTouchListener() {
+            private float startX, startY;
+            @Override public boolean onTouch(View view, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startX = event.getX();
+                        startY = event.getY();
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        float dx = Math.abs(event.getX() - startX);
+                        float dy = event.getY() - startY;
+                        if (Math.abs(dy) > Math.max(dx, dp(48))) {
+                            int target = current + (dy < 0 ? 1 : -1);
+                            if (target >= 0 && target < videos.size()) play.accept(videos.get(target));
+                        } else if (Math.max(dx, Math.abs(dy)) <= ViewConfiguration.get(host).getScaledTouchSlop()) {
+                            performClick();
+                        }
+                        break;
+                }
+                return true;
+            }
+        });
+        caption = new TextView(host);
+        caption.setTextColor(Color.WHITE);
+        caption.setShadowLayer(5, 0, 2, Color.BLACK);
+        caption.setTextSize(16);
+        caption.setMaxLines(4);
+        LayoutParams title = new LayoutParams(-1, -2, Gravity.BOTTOM);
+        title.setMargins(dp(16), 0, dp(72), dp(52));
+        addView(caption, title);
+        LinearLayout rail = new LinearLayout(host);
+        rail.setOrientation(LinearLayout.VERTICAL);
+        rail.addView(button(R.drawable.ic_watch_thumb_up_outline, R.string.mobile_watch_like, like::performClick));
+        rail.addView(button(R.drawable.ic_watch_thumb_down_outline, R.string.mobile_watch_dislike, dislike::performClick));
+        rail.addView(button(R.drawable.ic_watch_share, R.string.mobile_watch_share, share::performClick));
+        LayoutParams actions = new LayoutParams(-2, -2, Gravity.END | Gravity.BOTTOM);
+        actions.setMargins(0, 0, dp(8), dp(92));
+        addView(rail, actions);
+        LayoutParams close = new LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.START);
+        close.topMargin = dp(36);
+        addView(button(R.drawable.ic_mobile_back_arrow, R.string.channel_dismiss, back), close);
+    }
+
+    boolean bind(Video video) {
+        if (video == null) return false;
+        for (int i = 0; i < videos.size(); i++) {
+            Video candidate = videos.get(i);
+            if (!candidate.videoId.equals(video.videoId)) continue;
+            current = i;
+            String name = video.author != null ? video.author : candidate.author;
+            String title = video.title != null ? video.title : candidate.title;
+            caption.setText((name != null ? name + "\n" : "") + (title != null ? title : ""));
+            return true;
+        }
+        return false;
+    }
+
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private ImageButton button(int icon, int label, Runnable click) {
+        ImageButton button = new ImageButton(getContext());
+        button.setImageResource(icon);
+        button.setColorFilter(Color.WHITE);
+        button.setBackgroundColor(0x44000000);
+        button.setContentDescription(getResources().getString(label));
+        button.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(56)));
+        button.setOnClickListener(v -> click.run());
+        return button;
+    }
+}
