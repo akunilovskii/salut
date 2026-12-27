@@ -12,6 +12,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.youtubeapi.browse.v2.PostActions;
+import com.liskovsoft.youtubeapi.browse.v2.ChannelPosts.Post;
 import com.liskovsoft.youtubeapi.browse.v2.PostDiscussion;
 import com.liskovsoft.youtubeapi.browse.v2.PostDiscussion.Row;
 import com.liskovsoft.smartyoutubetv2.tv.BuildConfig;
@@ -30,7 +31,7 @@ public final class PostCommentsSheet {
     private final String owner = ChannelStateService.accountKey();
     private final Activity host;
     private final BottomSheetDialog dialog;
-    private final String channel, post;
+    private final Post post;
     private final RecyclerView list;
     private final TextView title, sort, status, compose;
     private final Rows adapter = new Rows();
@@ -41,19 +42,18 @@ public final class PostCommentsSheet {
     private Disposable read, write;
     private CommentComposer composer;
 
-    public static void open(View anchor, String channel, String post, String count) {
+    public static void open(View anchor, Post post) {
         android.content.Context context = anchor.getContext();
         while (context instanceof android.content.ContextWrapper && !(context instanceof Activity)) {
             context = ((android.content.ContextWrapper) context).getBaseContext();
         }
-        if (context instanceof Activity) new PostCommentsSheet((Activity) context, channel, post, count).show();
+        if (context instanceof Activity) new PostCommentsSheet((Activity) context, post).show();
     }
 
-    private PostCommentsSheet(Activity host, String channel, String post, String count) {
+    private PostCommentsSheet(Activity host, Post post) {
         this.host = host;
-        this.channel = channel;
         this.post = post;
-        this.count = PostDiscussion.countLabel(count);
+        this.count = PostDiscussion.countLabel(post.comments);
         dialog = new BottomSheetDialog(host);
         LinearLayout box = new LinearLayout(host);
         box.setOrientation(LinearLayout.VERTICAL);
