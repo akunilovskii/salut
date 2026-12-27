@@ -1191,6 +1191,7 @@ public class MobilePlaybackActivity extends MobileActivity
      * Landscape: hide the content and let the video fill the whole screen (PLAYER POLISH immersive).
      */
     private void applyWatchLayoutForOrientation(int orientation) {
+        if (!mIsInPip && mChannelShorts != null) mChannelShorts.setVisibility(View.VISIBLE);
         if (mVideoArea == null) {
             return;
         }
@@ -2068,6 +2069,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 next -> mPresenter.openVideo(next), this::togglePlayPause, this::handleBack,
                 mWatchLike, mWatchDislike, mWatchShare);
         mChannelShorts.bind(video);
+        mChannelShorts.setVisibility(mIsInPip || mPipEnterPending ? View.GONE : View.VISIBLE);
         content.addView(mChannelShorts, -1, -1);
     }
 
@@ -2730,6 +2732,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** Video-only window: what PiP shows. Idempotent; onPictureInPictureModeChanged exit undoes it. */
     private void applyPipVideoOnlyLayout() {
+        if (mChannelShorts != null) mChannelShorts.setVisibility(View.GONE);
         cancelAutoHide();
         hideControls();
         // NEWTUBE(hold-speed): a hold does not follow the video into PiP (no touch ends it there).

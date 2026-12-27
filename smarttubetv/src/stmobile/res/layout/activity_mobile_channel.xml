@@ -117,6 +117,15 @@
         android:textAllCaps="false"
         android:visibility="gone" />
 
+    <Button
+        android:id="@+id/channel_shorts_retry"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/channel_shorts_retry"
+        android:textAllCaps="false"
+        android:visibility="gone" />
+
     </com.google.android.material.appbar.AppBarLayout>
     <FrameLayout
         android:layout_width="match_parent"
