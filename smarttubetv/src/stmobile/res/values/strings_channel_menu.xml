@@ -49,4 +49,6 @@
     <string name="channel_loading">Loading…</string>
     <string name="channel_no_comments">No comments yet</string>
     <string name="channel_no_vote">Voting unavailable</string>
+    <string name="post_hide_replies">Hide replies</string>
+    <string name="post_more_replies">More replies</string>
 </resources>

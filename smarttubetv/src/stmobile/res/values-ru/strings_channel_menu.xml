@@ -49,4 +49,6 @@
     <string name="channel_loading">Загрузка…</string>
     <string name="channel_no_comments">Комментариев пока нет</string>
     <string name="channel_no_vote">Голосование недоступно</string>
+    <string name="post_hide_replies">Скрыть ответы</string>
+    <string name="post_more_replies">Ещё ответы</string>
 </resources>
