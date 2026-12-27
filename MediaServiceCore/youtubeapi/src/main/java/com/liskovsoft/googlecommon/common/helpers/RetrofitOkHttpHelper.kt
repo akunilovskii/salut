@@ -176,6 +176,10 @@ internal object RetrofitOkHttpHelper {
         }
     }
 
+    // TV OAuth post reads and writes intentionally omit the anonymous WEB visitor.
+    // A typed Retrofit tag stays local and never becomes an HTTP header.
+    object AccountPostRequest
+
     private fun addCommonHeaders(builder: OkHttpClient.Builder) {
         builder.addInterceptor { chain ->
             val request = chain.request()
@@ -192,7 +196,7 @@ internal object RetrofitOkHttpHelper {
                 val isPlayer = isPlayerEndpoint(request)
 
                 // Empty Home fix (anonymous user) and improve Recommendations for everyone
-                if (visitorApiSuffixes.any { url.contains(it) })
+                if (request.tag(AccountPostRequest::class.java) == null && visitorApiSuffixes.any { url.contains(it) })
                     headers["X-Goog-Visitor-Id"] ?: AppService.instance().visitorData?.let { requestBuilder.header("X-Goog-Visitor-Id", it) }
 
                 applyHeaders(this.apiHeaders, headers, requestBuilder)

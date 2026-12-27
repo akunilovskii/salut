@@ -29,13 +29,15 @@ public final class PostDiscussion {
             for (String key : new String[]{"targetId", "sectionIdentifier", "panelIdentifier"}) {
                 String id = string(at(node, key));
                 if (id != null && id.contains("comment") && !id.contains("replies")
-                        && find(node, "continuationItemRenderer") != null) return node;
+                        && (find(node, "continuationItemRenderer") != null
+                        || find(node, "nextContinuationData") != null)) return node;
             }
             for (Map.Entry<String, JsonElement> entry : node.getAsJsonObject().entrySet()) {
                 String key = entry.getKey();
                 if (key.equals("videoRenderer") || key.equals("backstagePostRenderer") || key.equals("replies")) continue;
                 if (key.equals("comments") || key.equals("commentsSectionRenderer") || key.equals("commentsEntryPointHeaderRenderer")) {
-                    if (ChannelClips.token(entry.getValue()) != null) return entry.getValue();
+                    if (ChannelClips.token(entry.getValue()) != null
+                            || find(entry.getValue(), "nextContinuationData") != null) return entry.getValue();
                 }
                 JsonElement result = section(entry.getValue());
                 if (result != null) return result;
@@ -81,6 +83,7 @@ public final class PostDiscussion {
         JsonElement endpoint = find(comments, "continuationItemRenderer");
         if (endpoint == null) endpoint = comments;
         page.next = ChannelClips.token(endpoint);
+        if (page.next == null) page.next = string(at(find(comments, "nextContinuationData"), "continuation"));
         page.nextUsesWatch = watchContinuation(endpoint);
         page.header(root);
         return page;

@@ -100,6 +100,16 @@ public class VisibleNextQueueTest {
         assertTrue(source.channelShorts);
         assertFalse(SourcePlaybackLaunch.pendingShort(first));
         assertTrue(first.belongsToShortsGroup());
+        assertTrue(ChannelShortsOverlay.localFullscreen(false, false, false));
+        assertFalse(ChannelShortsOverlay.localFullscreen(false, true, false));
+        assertFalse(ChannelShortsOverlay.localFullscreen(false, false, true));
+        assertFalse(ChannelShortsOverlay.localFullscreen(true, false, false));
+        assertEquals(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                ChannelShortsOverlay.resizeMode(true, true));
+        assertEquals(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                ChannelShortsOverlay.resizeMode(true, false));
+        assertEquals(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                ChannelShortsOverlay.resizeMode(false, true));
         assertTrue(source.videos.get(1).belongsToShortsGroup());
         assertSame(source.group, second.getGroup());
         assertFalse(video("regular").belongsToShortsGroup());

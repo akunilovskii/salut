@@ -1,6 +1,7 @@
 package com.newtube.mobile.ui.playback;
 
 import android.graphics.Color;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants;
 import android.view.*;
 import android.widget.*;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -10,6 +11,16 @@ import java.util.function.Consumer;
 
 /** Gesture surface on the existing player, only for the explicit channel Shorts handoff. */
 final class ChannelShortsOverlay extends FrameLayout {
+    static boolean localFullscreen(boolean comments, boolean casting, boolean pip) {
+        return !comments && !casting && !pip;
+    }
+
+    static int resizeMode(boolean localFullscreen, boolean vertical) {
+        // Media3 ZOOM scales both axes equally and clips the centered excess.
+        return localFullscreen && vertical ? PlayerConstants.RESIZE_MODE_FIT_BOTH
+                : PlayerConstants.RESIZE_MODE_DEFAULT;
+    }
+
     private final TextView caption;
     private final ImageButton comments;
     // Video holds its group weakly. Keep the loop identity alive for the whole session.
