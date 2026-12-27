@@ -14,7 +14,96 @@ public final class PostDiscussion {
 
     public final List<Row> rows = new ArrayList<>();
     public String next, createParams, count;
-    public boolean nextUsesWatch;
+    public boolean nextUsesWatch, newestUsesWatch, readOnly;
+    public String newestToken;
+
+    // Other continuations in a post detail response can belong to recommendations or an attached video.
+    private static JsonElement section(JsonElement node) {
+        if (node == null) return null;
+        if (node.isJsonArray()) {
+            for (JsonElement child : node.getAsJsonArray()) {
+                JsonElement result = section(child);
+                if (result != null) return result;
+            }
+        } else if (node.isJsonObject()) {
+            for (String key : new String[]{"targetId", "sectionIdentifier", "panelIdentifier"}) {
+                String id = string(at(node, key));
+                if (id != null && id.contains("comment") && !id.contains("replies")
+                        && find(node, "continuationItemRenderer") != null) return node;
+            }
+            for (Map.Entry<String, JsonElement> entry : node.getAsJsonObject().entrySet()) {
+                String key = entry.getKey();
+                if (key.equals("videoRenderer") || key.equals("backstagePostRenderer") || key.equals("replies")) continue;
+                if (key.equals("comments") || key.equals("commentsSectionRenderer") || key.equals("commentsEntryPointHeaderRenderer")) {
+                    if (ChannelClips.token(entry.getValue()) != null) return entry.getValue();
+                }
+                JsonElement result = section(entry.getValue());
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+
+    static PostDiscussion publicDetail(String html, String postId) {
+        java.util.regex.Matcher start = java.util.regex.Pattern.compile(
+                "(?:var\\s+ytInitialData|window\\[.ytInitialData.\\]|ytInitialData)\\s*=\\s*(?=\\{)").matcher(html);
+        if (!start.find()) throw new IllegalStateException("Missing initial data");
+        com.google.gson.stream.JsonReader reader = new com.google.gson.stream.JsonReader(
+                new java.io.StringReader(html.substring(start.end())));
+        JsonObject root = com.google.gson.JsonParser.parseReader(reader).getAsJsonObject();
+        String actual = string(find(at(root, "contents"), "postId"));
+        if (!postId.equals(actual)) throw new IllegalStateException("Different post");
+        PostDiscussion page = detail(root);
+        if (page.next == null) {
+            Set<String> tokens = new HashSet<>();
+            browseTokens(root, tokens);
+            if (tokens.size() == 1) page.next = tokens.iterator().next();
+        }
+        return page;
+    }
+
+    private static void browseTokens(JsonElement node, Set<String> tokens) {
+        if (node.isJsonArray()) {
+            for (JsonElement child : node.getAsJsonArray()) browseTokens(child, tokens);
+        } else if (node.isJsonObject()) {
+            String token = string(at(node, "continuationCommand", "token"));
+            if (token != null && "/youtubei/v1/browse".equals(string(at(node, "commandMetadata",
+                    "webCommandMetadata", "apiUrl")))) tokens.add(token);
+            for (Map.Entry<String, JsonElement> entry : node.getAsJsonObject().entrySet()) {
+                browseTokens(entry.getValue(), tokens);
+            }
+        }
+    }
+
+    static PostDiscussion detail(JsonObject root) {
+        PostDiscussion page = new PostDiscussion();
+        JsonElement comments = section(root);
+        JsonElement endpoint = find(comments, "continuationItemRenderer");
+        if (endpoint == null) endpoint = comments;
+        page.next = ChannelClips.token(endpoint);
+        page.nextUsesWatch = watchContinuation(endpoint);
+        page.header(root);
+        return page;
+    }
+
+    private void header(JsonObject root) {
+        createParams = params(root, "createCommentParams");
+        JsonElement header = find(root, "commentsHeaderRenderer");
+        count = text(at(header, "countText"));
+        if (count == null) count = text(find(root, "commentsCount"));
+        JsonElement sorts = at(find(root, "sortFilterSubMenuRenderer"), "subMenuItems");
+        if (sorts != null && sorts.isJsonArray() && sorts.getAsJsonArray().size() > 1) {
+            JsonElement newest = sorts.getAsJsonArray().get(1);
+            newestToken = ChannelClips.token(newest);
+            newestUsesWatch = watchContinuation(newest);
+        }
+    }
+
+    void restrictToReading() {
+        readOnly = true;
+        createParams = null;
+        for (Row row : rows) row.replyParams = null;
+    }
     private final Map<String, JsonElement> entities = new HashMap<>();
 
     private static String params(JsonElement value, String key) {
@@ -27,15 +116,24 @@ public final class PostDiscussion {
         JsonElement mutations = find(at(root, "frameworkUpdates"), "mutations");
         if (mutations != null && mutations.isJsonArray()) for (JsonElement m : mutations.getAsJsonArray()) {
             String key = string(at(m, "entityKey"));
-            if (key != null) page.entities.put(key, at(m, "payload"));
+            JsonElement payload = at(m, "payload");
+            if (key != null) page.entities.put(key, payload);
+            String commentKey = string(at(payload, "commentEntityPayload", "key"));
+            if (commentKey != null) page.entities.put(commentKey, payload);
         }
-        page.createParams = params(root, "createCommentParams");
-        page.count = text(at(find(root, "commentsHeaderRenderer"), "countText"));
+        page.header(root);
         JsonElement actions = at(root, "onResponseReceivedEndpoints");
         if (actions == null) actions = at(root, "onResponseReceivedActions");
         if (actions == null) actions = at(root, "continuationContents");
+        if (actions == null) actions = at(root, "onResponseReceivedCommands");
+        if (actions == null) actions = at(root, "contents");
         if (actions == null) throw new IllegalStateException("Missing post discussion");
         page.walk(actions);
+        if (page.rows.isEmpty() && (find(actions, "commentViewModel") != null
+                || find(actions, "commentThreadRenderer") != null || find(actions, "messageRenderer") == null
+                && find(actions, "commentsHeaderRenderer") == null && page.next == null)) {
+            throw new IllegalStateException("Missing comment rows");
+        }
         page.entities.clear();
         return page;
     }
@@ -53,7 +151,7 @@ public final class PostDiscussion {
             for (Map.Entry<String, JsonElement> child : node.getAsJsonObject().entrySet()) {
                 JsonElement item = child.getValue();
                 switch (child.getKey()) {
-                    case "commentThreadRenderer": add(item); break;
+                    case "commentThreadRenderer": case "commentThreadViewModel": add(item); break;
                     case "commentRenderer": case "commentViewModel": add(node); return;
                     case "continuationItemRenderer":
                         next = ChannelClips.token(item);
@@ -73,6 +171,7 @@ public final class PostDiscussion {
         JsonElement model = find(item, "commentViewModel");
         JsonElement entity = entities.get(params(model, "commentKey"));
         JsonElement post = find(entity, "commentEntityPayload");
+        if (post == null) post = find(model, "commentEntityPayload");
         if (legacy != null) {
             row.id = string(at(legacy, "commentId"));
             row.message = text(at(legacy, "contentText"));
@@ -81,8 +180,11 @@ public final class PostDiscussion {
             row.published = text(at(legacy, "publishedTimeText"));
         } else {
             row.id = params(model, "commentId");
+            if (row.id == null) row.id = string(at(post, "properties", "commentId"));
             row.message = text(at(post, "properties", "content"));
+            if (row.message == null) row.message = text(at(model, "contentText"));
             row.author = text(at(post, "author", "displayName"));
+            if (row.author == null) row.author = text(at(model, "authorText"));
             row.avatar = string(at(post, "author", "avatarThumbnailUrl"));
             row.published = text(at(post, "properties", "publishedTime"));
             row.replyCount = text(at(post, "toolbar", "replyCount"));
@@ -90,6 +192,7 @@ public final class PostDiscussion {
         row.replyParams = params(item, "createReplyParams");
         if (row.replyParams == null) row.replyParams = params(entities.get(params(model, "toolbarSurfaceKey")), "createReplyParams");
         JsonElement replies = at(item, "replies");
+        if (replies == null) replies = find(item, "commentRepliesRenderer");
         row.replies = ChannelClips.token(replies);
         row.repliesUseWatch = watchContinuation(replies);
         if (row.replies == null) row.replies = string(at(find(replies, "nextContinuationData"), "continuation"));

@@ -653,10 +653,10 @@ public class MobileChannelActivity extends MobileActivity
 
     @Override
     public void update(VideoGroup group) {
-        receive(group, -1);
+        receive(group, -1, false);
     }
 
-    private void receive(VideoGroup group, int sourceTab) {
+    private void receive(VideoGroup group, int sourceTab, boolean upcoming) {
         if (group == null) {
             return;
         }
@@ -668,6 +668,13 @@ public class MobileChannelActivity extends MobileActivity
             ChannelTabs.Row row = mRows.get(id);
             boolean isNewSection = row == null;
             List<Video> shown = ShortsFilter.withoutShorts(group.getVideos()); // NEWTUBE(shorts)
+            // Linked upcoming and archive pages can both be titled "Live". Preserve the
+            // destination on the incoming cards, even if those pages share a row ID.
+            if (upcoming && shown != null) {
+                for (Video card : shown) {
+                    if (card.videoId != null && !card.isLive && !card.isLiveEnd) card.isUpcoming = true;
+                }
+            }
             boolean content = group.getAction() != VideoGroup.ACTION_REMOVE && group.getAction() != VideoGroup.ACTION_SYNC;
             int shortsDropped = (group.getVideos() != null ? group.getVideos().size() : 0)
                     - (shown != null ? shown.size() : 0);
@@ -734,11 +741,14 @@ public class MobileChannelActivity extends MobileActivity
             if (link.mediaItem == null) continue;
             int tab = ChannelTabs.claimLinkedTab(link, mPresenter.getOpenedChannelId(), mRequestedDestinations);
             if (tab < 0) continue;
+            boolean upcoming = "upcoming".equals(ChannelTabShortcuts.destinationKey(link.title, link.playlistParams));
+            if (upcoming && com.liskovsoft.youtubeapi.service.internal.MediaServiceData.instance()
+                    .isContentHidden(com.liskovsoft.youtubeapi.service.internal.MediaServiceData.CONTENT_UPCOMING_CHANNEL)) continue;
             mTabRequests.add(YouTubeServiceManager.instance().getContentService()
                     .getChannelObserve(link.mediaItem).subscribe(groups -> runOnUiThread(() -> {
                         if (generation != mChannelGeneration || mTornDown) return;
                         for (MediaGroup media : groups) {
-                            if (media != null && media.getMediaItems() != null) receive(VideoGroup.from(media), tab);
+                            if (media != null && media.getMediaItems() != null) receive(VideoGroup.from(media), tab, upcoming);
                         }
                     }), error -> com.liskovsoft.smartyoutubetv2.common.misc.NetPath.log(
                             "channel-tab unavailable tab=" + tab)));
@@ -758,13 +768,12 @@ public class MobileChannelActivity extends MobileActivity
             mSections.put(shorts.id, shorts);
         }
         for (Video video : mStreams.source) {
-            tabs.items(ChannelTabs.STREAMS).put(video.videoId, video);
+            tabs.addStream(video);
         }
         addTab(tabs, previous, ChannelTabs.STREAMS, R.string.mobile_channel_tab_streams, landed, dropped);
         Section streams = mSections.get(ChannelTabs.STREAMS);
         if (streams != null) {
-            streams.videos.sort(java.util.Comparator.comparingInt(video ->
-                    video.isUpcoming ? 0 : video.isLive ? 1 : 2));
+            ChannelTabs.orderStreams(streams.videos);
             mStreams.submit(streams.videos);
         }
         addTab(tabs, previous, ChannelTabs.PLAYLISTS, R.string.mobile_channel_tab_playlists, landed, dropped);

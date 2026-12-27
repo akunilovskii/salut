@@ -1191,7 +1191,7 @@ public class MobilePlaybackActivity extends MobileActivity
      * Landscape: hide the content and let the video fill the whole screen (PLAYER POLISH immersive).
      */
     private void applyWatchLayoutForOrientation(int orientation) {
-        if (!mIsInPip && mChannelShorts != null) mChannelShorts.setVisibility(View.VISIBLE);
+        if (!mIsInPip && !mShortComments && mChannelShorts != null) mChannelShorts.setVisibility(View.VISIBLE);
         if (mVideoArea == null) {
             return;
         }
@@ -2052,12 +2052,28 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private ChannelShortsOverlay mChannelShorts;
+    private boolean mShortComments;
+
+    private void openShortComments() {
+        if (mCommentsKey == null || mCommentsPanel == null || mChannelShorts == null) return;
+        mShortComments = true;
+        mChannelShorts.setVisibility(View.GONE);
+        setLayoutOverride(Configuration.ORIENTATION_PORTRAIT);
+        onCommentsEntryClicked();
+        if (!mCommentsPanel.isOpen()) restoreShort();
+    }
+
+    private void restoreShort() {
+        mShortComments = false;
+        if (mChannelShorts != null) setLayoutOverride(Configuration.ORIENTATION_LANDSCAPE);
+    }
 
     private void bindChannelShort(Video video, SourcePlaybackLaunch.Snapshot source) {
         if (source == null && mChannelShorts == null) return;
         if (source == null && mChannelShorts.bind(video)) return;
         ViewGroup content = findViewById(android.R.id.content);
         if (mChannelShorts != null) {
+            mShortComments = false;
             content.removeView(mChannelShorts);
             mChannelShorts = null;
             setLayoutOverride(Configuration.ORIENTATION_UNDEFINED);
@@ -2067,7 +2083,7 @@ public class MobilePlaybackActivity extends MobileActivity
         hideControls();
         mChannelShorts = new ChannelShortsOverlay(this, source.videos,
                 next -> mPresenter.openVideo(next), this::togglePlayPause, this::handleBack,
-                mWatchLike, mWatchDislike, mWatchShare);
+                mWatchLike, mWatchDislike, mWatchShare, mWatchSave, this::openShortComments);
         mChannelShorts.bind(video);
         mChannelShorts.setVisibility(mIsInPip || mPipEnterPending ? View.GONE : View.VISIBLE);
         content.addView(mChannelShorts, -1, -1);
@@ -7950,6 +7966,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         @Override
         public void onCommentsPanelShown(boolean shown) {
+            if (!shown && mShortComments && !mCommentsPanel.isOpen()) restoreShort();
             // The page under the panel is covered: keep TalkBack off it (the video stays reachable).
             if (mWatchScroll != null) {
                 mWatchScroll.setImportantForAccessibility(shown
@@ -8151,6 +8168,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         // New video: clear comments/chat availability and any buffered chat until metadata returns.
         mCommentsKey = null;
+        if (mChannelShorts != null) mChannelShorts.commentsAvailable(false);
         mLiveChatKey = null;
         if (mWatchCommentsEntry != null) {
             mWatchCommentsEntry.setVisibility(View.VISIBLE); // reserved; see above
@@ -8324,6 +8342,7 @@ public class MobilePlaybackActivity extends MobileActivity
             // Comments / live-chat availability. A non-null comments key = comments enabled; a
             // non-null live-chat key = live stream. Reuse the same keys the TV controllers use.
             mCommentsKey = metadata.getCommentsKey();
+            if (mChannelShorts != null) mChannelShorts.commentsAvailable(mCommentsKey != null);
             mLiveChatKey = metadata.getLiveChatKey();
             if (mWatchCommentsEntry != null) {
                 mWatchCommentsEntry.setVisibility(mCommentsKey != null ? View.VISIBLE : View.GONE);

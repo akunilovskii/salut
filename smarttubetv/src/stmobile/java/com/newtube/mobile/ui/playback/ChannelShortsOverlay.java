@@ -11,11 +11,12 @@ import java.util.function.Consumer;
 /** Gesture surface on the existing player, only for the explicit channel Shorts handoff. */
 final class ChannelShortsOverlay extends FrameLayout {
     private final TextView caption;
+    private final ImageButton comments;
     private final List<Video> videos;
     private int current;
 
     ChannelShortsOverlay(MobilePlaybackActivity host, List<Video> videos, Consumer<Video> play,
-                         Runnable pause, Runnable back, View like, View dislike, View share) {
+                         Runnable pause, Runnable back, View like, View dislike, View share, View save, Runnable discussion) {
         super(host);
         this.videos = videos;
         setClickable(true);
@@ -55,12 +56,20 @@ final class ChannelShortsOverlay extends FrameLayout {
         rail.addView(button(R.drawable.ic_watch_thumb_up_outline, R.string.mobile_watch_like, like::performClick));
         rail.addView(button(R.drawable.ic_watch_thumb_down_outline, R.string.mobile_watch_dislike, dislike::performClick));
         rail.addView(button(R.drawable.ic_watch_share, R.string.mobile_watch_share, share::performClick));
+        comments = button(R.drawable.ic_watch_comment, R.string.posts_comments, discussion);
+        comments.setVisibility(GONE);
+        rail.addView(comments);
+        rail.addView(button(R.drawable.ic_player_playlist_add, R.string.mobile_watch_save, save::performClick));
         LayoutParams actions = new LayoutParams(-2, -2, Gravity.END | Gravity.BOTTOM);
         actions.setMargins(0, 0, dp(8), dp(92));
         addView(rail, actions);
         LayoutParams close = new LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.START);
         close.topMargin = dp(36);
         addView(button(R.drawable.ic_mobile_back_arrow, R.string.channel_dismiss, back), close);
+    }
+
+    void commentsAvailable(boolean available) {
+        comments.setVisibility(available ? VISIBLE : GONE);
     }
 
     boolean bind(Video video) {

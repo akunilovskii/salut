@@ -31,7 +31,7 @@ public final class PostCommentsSheet {
     private final Rows adapter = new Rows();
     private final List<Row> rows = new ArrayList<>();
     private String count, next, createParams;
-    private boolean newest, nextUsesWatch;
+    private boolean newest, nextUsesWatch, publicOnly;
     private Row parent;
     private Disposable read, write;
     private CommentComposer composer;
@@ -143,7 +143,9 @@ public final class PostCommentsSheet {
         status.setText(R.string.channel_loading);
         status.setOnClickListener(null);
         boolean order = newest;
-        read = Single.fromCallable(() -> PostActions.comments(channel, post, order, cursor, watch))
+        boolean anonymous = publicOnly;
+        read = Single.fromCallable(() -> PostActions.comments(channel, post, order, cursor, watch, anonymous,
+                        com.liskovsoft.smartyoutubetv2.tv.BuildConfig.DEBUG))
                 .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
                 .subscribe(page -> {
                     read = null;
@@ -152,7 +154,13 @@ public final class PostCommentsSheet {
                         if (page.count != null) count = page.count;
                         updateTitle();
                     }
-                    String params = parent == null ? createParams : parent.replyParams;
+                    if (page.readOnly && !publicOnly) {
+                        publicOnly = true;
+                        createParams = null;
+                        for (Row row : rows) row.replyParams = null;
+                        adapter.notifyDataSetChanged();
+                    }
+                    String params = publicOnly ? null : parent == null ? createParams : parent.replyParams;
                     compose.setVisibility(params == null ? View.GONE : View.VISIBLE);
                     compose.setText(parent == null ? R.string.mobile_comments_add_hint : R.string.mobile_comments_reply_hint);
                     compose.setOnClickListener(v -> edit(params, parent != null));
@@ -171,6 +179,7 @@ public final class PostCommentsSheet {
     }
 
     private void edit(String params, boolean reply) {
+        if (publicOnly) return;
         if (!YouTubeSignInService.instance().isSigned()) {
             Toast.makeText(host, R.string.channel_signin, Toast.LENGTH_SHORT).show();
             return;

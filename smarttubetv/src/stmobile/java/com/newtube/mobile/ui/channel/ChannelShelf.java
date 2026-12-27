@@ -69,10 +69,8 @@ final class ChannelShelf extends RecyclerView.Adapter<ChannelShelf.Holder> {
             }
             root.addView(bar);
         }
-        discoveryRetry = shorts ? host.findViewById(R.id.channel_shorts_retry) : null;
-        if (discoveryRetry != null) {
-            discoveryRetry.setOnClickListener(v -> load(null, 0, true));
-        }
+        discoveryRetry = host.findViewById(shorts ? R.id.channel_shorts_retry : R.id.channel_streams_retry);
+        discoveryRetry.setOnClickListener(v -> load(null, 0, true));
         retry = label(14);
         retry.setGravity(Gravity.CENTER);
         retry.setText(R.string.channel_shelf_retry);
@@ -99,7 +97,7 @@ final class ChannelShelf extends RecyclerView.Adapter<ChannelShelf.Holder> {
     void reset(String id) {
         dispose();
         channel = id;
-        if (discoveryRetry != null) discoveryRetry.setVisibility(View.GONE);
+        discoveryRetry.setVisibility(View.GONE);
         author = next = null;
         retry.setVisibility(View.GONE);
         selected = 0;
@@ -137,7 +135,7 @@ final class ChannelShelf extends RecyclerView.Adapter<ChannelShelf.Holder> {
     private void load(String token, int order, boolean replace) {
         if (request != null && !request.isDisposed()) return;
         retry.setVisibility(View.GONE);
-        if (discoveryRetry != null) discoveryRetry.setVisibility(View.GONE);
+        discoveryRetry.setVisibility(View.GONE);
         String id = channel;
         request = Single.fromCallable(() -> PostsSource.clips(id, shorts, token))
                 .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
@@ -184,7 +182,7 @@ final class ChannelShelf extends RecyclerView.Adapter<ChannelShelf.Holder> {
                     changed.run();
                 }, error -> {
                     request = null;
-                    if (discoveryRetry != null && source.isEmpty() && token == null) {
+                    if (source.isEmpty() && token == null) {
                         discoveryRetry.setVisibility(View.VISIBLE);
                     } else {
                         retryNative(() -> load(token, order, replace));
