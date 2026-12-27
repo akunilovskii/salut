@@ -65,6 +65,19 @@ final class ChannelHeaderController {
     }
 
     void bindChannel(Video video, String channelId, CharSequence fallbackTitle) {
+        if (channel != null) {
+            destroy();
+            profile = null;
+            subscribed = statusKnown = false;
+            subscription.unknown();
+            subscribe.setEnabled(false);
+            setText(R.id.channel_header_handle, null);
+            setText(R.id.channel_header_counts, null);
+            setText(R.id.channel_header_description, null);
+            root.findViewById(R.id.channel_header_verified).setVisibility(View.GONE);
+            root.findViewById(R.id.channel_header_links).setVisibility(View.GONE);
+            image(R.id.channel_header_banner, null, false);
+        }
         reference = video != null && video.hasVideo() ? video : null;
         channel = video != null ? Video.from(video) : new Video();
         if (channel.channelId == null) channel.channelId = channelId;

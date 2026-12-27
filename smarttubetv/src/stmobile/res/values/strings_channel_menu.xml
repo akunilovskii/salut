@@ -38,6 +38,7 @@
     <string name="channel_oldest">Oldest</string>
     <string name="channel_soon">Upcoming</string>
     <string name="channel_live_now">LIVE</string>
+    <string name="channel_shorts_retry">Couldn’t load Shorts. Retry</string>
     <string name="channel_shelf_retry">Load failed. Retry</string>
     <string name="channel_signin">Sign in to vote or comment</string>
     <string name="channel_write_error">Could not confirm the action. Refresh the feed.</string>

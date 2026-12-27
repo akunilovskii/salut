@@ -78,6 +78,12 @@ public class MobileChannelActivity extends MobileActivity
     }
 
     private ChannelPresenter mPresenter;
+    private String mHeaderChannelId;
+
+    private void bindChannelHeader(String id) {
+        mHeaderChannelId = id;
+        mHeader.bindChannel(mPresenter.getChannel(), id, mTitleView.getText());
+    }
     private ChannelHeaderController mHeader;
     private ChannelVideoSearch mChannelSearch;
 
@@ -153,7 +159,7 @@ public class MobileChannelActivity extends MobileActivity
         applyChannelTitle();
 
         mHeader = new ChannelHeaderController(this, findViewById(R.id.mobile_channel_header));
-        mHeader.bindChannel(mPresenter.getChannel(), mPresenter.getChannelId(), mTitleView.getText());
+        bindChannelHeader(mPresenter.getOpenedChannelId());
         com.google.android.material.appbar.AppBarLayout appBar = findViewById(R.id.mobile_channel_appbar);
         ChannelTitleFade.bind(mTitleView, appBar);
 
@@ -821,18 +827,21 @@ public class MobileChannelActivity extends MobileActivity
             mRows.clear();
             mPickedTab = false;
             mSections.clear();
-            mShorts.reset(mPresenter.getOpenedChannelId());
-            mStreams.reset(mPresenter.getOpenedChannelId());
-            mPosts.reset(mPresenter.getOpenedChannelId(), mPresenter.isPostsSelected());
+            String id = mPresenter.getOpenedChannelId();
+            boolean switched = !java.util.Objects.equals(id, mHeaderChannelId);
+            mShorts.reset(id);
+            mStreams.reset(id);
+            mPosts.reset(id, mPresenter.isPostsSelected());
             mSwipe.setVisibility(mPosts.selected() ? View.GONE : View.VISIBLE);
             mFilteredEmpty = false;
             mActiveSectionId = -1;
             mLastPaginationTriggerCount = -1;
             mLoadMoreFailedSectionId = -1;
             mPagingSectionId = -1;
-            if (!mSwipe.isRefreshing()) {
+            if (switched || !mSwipe.isRefreshing()) {
                 mRestoreSectionTitle = null; // only a refresh's own clear carries the tab over
-                applyChannelTitle(); // NEWTUBE: another channel opened into this page
+                applyChannelTitle();
+                if (switched) bindChannelHeader(id);
             }
             mSuppressTabCallback = true;
             mTabs.removeAllTabs();

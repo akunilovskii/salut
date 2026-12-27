@@ -231,15 +231,21 @@ public class ChannelPagesLoadFailureTest {
         ChannelPresenter presenter = newChannelPresenter();
         FakeChannelView view = channelView(true);
         presenter.setView(view);
+        Video outgoing = Video.from(mediaItem(null, null, "UC1"));
+        presenter.prepareChannelRows(outgoing);
         presenter.setChannelId("UC1");
         presenter.setPostsSelected(true);
+        view.events.clear();
         view.onClear = () -> {
             assertEquals("UC9", presenter.getOpenedChannelId());
             assertFalse(presenter.isPostsSelected());
         };
-        presenter.prepareChannelRows(Video.from(mediaItem(null, null, "UC9")));
-        assertTrue(view.events.contains("clear"));
-        presenter.updateRows(Collections.singletonList(group("Videos", "k1", "a")));
+        Video incoming = Video.from(mediaItem(null, null, "UC9"));
+        presenter.prepareChannelRows(incoming);
+        presenter.deliverChannelRows(outgoing, Collections.singletonList(group("Old", "k0", "b")));
+        assertEquals(Collections.singletonList("clear"), view.events);
+        presenter.deliverChannelRows(incoming, Collections.singletonList(group("Videos", "k1", "a")));
+        assertTrue(view.events.contains("update"));
 
         assertTrue(presenter.reload(true));
 
