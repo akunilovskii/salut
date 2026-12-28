@@ -548,6 +548,7 @@ public class MobilePlaybackActivity extends MobileActivity
         mPodcastPreferences.registerOnSharedPreferenceChangeListener(mPodcastListener);
         setupControls();
         setupWatchContent();
+        mOpeningShort = SourcePlaybackLaunch.pendingShort(PlaybackPresenter.instance(this).getVideo());
 
         int orientation = layoutOrientation();
         applyWatchLayoutForOrientation(orientation);
@@ -1200,6 +1201,24 @@ public class MobilePlaybackActivity extends MobileActivity
 
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) mVideoArea.getLayoutParams();
 
+        if (inChannelShorts()) {
+            // This is a full-window video surface in either physical orientation.
+            // Only the existing discussion panel needs space below it.
+            mVideoArea.setPinchEnabled(false);
+            lp.height = mShortComments ? inlineBoxHeight(getResources().getDisplayMetrics().widthPixels)
+                    : LinearLayout.LayoutParams.MATCH_PARENT;
+            lp.weight = 0;
+            mVideoArea.setLayoutParams(lp);
+            mWatchScroll.setVisibility(View.GONE);
+            if (mWatchDetails != null) mWatchDetails.setSuspended(true);
+            if (mCommentsPanel != null) mCommentsPanel.setSuspended(!mShortComments);
+            mControlsRoot.animate().cancel();
+            mControlsRoot.setVisibility(View.GONE);
+            mTimeBar.setVisibility(View.GONE);
+            syncShortSurface();
+            return;
+        }
+
         // Pinch-zoom is a fullscreen gesture (the portrait 16:9 box keeps its two-finger touches
         // for nothing - matching YouTube, which only zooms in fullscreen).
         mVideoArea.setPinchEnabled(orientation == Configuration.ORIENTATION_LANDSCAPE);
@@ -1606,11 +1625,12 @@ public class MobilePlaybackActivity extends MobileActivity
             SystemPipBridge.onPipEnded();
         }
         mPipEnterPending = false;
+        syncShortSurface();
         updateSwipeBrightness(); // NEWTUBE(gestures): after an undone PiP entry is cleared above
         if (!mIsInPip && mTimeBar != null && mTimeBar.getVisibility() != View.VISIBLE) {
             // NEWTUBE(seek bar): PiP hid the bar (applyPipVideoOnlyLayout); an entry undone before
             // any mode callback (above) came back without it.
-            mTimeBar.setVisibility(View.VISIBLE);
+            if (!inChannelShorts()) mTimeBar.setVisibility(View.VISIBLE);
             updateSeekBarLine();
         }
         // The PiP exit ended in the fullscreen UI, so it was an expand, not a dismiss.
@@ -2064,7 +2084,104 @@ public class MobilePlaybackActivity extends MobileActivity
         return true;
     }
 
+    private ChannelShortsOverlay mChannelShorts;
+    private boolean mOpeningShort;
+    private int mBeforeShortResize = -1;
+
+    private void syncShortSurface() {
+        if (mChannelShorts == null) return;
+        boolean local = ChannelShortsOverlay.localFullscreen(mShortComments, isCastOverlayShown(), mIsInPip || mPipEnterPending);
+        mChannelShorts.setVisibility(local ? View.VISIBLE : View.GONE);
+        if (mPlayerView == null) return;
+        int mode = ChannelShortsOverlay.resizeMode(local, isVerticalVideo());
+        if (mPlayerView.getResizeMode() != mode) mPlayerView.setResizeMode(mode);
+    }
+    private int mBeforeShortOrientation = ORIENTATION_NONE;
+
+    private void setShortOrientation(boolean active) {
+        if (active && mBeforeShortOrientation == ORIENTATION_NONE) {
+            mBeforeShortOrientation = mIsInPip && mPrePipOrientation != ORIENTATION_NONE
+                    ? mPrePipOrientation : getRequestedOrientation();
+            if (mContainer != null) mContainer.removeCallbacks(mRotationFallback);
+            mOrientationHandBack.disarm();
+            updateOrientationHandBackListener();
+        }
+        if (mBeforeShortOrientation == ORIENTATION_NONE) return;
+        int target = active ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : mBeforeShortOrientation;
+        if (!active) mBeforeShortOrientation = ORIENTATION_NONE;
+        if (mIsInPip) mPrePipOrientation = target;
+        else if (getRequestedOrientation() != target && !isFinishing()) setRequestedOrientation(target);
+    }
+    private boolean mShortComments;
+
+    private boolean inChannelShorts() {
+        return mOpeningShort || mChannelShorts != null;
+    }
+
+    private void applyShortLayout() {
+        if (mIsInPip || mPipEnterPending) return;
+        refreshContentInsets();
+        int orientation = layoutOrientation();
+        applyWatchLayoutForOrientation(orientation);
+        applySystemBarsForOrientation(orientation);
+        updateSeekBarLine();
+    }
+
+    private void openShortComments() {
+        if (mCommentsKey == null || mCommentsPanel == null || mChannelShorts == null) return;
+        mShortComments = true;
+        applyShortLayout();
+        onCommentsEntryClicked();
+        if (!mCommentsPanel.isOpen()) restoreShort();
+    }
+
+    private void restoreShort() {
+        mShortComments = false;
+        if (mChannelShorts != null) applyShortLayout();
+    }
+
+    private void bindChannelShort(Video video, SourcePlaybackLaunch.Snapshot source) {
+        if (source == null && !inChannelShorts()) return;
+        boolean leaving = inChannelShorts();
+        mOpeningShort = false;
+        if (source == null && mChannelShorts != null && mChannelShorts.bind(video)) return;
+        ViewGroup content = findViewById(android.R.id.content);
+        if (mChannelShorts != null) {
+            boolean closePanel = mShortComments;
+            mShortComments = false;
+            content.removeView(mChannelShorts);
+            mChannelShorts = null;
+            if (closePanel && mCommentsPanel != null) mCommentsPanel.closeImmediately();
+        }
+        if (source == null || !source.channelShorts) {
+            if (leaving) {
+                if (mPlayerView != null && mBeforeShortResize != -1) mPlayerView.setResizeMode(mBeforeShortResize);
+                mBeforeShortResize = -1;
+                setShortOrientation(false);
+                if (!mIsInPip && !mPipEnterPending) mTimeBar.setVisibility(View.VISIBLE);
+                applyShortLayout();
+                showControlsInternal(false);
+            }
+            return;
+        }
+        hideControls();
+        if (mBeforeShortResize == -1) mBeforeShortResize = getResizeMode();
+        mChannelShorts = new ChannelShortsOverlay(this, source,
+                next -> mPresenter.openVideo(next), this::togglePlayPause, this::handleBack,
+                mWatchLike, mWatchDislike, mWatchShare, mWatchSave, this::openShortComments);
+        mChannelShorts.bind(video);
+        setShortOrientation(true);
+        syncShortSurface();
+        content.addView(mChannelShorts, -1, -1);
+        applyShortLayout();
+    }
+
     private void handleBack() {
+        if (mChannelShorts != null) {
+            mPresenter.onFinish();
+            finish();
+            return;
+        }
         if (mClosing) {
             return;
         }
@@ -2115,7 +2232,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private void onBackGestureStarted() {
         mBackPreview = false;
-        if (mClosing || !canMinimizeByBack()) {
+        if (inChannelShorts() || mClosing || !canMinimizeByBack()) {
             return;
         }
         beginMinimizeMorph();
@@ -2286,7 +2403,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     protected boolean shouldInsetContentForSystemBars() {
-        return layoutOrientation() != Configuration.ORIENTATION_LANDSCAPE;
+        return !inChannelShorts() && layoutOrientation() != Configuration.ORIENTATION_LANDSCAPE;
     }
 
     /**
@@ -2372,7 +2489,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
         Video video = getVideo();
         boolean casting = mCastOverlay != null && mCastOverlay.getVisibility() == View.VISIBLE;
-        boolean line = !isLandscape() && !mIsInPip && !mPipEnterPending && !casting
+        boolean line = !inChannelShorts() && !isLandscape() && !mIsInPip && !mPipEnterPending && !casting
                 && (video == null || !video.isLive);
         if (line != mTimeBar.isLineWhenHidden()) {
             mTimeBar.setLineWhenHidden(line);
@@ -2496,9 +2613,9 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void applySystemBarsForOrientation(int orientation) {
-        MobileSheets.setPlayerShown(!mIsStopped && !mIsInPip,
-                orientation == Configuration.ORIENTATION_LANDSCAPE);
-        if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        boolean immersive = inChannelShorts() || orientation == Configuration.ORIENTATION_LANDSCAPE;
+        MobileSheets.setPlayerShown(!mIsStopped && !mIsInPip, immersive);
+        if (immersive) {
             applyDisplayCutoutMode(true);
             // Immersive full-bleed video (PLAYER POLISH behaviour).
             applyImmersiveSystemBars();
@@ -2616,6 +2733,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void applyPortraitVideoHeight(int width) {
+        if (inChannelShorts()) return;
         if (mVideoArea == null || width <= 0) {
             return;
         }
@@ -2702,7 +2820,7 @@ public class MobilePlaybackActivity extends MobileActivity
             applyWatchLayoutForOrientation(orientation);
             applySystemBarsForOrientation(orientation);
             if (mTimeBar != null) {
-                mTimeBar.setVisibility(View.VISIBLE);
+                if (!inChannelShorts()) mTimeBar.setVisibility(View.VISIBLE);
             }
             showControlsInternal(false);
             logPip("enter-refused-restored");
@@ -2718,6 +2836,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** Video-only window: what PiP shows. Idempotent; onPictureInPictureModeChanged exit undoes it. */
     private void applyPipVideoOnlyLayout() {
+        if (mChannelShorts != null) {
+            mChannelShorts.setVisibility(View.GONE);
+            if (mPlayerView != null) mPlayerView.setResizeMode(RESIZE_MODE_DEFAULT);
+        }
         cancelAutoHide();
         hideControls();
         // NEWTUBE(hold-speed): a hold does not follow the video into PiP (no touch ends it there).
@@ -3038,7 +3160,7 @@ public class MobilePlaybackActivity extends MobileActivity
             applySystemBarsForOrientation(orientation);
             updatePlayPauseIcon();
             if (mTimeBar != null) {
-                mTimeBar.setVisibility(View.VISIBLE);
+                if (!inChannelShorts()) mTimeBar.setVisibility(View.VISIBLE);
                 updateSeekBarLine();
             }
             if (mControlsRoot != null) {
@@ -3077,6 +3199,7 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         final int restore = mPrePipOrientation;
+        final boolean restoringShort = inChannelShorts();
         mPrePipOrientation = ORIENTATION_NONE;
 
         if (mVideoArea == null) {
@@ -3084,7 +3207,8 @@ public class MobilePlaybackActivity extends MobileActivity
             return;
         }
         mVideoArea.post(() -> {
-            // A second PiP entry (or a finish) may have overtaken this post.
+            // The playback source may also change before this post runs.
+            if (restoringShort != inChannelShorts()) return;
             if (mIsInPip || isFinishing()) {
                 return;
             }
@@ -3533,6 +3657,8 @@ public class MobilePlaybackActivity extends MobileActivity
                     target != null ? target.getName() : ""));
         }
         mCastOverlay.setVisibility(View.VISIBLE);
+        if (mShortComments && mCommentsPanel != null) mCommentsPanel.closeImmediately();
+        syncShortSurface();
         cancelHoldSpeed();
         updateSeekBarLine(); // the TV plays it now: no local progress line under the overlay
         hideControls();
@@ -3547,6 +3673,7 @@ public class MobilePlaybackActivity extends MobileActivity
         Utils.removeCallbacks(mCastProgressRunnable);
         if (mCastOverlay != null) {
             mCastOverlay.setVisibility(View.GONE);
+            syncShortSurface();
         }
         updateSeekBarLine();
     }
@@ -3868,7 +3995,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void showControlsInternal(boolean animate) {
-        if (mIsInPip) {
+        if (mIsInPip || inChannelShorts()) {
             return;
         }
         mControlsVisible = true;
@@ -4146,6 +4273,10 @@ public class MobilePlaybackActivity extends MobileActivity
             return;
         }
         mVideoShapePending = false;
+        if (inChannelShorts()) {
+            syncShortSurface();
+            return;
+        }
         boolean upright = mLayoutOverride == Configuration.ORIENTATION_LANDSCAPE
                 && getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
         if (!upright || isVerticalVideo() || mIsInPip || mPipEnterPending || isFinishing()
@@ -5049,6 +5180,7 @@ public class MobilePlaybackActivity extends MobileActivity
             // An unknown size keeps the last one, as the content frame does (DoubleTapPlayerViewImpl).
             if (videoSize.width > 0 && videoSize.height > 0) {
                 mVideoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height;
+                syncShortSurface();
                 applyControlsInsets();
             }
         }
@@ -8118,6 +8250,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         @Override
         public void onCommentsPanelShown(boolean shown) {
+            if (!shown && mShortComments && !mCommentsPanel.isOpen()) restoreShort();
             // The page under the panel is covered: keep TalkBack off it (the video stays reachable).
             if (mWatchScroll != null) {
                 mWatchScroll.setImportantForAccessibility(shown
@@ -8319,6 +8452,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         // New video: clear comments/chat availability and any buffered chat until metadata returns.
         mCommentsKey = null;
+        if (mChannelShorts != null) mChannelShorts.commentsAvailable(false);
         mLiveChatKey = null;
         if (mWatchCommentsEntry != null) {
             mWatchCommentsEntry.setVisibility(View.VISIBLE); // reserved; see above
@@ -8492,6 +8626,7 @@ public class MobilePlaybackActivity extends MobileActivity
             // Comments / live-chat availability. A non-null comments key = comments enabled; a
             // non-null live-chat key = live stream. Reuse the same keys the TV controllers use.
             mCommentsKey = metadata.getCommentsKey();
+            if (mChannelShorts != null) mChannelShorts.commentsAvailable(mCommentsKey != null);
             mLiveChatKey = metadata.getLiveChatKey();
             if (mWatchCommentsEntry != null) {
                 mWatchCommentsEntry.setVisibility(mCommentsKey != null ? View.VISIBLE : View.GONE);
@@ -8709,8 +8844,10 @@ public class MobilePlaybackActivity extends MobileActivity
             Intent intent = new Intent(Intent.ACTION_VIEW, url);
             if (WatchDescriptionText.isYouTubeAppLink(url)) {
                 if (IntentExtractor.extractChannelPosts(intent) != null) {
-                    android.widget.Toast.makeText(MobilePlaybackActivity.this, R.string.channel_posts_unavailable,
-                            android.widget.Toast.LENGTH_LONG).show();
+                    MiniPlayerBridge.prepareNavigation(MobilePlaybackActivity.this);
+                    ChannelPresenter presenter = ChannelPresenter.instance(MobilePlaybackActivity.this);
+                    presenter.setChannel(null);
+                    presenter.openChannel(IntentExtractor.extractChannelId(intent), true);
                     return;
                 }
                 String channelId = IntentExtractor.extractChannelId(intent);
@@ -9760,6 +9897,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     public void setResizeMode(int mode) {
+        if (mChannelShorts != null) {
+            syncShortSurface();
+            return;
+        }
         if (mPlayerView != null) {
             mPlayerView.setResizeMode(mode);
         }
@@ -9819,6 +9960,8 @@ public class MobilePlaybackActivity extends MobileActivity
         }
 
         SourcePlaybackLaunch.Snapshot source = SourcePlaybackLaunch.takeSource(item);
+        bindChannelShort(item, source);
+        if (source != null && source.channelShorts) source = null;
 
         // Same keep-last-known-good rule as bindWatchVideo: a same-video rebind with an empty
         // title (bare error-reload Video) must not blank the controls title.
@@ -9832,6 +9975,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 }
             }
             mVideoShapePending = true; // NEWTUBE(issue #69): known again at its first frame
+            syncShortSurface();
             showPlaybackNotice(null);
             cancelHoldSpeed();
             // NEWTUBE(gestures): a drag held across an autoplay would have seeked the new video to

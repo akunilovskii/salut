@@ -14,22 +14,34 @@ import java.util.Set;
 final class ChannelTabs {
     static final int VIDEOS = 0;
     static final int STREAMS = 1;
-    // Posts needs its own native data source and renderer before it can be offered.
+    static final int SHORTS = 4;
     static final int PLAYLISTS = 3;
+
+    void addStream(Video card) {
+        Video prior = streams.get(card.videoId);
+        if (prior == null || card.isLive || card.isUpcoming || (!prior.isLive && !prior.isUpcoming)) {
+            streams.put(card.videoId, card);
+        }
+    }
+
+    static void orderStreams(List<Video> cards) {
+        cards.sort(java.util.Comparator.comparingInt(v -> v.isLive || v.isUpcoming ? 0 : 1));
+    }
 
     static final class Row {
         final String title;
         final List<Video> cards = new java.util.ArrayList<>();
         VideoGroup group;
         String playlist;
-        boolean streams;
+        boolean streams, upcoming;
 
         Row(String title, MediaGroup media) {
             this.title = title;
             String params = media != null ? media.getParams() : null;
             String key = ChannelTabShortcuts.destinationKey(title, params);
             if (key.startsWith("params:")) key = ChannelTabShortcuts.destinationKey(title, null);
-            streams = "live".equals(key) || "past-live".equals(key)
+            upcoming = "upcoming".equals(key);
+            streams = upcoming || "live".equals(key) || "past-live".equals(key)
                     || (media != null && media.getType() == MediaGroup.TYPE_LIVE);
             if (media != null) {
                 playlist = media.getShelfPlaylistId();
@@ -53,6 +65,7 @@ final class ChannelTabs {
         switch (destination) {
             case "videos": tab = VIDEOS; break;
             case "live":
+            case "upcoming":
             case "past-live": tab = STREAMS; break;
             case "playlists": tab = PLAYLISTS; break;
             default: return -1;
@@ -116,7 +129,8 @@ final class ChannelTabs {
                 page(PLAYLISTS, row.group);
             } else if (card.videoId != null) {
                 if (row.streams || card.isLive || card.isLiveEnd || card.isUpcoming) {
-                    streams.putIfAbsent(card.videoId, card);
+                    if (row.upcoming && !card.isLive && !card.isLiveEnd) card.isUpcoming = true;
+                    addStream(card);
                     videos.remove(card.videoId);
                     page(STREAMS, row.group);
                 } else {
