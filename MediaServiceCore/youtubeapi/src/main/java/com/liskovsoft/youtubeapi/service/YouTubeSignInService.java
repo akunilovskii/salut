@@ -14,6 +14,8 @@ import com.liskovsoft.googlecommon.common.models.auth.AccessToken;
 import com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper;
 import com.liskovsoft.googlecommon.service.oauth.YouTubeAccount;
 import com.liskovsoft.youtubeapi.service.internal.YouTubeAccountManager;
+import io.reactivex.rxjava3.core.Completable;
+import io.reactivex.rxjava3.subjects.CompletableSubject;
 import io.reactivex.rxjava3.core.Observable;
 
 import java.util.List;
@@ -24,6 +26,7 @@ public class YouTubeSignInService implements SignInService {
     private static final long TOKEN_REFRESH_PERIOD_MS = 60 * 60 * 1_000; // NOTE: auth token max lifetime is 60 min
     private static final String AUTH_CACHE_DELIM = "|-|";
     private static YouTubeSignInService sInstance;
+    private final CompletableSubject mAccountsRestored = CompletableSubject.create();
     private final YouTubeAccountManager mAccountManager;
     private String mCachedAuthorizationHeader;
     private long mCacheUpdateTime;
@@ -56,7 +59,13 @@ public class YouTubeSignInService implements SignInService {
         mAccountManager = YouTubeAccountManager.instance(this);
 
         GlobalPreferences.setOnInit(() -> {
-            mAccountManager.init();
+            try {
+                mAccountManager.init();
+            } catch (RuntimeException error) {
+                mAccountsRestored.onError(new IllegalStateException("Account restore failed"));
+                return;
+            }
+            mAccountsRestored.onComplete();
             try {
                 updateAuthHeadersIfNeeded();
             } catch (Exception e) {
@@ -66,7 +75,12 @@ public class YouTubeSignInService implements SignInService {
         });
     }
 
-    public static YouTubeSignInService instance() {
+    /** Replays completion of the local account read, independent of network refresh. */
+    public Completable accountsRestored() {
+        return mAccountsRestored.hide();
+    }
+
+    public static synchronized YouTubeSignInService instance() {
         if (sInstance == null) {
             sInstance = new YouTubeSignInService();
         }

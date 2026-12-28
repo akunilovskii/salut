@@ -1,0 +1,9 @@
+<resources>
+    <!-- NoDisplay requires finish before onResume, even while accounts are restoring. -->
+    <style name="Theme.NewTube.PlaylistShortcut" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+</resources>

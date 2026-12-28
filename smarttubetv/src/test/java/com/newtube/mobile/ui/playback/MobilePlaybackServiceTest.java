@@ -42,6 +42,7 @@ public class MobilePlaybackServiceTest {
                         case "getPlaybackState": return state;
                         case "getPlayWhenReady": return playWhenReady;
                         case "isPlaying": return state == Player.STATE_READY && playWhenReady;
+                        case "play": playWhenReady = true; return null;
                         case "pause": playWhenReady = false; return null;
                         case "stop": state = Player.STATE_IDLE; return null;
                         default: throw new AssertionError(method.getName());
@@ -124,6 +125,58 @@ public class MobilePlaybackServiceTest {
         state = Player.STATE_IDLE;
         post(true);
         service.handleNotificationCancelled(false);
+        assertFalse(service.hasActivePlaybackNotification());
+    }
+
+    @Test public void repeatShortcutResumesOnlyWhenPausedAndClearsStartupTimeout() {
+        post(true);
+        assertTrue(service.beginShortcut(null));
+        service.resumeShortcut();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(
+                MobilePlaybackService.FOREGROUND_RECOVERY_LIMIT_MS));
+        assertTrue(service.hasActivePlaybackNotification());
+        playWhenReady = false;
+        post(false);
+        assertTrue(service.beginShortcut(null));
+        service.resumeShortcut();
+        assertTrue(playWhenReady);
+        assertTrue(service.hasActivePlaybackNotification());
+    }
+
+    @Test public void oldSourceCannotConsumeTheLookupGrantBeforeHandoff() {
+        post(true);
+        assertTrue(service.beginShortcut(null));
+        service.holdShortcutLookup(() -> { throw new AssertionError("lost lookup"); });
+        post(true); // A is still playing.
+        state = Player.STATE_ENDED;
+        service.handleNotificationCancelled(false);
+        assertTrue(service.hasActivePlaybackNotification());
+        state = Player.STATE_READY;
+        post(true); // A advanced to the next item.
+        playWhenReady = false;
+        post(false);
+        assertTrue(service.hasActivePlaybackNotification());
+        service.finishShortcutLookup();
+        state = Player.STATE_BUFFERING;
+        playWhenReady = true;
+        post(true);
+        playWhenReady = false;
+        post(false);
+        assertFalse(service.hasActivePlaybackNotification());
+    }
+
+    @Test public void lookupExpiryDiscardsLateResultWithoutStoppingOldPlayback() {
+        post(true);
+        boolean[] cancelled = {false};
+        assertTrue(service.beginShortcut(null));
+        service.holdShortcutLookup(() -> cancelled[0] = true);
+        post(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(
+                MobilePlaybackService.FOREGROUND_RECOVERY_LIMIT_MS));
+        assertTrue(cancelled[0]);
+        assertTrue(service.hasActivePlaybackNotification());
+        playWhenReady = false;
+        post(false);
         assertFalse(service.hasActivePlaybackNotification());
     }
 

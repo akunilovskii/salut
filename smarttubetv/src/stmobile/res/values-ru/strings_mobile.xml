@@ -469,4 +469,10 @@
         <item quantity="many">%s просмотров</item>
         <item quantity="other">%s просмотра</item>
     </plurals>
+    <string name="mobile_pin_playlist">Добавить на главный экран</string>
+    <string name="mobile_pin_account">Выберите аккаунт, в котором создан ярлык</string>
+    <string name="mobile_pin_failed">Не удалось добавить ярлык</string>
+    <string name="mobile_pin_empty">Плейлист недоступен или пуст</string>
+    <string name="mobile_pin_error">Не удалось начать воспроизведение плейлиста</string>
+    <string name="mobile_pin_loading">Загрузка плейлиста…</string>
 </resources>

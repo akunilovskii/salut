@@ -40,6 +40,13 @@ public class VideoStateControllerPositionTest {
     private VideoStateService states;
     private VideoStateController controller;
     private long positionMs;
+    private long savedPositionMs;
+
+    @Test public void playlistCheckpointUsesAppliedTimestampImmediately() {
+        video.pendingPosMs = 12345;
+        controller.onVideoLoaded(video);
+        assertEquals(12345, savedPositionMs);
+    }
     private final long durationMs = 600_000;
     private float restoredVolume;
     private float restoredPitch;
@@ -64,6 +71,13 @@ public class VideoStateControllerPositionTest {
                 PlaybackView.class.getClassLoader(), new Class<?>[] {PlaybackView.class},
                 (proxy, method, args) -> {
                     switch (method.getName()) {
+                        case "hasSourcePlaylist": return true;
+                        case "containsMedia": return true;
+                        case "getHistoryPositionMs": return positionMs;
+                        case "saveSourceProgress":
+                            assertSame(video, args[0]);
+                            savedPositionMs = (long) args[1];
+                            return null;
                         case "getVideo": return video;
                         case "getDurationMs": return durationMs;
                         case "getPositionMs": return positionMs;

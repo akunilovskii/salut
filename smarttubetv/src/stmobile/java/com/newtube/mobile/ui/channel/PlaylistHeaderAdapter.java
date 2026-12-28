@@ -223,6 +223,9 @@ public class PlaylistHeaderAdapter extends RecyclerView.Adapter<PlaylistHeaderAd
             }
 
             String firstCover = coverUrls.isEmpty() ? playlist.getCardImageUrl() : coverUrls.get(0);
+            com.newtube.mobile.ui.playback.PlaylistShortcut.bind(
+                    itemView.findViewById(R.id.mobile_playlist_pin), playlist,
+                    TextUtils.isEmpty(firstCover) ? playlist.getCardImageUrl() : firstCover);
             bindCovers(coverUrls.isEmpty() ? Collections.singletonList(firstCover) : coverUrls);
         }
 
