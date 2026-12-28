@@ -109,7 +109,7 @@ public final class ChannelProfileParser {
         return value != null && !value.isJsonNull() ? value : null;
     }
 
-    private static JsonElement find(JsonElement root, String key) {
+    static JsonElement find(JsonElement root, String key) {
         if (root == null || root.isJsonNull()) return null;
         if (root.isJsonObject()) {
             if (root.getAsJsonObject().has(key)) return root.getAsJsonObject().get(key);
@@ -124,18 +124,19 @@ public final class ChannelProfileParser {
         return null;
     }
 
-    private static String image(JsonElement root) {
+    static String image(JsonElement root) {
         JsonElement images = find(root, "sources");
         if (images == null) images = find(root, "thumbnails");
         String result = null;
         if (images != null && images.isJsonArray()) for (JsonElement image : images.getAsJsonArray()) {
             String url = string(at(image, "url"));
+            if (url != null && url.startsWith("//")) url = "https:" + url;
             if (url != null && url.startsWith("https://")) result = url;
         }
         return result;
     }
 
-    private static String text(JsonElement value) {
+    static String text(JsonElement value) {
         String direct = string(value);
         if (direct != null) return direct;
         String content = first(string(at(value, "content")), string(at(value, "simpleText")));
@@ -149,7 +150,7 @@ public final class ChannelProfileParser {
         return result.length() == 0 ? null : result.toString();
     }
 
-    private static String string(JsonElement value) {
+    static String string(JsonElement value) {
         return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
                 ? value.getAsString() : null;
     }

@@ -264,6 +264,11 @@ public final class MobileSnackbar {
         });
     }
 
+    public static void showInDialog(Activity activity, View content, int textRes) {
+        if (content == null || !content.isAttachedToWindow()) return;
+        configureNotice(activity, content, activity.getString(textRes), null, null, NOTICE_DURATION_MS, null).show();
+    }
+
     public static void show(Context context, int textRes) {
         show(context, context.getString(textRes), null, null);
     }
