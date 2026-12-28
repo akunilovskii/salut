@@ -432,11 +432,13 @@ public class PlaybackPresenter extends BasePresenter<PlaybackView> implements Pl
 
     @Override
     public boolean onPreviousClicked() {
+        if (getView() != null) getView().onExplicitVideoSelection();
         return chainProcess(PlayerEventListener::onPreviousClicked);
     }
 
     @Override
     public boolean onNextClicked() {
+        if (getView() != null) getView().onExplicitVideoSelection();
         return chainProcess(PlayerEventListener::onNextClicked);
     }
 
