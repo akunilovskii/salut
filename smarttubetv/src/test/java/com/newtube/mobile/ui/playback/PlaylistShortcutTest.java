@@ -10,6 +10,12 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 
+import com.liskovsoft.googlecommon.service.oauth.YouTubeAccount;
+import com.liskovsoft.sharedutils.locale.LocaleUpdater;
+import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
+import com.liskovsoft.youtubeapi.service.YouTubeSignInService;
+import com.liskovsoft.youtubeapi.service.internal.YouTubeAccountManager;
+import com.newtube.mobile.subscriptions.SubscriptionSeenStore;
 import com.liskovsoft.mediaserviceinterfaces.ContentService;
 import com.liskovsoft.mediaserviceinterfaces.SignInService;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
@@ -32,6 +38,7 @@ import org.robolectric.annotation.Implementation;
 import org.robolectric.annotation.Implements;
 import org.robolectric.annotation.ConscryptMode;
 import org.robolectric.shadows.ShadowChoreographer;
+import org.robolectric.shadows.ShadowToast;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.lang.reflect.Proxy;
@@ -119,15 +126,141 @@ public class PlaylistShortcutTest {
         }
     }
 
-    @Test @Config(shadows = OfflinePlaylists.class)
+    // Control only the background callback and the serialized account fixture. The real
+    // sign-in service and account manager publish the selection through their startup path.
+    @Implements(value = GlobalPreferences.class, isInAndroidSdk = false)
+    public static class DeferredPreferences {
+        static Runnable restore;
+        static String data;
+        static boolean fail;
+
+        @Implementation protected static void setOnInit(Runnable callback) {
+            if (restore == null) restore = callback;
+        }
+
+        @Implementation protected String getMediaServiceAccountData() {
+            if (fail) throw new IllegalStateException();
+            return data;
+        }
+    }
+
+    @Implements(value = YouTubeAccount.class, isInAndroidSdk = false)
+    public static class LocalAccount {
+        @Implementation protected static YouTubeAccount from(String name) {
+            YouTubeAccount owner = new YouTubeAccount();
+            ReflectionHelpers.setField(owner, "mName", name);
+            owner.setSelected(true);
+            return owner;
+        }
+    }
+
+    @Implements(value = YouTubeSignInService.class, isInAndroidSdk = false)
+    public static class OfflineSignIn {
+        @Implementation protected void updateAuthHeadersIfNeeded() { }
+    }
+
+    private ActivityController<PlaylistShortcutActivity> coldEntry(String selected) {
+        // Robolectric reuses application statics between tests with the same shadows.
+        ReflectionHelpers.setStaticField(MediaServiceManager.class, "sInstance", null);
+        ReflectionHelpers.setStaticField(YouTubeSignInService.class, "sInstance", null);
+        ReflectionHelpers.setStaticField(YouTubeAccountManager.class, "sInstance", null);
+        GlobalPreferences.sInstance = null;
+        app.getSharedPreferences(GlobalPreferences.class.getName(), 0).edit()
+                .putString("preferred_language_data", "ru").commit();
+        LocaleUpdater.clearCache();
+        DeferredPreferences.fail = false;
+        DeferredPreferences.data = selected;
+        DeferredPreferences.restore = null;
+        YouTubeSignInService.instance();
+        String key = "0/" + SubscriptionSeenStore.accountKey(LocalAccount.from("owner")) + "/WL";
+        prefs.edit().putString("id/" + key, "existing").putString("list/existing", "WL")
+                .putString("video/" + key, "WL-saved").putLong("position/" + key, 12000).commit();
+        var entry = Robolectric.buildActivity(PlaylistShortcutActivity.class, PlaylistShortcut.intent(app, "existing"));
+        entry.get().setTheme(R.style.Theme_NewTube_PlaylistShortcut);
+        entry.create().start().resume();
+        assertNull(PlaylistShortcut.currentAccount());
+        assertFalse(entry.get().isFinishing());
+        assertEquals(0f, entry.get().getWindow().getAttributes().alpha, 0f);
+        assertNull(shadowOf(entry.get()).getNextStartedActivity());
+        assertNull(ShadowToast.getTextOfLatestToast());
+        return entry;
+    }
+
+    private void restoreAccount() {
+        DeferredPreferences.restore.run();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+    }
+
+    @Test @Config(shadows = {DeferredPreferences.class, LocalAccount.class, OfflineSignIn.class})
+    public void firstColdTapWaitsForSelectionAndReusesExistingHandleAndPosition() {
+        Activity entry = coldEntry("owner").get();
+        restoreAccount();
+        assertTrue(entry.isFinishing());
+        Intent launch = shadowOf(entry).getNextStartedActivity();
+        assertEquals("existing", launch.getStringExtra("id"));
+        PlaylistShortcut source = PlaylistShortcut.lookup(prefs, "existing", PlaylistShortcut.currentAccount());
+        assertEquals("WL-saved", source.video(prefs));
+        assertEquals(12000, source.position(prefs));
+        assertNull(ShadowToast.getTextOfLatestToast());
+        Activity warm = Robolectric.buildActivity(PlaylistShortcutActivity.class,
+                PlaylistShortcut.intent(app, "existing")).create().start().resume().get();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue(warm.isFinishing());
+        assertNotNull(shadowOf(warm).getNextStartedActivity());
+    }
+
+    @Test @Config(shadows = {DeferredPreferences.class, LocalAccount.class, OfflineSignIn.class})
+    public void restoredDifferentAccountUsesSavedLocaleAndNeverLaunches() {
+        Activity entry = coldEntry("other").get();
+        restoreAccount();
+        assertNull(shadowOf(entry).getNextStartedActivity());
+        assertEquals("Выберите аккаунт, в котором создан ярлык", ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test @Config(shadows = {DeferredPreferences.class, LocalAccount.class, OfflineSignIn.class})
+    public void unavailableSelectionDoesNotClaimWrongAccount() {
+        Activity entry = coldEntry(null).get();
+        restoreAccount();
+        assertNull(shadowOf(entry).getNextStartedActivity());
+        assertEquals("Не удалось начать воспроизведение плейлиста", ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test @Config(shadows = {DeferredPreferences.class, LocalAccount.class, OfflineSignIn.class})
+    public void failedRestoreShowsPlaybackErrorAndDoesNotDispatch() {
+        Activity entry = coldEntry("owner").get();
+        DeferredPreferences.fail = true;
+        restoreAccount();
+        assertTrue(entry.isFinishing());
+        assertNull(shadowOf(entry).getNextStartedActivity());
+        assertEquals("Не удалось начать воспроизведение плейлиста", ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test @Config(shadows = {DeferredPreferences.class, LocalAccount.class, OfflineSignIn.class})
+    public void registrationRemovedDuringRestoreCannotLaunch() {
+        Activity entry = coldEntry("owner").get();
+        prefs.edit().remove("list/existing").commit();
+        restoreAccount();
+        assertNull(shadowOf(entry).getNextStartedActivity());
+        assertEquals("Не удалось начать воспроизведение плейлиста", ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test @Config(shadows = {DeferredPreferences.class, LocalAccount.class, OfflineSignIn.class})
+    public void leavingBeforeRestoreCancelsLaunch() {
+        var entry = coldEntry("owner");
+        entry.pause().stop().destroy();
+        restoreAccount();
+        assertNull(shadowOf(entry.get()).getNextStartedActivity());
+    }
+
+    @Test @Config(shadows = {OfflinePlaylists.class, DeferredPreferences.class, LocalAccount.class, OfflineSignIn.class})
     public void privateEntryAndLauncherAndNotificationReturnToTheSameActivity() {
-        withAccount(() -> {
-            PlaylistShortcut later = new PlaylistShortcut(PlaylistShortcut.currentAccount(), "WL");
-            later.save(prefs, "WL-saved", 15000, 90000);
-            String id = later.register(prefs, "Later");
-            Intent shortcut = PlaylistShortcut.intent(app, id);
-            assertEquals(1, shortcut.getExtras().size());
-            Activity entry = Robolectric.buildActivity(PlaylistShortcutActivity.class, shortcut).create().get();
+        TestScheduler network = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(ignored -> network);
+        try {
+            Activity entry = coldEntry("owner").get();
+            assertEquals(1, entry.getIntent().getExtras().size());
+            restoreAccount();
+            String id = "existing";
             assertTrue(entry.isFinishing());
             Intent launch = shadowOf(entry).getNextStartedActivity();
             assertEquals(new ComponentName(app, MobilePlaybackActivity.class), launch.getComponent());
@@ -156,6 +289,7 @@ public class PlaylistShortcutTest {
             RxAndroidPlugins.setMainThreadSchedulerHandler(null);
             delivery.triggerActions();
             assertEquals("WL-saved", player.getVideo().videoId);
+            assertEquals(12000, player.getVideo().pendingPosMs);
             player.saveSourceProgress(player.getVideo(), 16000, 90000);
             assertEquals(16000, PlaylistShortcut.lookup(prefs, id, PlaylistShortcut.currentAccount()).position(prefs));
             Activity launcher = Robolectric.buildActivity(Activity.class).create().get();
@@ -173,7 +307,10 @@ public class PlaylistShortcutTest {
             assertEquals(1f, player.getWindow().getAttributes().alpha, 0f);
             controller.pause().stop().destroy();
             service.destroy();
-        });
+        } finally {
+            RxJavaPlugins.setIoSchedulerHandler(null);
+            RxAndroidPlugins.setMainThreadSchedulerHandler(null);
+        }
     }
 
     @Implements(className = "com.liskovsoft.youtubeapi.service.YouTubeContentService", isInAndroidSdk = false)
@@ -206,6 +343,22 @@ public class PlaylistShortcutTest {
                 controller.pause().stop().destroy();
                 service.destroy();
             }
+        });
+    }
+
+    @Test @Config(shadows = OfflinePlaylists.class)
+    public void changedBindingBetweenIntentAndResumeCannotReplaceCurrentVideo() {
+        withPlayingPlaylist((controller, following) -> {
+            String owner = PlaylistShortcut.currentAccount();
+            String id = new PlaylistShortcut(owner, "B").register(prefs, "Next");
+            Intent launch = MobilePlaybackActivity.returnIntent(app).setAction(PlaylistShortcut.ACTION).putExtra("id", id);
+            controller.pause().newIntent(launch);
+            prefs.edit().remove("id/" + owner + "/B").putString("list/" + id, "C")
+                    .putString("id/" + owner + "/C", id).commit();
+            controller.resume();
+            assertFalse(controller.get().hasShortcutSession());
+            assertEquals("a1", controller.get().getVideo().videoId);
+            assertEquals(0, OfflinePlaylists.calls);
         });
     }
 
