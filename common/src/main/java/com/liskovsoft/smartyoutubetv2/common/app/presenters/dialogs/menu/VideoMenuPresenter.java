@@ -211,7 +211,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         appendReturnToBackgroundVideoButton();
 
         for (Long menuItem : MainUIData.instance(getContext()).getMenuItemsOrdered()) {
-            MenuAction menuAction = mMenuMapping.get(menuItem);
+            MenuAction menuAction = menuActionFor(menuItem);
             if (menuAction != null) {
                 mDialogPresenter.appendMenuAction(menuItem, menuAction::run);
             }
@@ -227,6 +227,16 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         }
     }
 
+    // Both signed-in and signed-out card menus use this mapping. Section menus are separate.
+    MenuAction menuActionFor(long id) {
+        if ((id == MainUIData.MENU_ITEM_CREATE_PLAYLIST || id == MainUIData.MENU_ITEM_EXCLUDE_FROM_CONTENT_BLOCK)
+                && PhoneUi.isEnabled() && mVideo != null
+                && (mVideo.isPlaylistCard() || (mVideo.hasPlaylist() && !mVideo.hasVideo()))) {
+            return null;
+        }
+        return mMenuMapping.get(id);
+    }
+
     private void prepareAndShowDialogUnsigned() {
         if (getContext() == null) {
             return;
@@ -235,7 +245,7 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
         appendReturnToBackgroundVideoButton();
 
         for (Long menuItem : MainUIData.instance(getContext()).getMenuItemsOrdered()) {
-            MenuAction menuAction = mMenuMapping.get(menuItem);
+            MenuAction menuAction = menuActionFor(menuItem);
             if (menuAction != null && !menuAction.isAuth()) {
                 mDialogPresenter.appendMenuAction(menuItem, menuAction::run);
             }

@@ -37,7 +37,7 @@ final public class GlobalPreferences extends SharedPreferencesBase {
         super(context, SHARED_PREFERENCES_NAME);
     }
 
-    public static GlobalPreferences instance(Context context) {
+    public static synchronized GlobalPreferences instance(Context context) {
         if (sInstance == null) {
             sInstance = new GlobalPreferences(context.getApplicationContext());
 
@@ -52,7 +52,7 @@ final public class GlobalPreferences extends SharedPreferencesBase {
         return sInstance;
     }
 
-    public static void setOnInit(Runnable callback) {
+    public static synchronized void setOnInit(Runnable callback) {
         // Fix lost account after reboot bug
         if (sInstance == null) {
             sCallbacks.add(callback);

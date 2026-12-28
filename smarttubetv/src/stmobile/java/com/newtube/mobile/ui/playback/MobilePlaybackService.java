@@ -122,8 +122,15 @@ public class MobilePlaybackService extends Service {
     private boolean mRetainingForeground;
     private boolean mRestoredForegroundNotification;
     private boolean mRecoveryTimedOut;
+    private Runnable mDiscardShortcutLookup;
     private final Handler mForegroundHandler = new Handler(Looper.getMainLooper());
     private final Runnable mExpireForeground = () -> {
+        if (mDiscardShortcutLookup != null && mPlayer != null && mPlayer.isPlaying()) {
+            // The scan expired, but the previous playlist still owns a live notification.
+            discardShortcutLookup();
+            clearForegroundTimeout();
+            return;
+        }
         mRecoveryTimedOut = true;
         abandonPlaybackRecovery();
     };
@@ -494,6 +501,60 @@ public class MobilePlaybackService extends Service {
         return mIsForeground;
     }
 
+    private boolean mStartingShortcut;
+
+    // Called while the shortcut activity's player is resumed, before any playlist I/O.
+    boolean beginShortcut(PendingIntent content) {
+        if (!mIsForeground) {
+            Notification loading = new androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification_play)
+                    .setContentTitle(getString(R.string.mobile_pin_loading))
+                    .setContentIntent(content).setOngoing(true).build();
+            try {
+                startForeground(NOTIFICATION_ID, loading);
+            } catch (IllegalStateException | SecurityException denied) {
+                return false;
+            }
+            mForegroundNotification = loading;
+            mIsForeground = true;
+        }
+        mStartingShortcut = true;
+        armForegroundTimeout();
+        return true;
+    }
+
+    // Player events still belong to the previous source until the lookup hands off.
+    void holdShortcutLookup(Runnable discard) {
+        mDiscardShortcutLookup = discard;
+    }
+
+    void finishShortcutLookup() {
+        mDiscardShortcutLookup = null;
+    }
+
+    private void discardShortcutLookup() {
+        if (mDiscardShortcutLookup == null) return;
+        Runnable discard = mDiscardShortcutLookup;
+        mDiscardShortcutLookup = null;
+        mStartingShortcut = false;
+        discard.run();
+    }
+
+    void resumeShortcut() {
+        if (!mPlayer.getPlayWhenReady()) {
+            mPlayer.play();
+            notifyPlayClicked();
+        }
+        reconcileForeground();
+    }
+
+    void cancelShortcut() {
+        finishShortcutLookup();
+        mStartingShortcut = false;
+        if (!hasPlaybackIntent()) abandonPlaybackRecovery();
+        else reconcileForeground();
+    }
+
     private boolean hasPlaybackIntent() {
         return mPlayer != null && mPlayer.getPlayWhenReady()
                 && mPlayer.getPlaybackState() != Player.STATE_ENDED;
@@ -503,6 +564,13 @@ public class MobilePlaybackService extends Service {
     private boolean reconcileForeground() {
         if (!mIsForeground) {
             return false;
+        }
+        if (mDiscardShortcutLookup != null) return true;
+        if (mStartingShortcut && !mReattaching) {
+            if (mPlayer == null || !mPlayer.getPlayWhenReady()
+                    || mPlayer.getPlaybackState() == Player.STATE_IDLE
+                    || mPlayer.getPlaybackState() == Player.STATE_ENDED) return true;
+            mStartingShortcut = false;
         }
         if (!mReattaching && !hasPlaybackIntent()) {
             dropForeground(ServiceCompat.STOP_FOREGROUND_DETACH);
@@ -548,6 +616,8 @@ public class MobilePlaybackService extends Service {
     }
 
     private void dropForeground(int flags) {
+        discardShortcutLookup();
+        mStartingShortcut = false;
         clearForegroundTimeout();
         mForegroundNotification = null;
         if (mRestoredForegroundNotification) {

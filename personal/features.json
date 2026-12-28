@@ -47,6 +47,39 @@
       ]
     },
     {
+      "id": "phone-playlist-audio-shortcuts",
+      "behavior": "A supported Android launcher can pin an individual playlist, including Watch later, from the phone playlist header. The launcher confirms the name and cover. On cold start the shortcut applies the saved language and waits for local account restoration before checking its existing binding. Audio uses the existing player and notification. Opening Salut or the notification restores video. Each account and playlist has its own last video and position, including ordinary playlist playback. A pending shortcut survives automatic advances of the old queue. A later explicit selection or different shortcut supersedes it.",
+      "files": [
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/PlaylistHeaderAdapter.java",
+        "smarttubetv/src/stmobile/res/layout/item_mobile_playlist_header.xml",
+        "smarttubetv/src/stmobile/AndroidManifest.xml",
+        "smarttubetv/src/stmobile/res/values/playlist_shortcut.xml",
+        "SharedModules/sharedutils/src/main/java/com/liskovsoft/sharedutils/prefs/GlobalPreferences.java",
+        "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeSignInService.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/PlaylistShortcut.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/PlaylistShortcutActivity.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/PlaylistShortcutLoader.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/MobilePlaybackActivity.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/MobilePlaybackService.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/SystemPipBridge.java",
+        "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/app/models/playback/controllers/VideoStateController.java"
+      ],
+      "tests": [
+        "PlaylistShortcutTest",
+        "MobilePlaybackServiceTest",
+        "VideoStateControllerPositionTest",
+        "VisibleNextQueueTest",
+        "PlaylistSearchTest"
+      ],
+      "checks": [
+        "While one playlist advances, tap a different shortcut twice. Check one lookup and the saved item. Select a different video before delivery and check that the late result is ignored.",
+        "Pin Watch later and a second playlist, open search on a narrow screen and check the button label with TalkBack. Check missing cover fallback and unsupported launchers.",
+        "Upgrade with a shortcut already pinned. Set Russian in Salut, end the process and tap once. Check that the existing position is used without an account prompt. Repeat with another selected account and verify a Russian prompt and no playback. Verify background sound, focus, headset controls, notification and no PiP. Repeat while playing and paused. Return through each icon and check the same position, video and queue.",
+        "With a live connection, move the saved video beyond the first page. Check ordered continuation, removal fallback, a completed video and the same video at two different playlist positions.",
+        "Try an empty or deleted list, a failed continuation, a disconnected network and a switch of account during loading. Verify feedback and no cross-account playback or progress overwrite."
+      ]
+    },
+    {
       "id": "playback-history-and-download-stability",
       "behavior": "Playback keeps manual quality and custom network recovery while validating session textures, preload identity and live windows. History writes follow account ownership and downloads verify resumed ranges.",
       "files": [
@@ -283,7 +316,7 @@
     },
     {
       "id": "compact-video-menu-ai-summary",
-      "behavior": "Phone video menus show enabled Play next, Save to playlist, Summarize with AI, Download cover, Share, Open channel and Not interested actions before More. Icons accompany actions. Other enabled actions retain their existing callbacks inside More; New playlist is not duplicated when Save to playlist is available. AI summary prepares an editable summary instruction without a requested response language, title, clean URL and original spoken-language captions, preferring author captions over ASR and excluding translations and auto-dub transcripts. Ambiguous original language yields no transcript. Missing subtitles and truncation beyond 120,000 characters are disclosed. A compatible installed text-sharing destination is selected without sending. Its name replaces Choose app and is changeable. Send is text-only without a background or press highlight in both states. It is disabled with muted text without a valid destination; active text uses the theme ink and opens the prepared request in that app. The component is remembered device-wide across accounts and restarts; removed or unavailable targets require reselection. The user submits the chat message in the assistant. Copy request is removed. A visibility setting is enabled once on upgrade. TV menus retain their existing presentation.",
+      "behavior": "Phone video menus show enabled Play next, Save to playlist, Summarize with AI, Download cover, Share, Open channel and Not interested actions before More. Icons accompany actions. Phone playlist cards omit Create playlist and the SponsorBlock channel toggle. Videos inside playlists keep their regular actions, including creation through Save to playlist. Other enabled actions retain their existing callbacks inside More; New playlist is not duplicated when Save to playlist is available. AI summary prepares an editable summary instruction without a requested response language, title, clean URL and original spoken-language captions, preferring author captions over ASR and excluding translations and auto-dub transcripts. Ambiguous original language yields no transcript. Missing subtitles and truncation beyond 120,000 characters are disclosed. A compatible installed text-sharing destination is selected without sending. Its name replaces Choose app and is changeable. Send is text-only without a background or press highlight in both states. It is disabled with muted text without a valid destination; active text uses the theme ink and opens the prepared request in that app. The component is remembered device-wide across accounts and restarts; removed or unavailable targets require reselection. The user submits the chat message in the assistant. Copy request is removed. A visibility setting is enabled once on upgrade. TV menus retain their existing presentation.",
       "files": ["MediaServiceCore", "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/dialog/AiShareTargetStore.java", "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/dialog/PhoneVideoMenu.java", "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/dialog/AiVideoShare.java", "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/dialog/DialogRowAdapter.java", "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/app/presenters/dialogs/menu/VideoMenuPresenter.java"],
       "tests": ["PhoneVideoMenuTest", "AiVideoShareTest", "AiShareTargetStoreTest", "OriginalSubtitleSelectorTest"],
       "checks": ["Primary menu preserves enabled actions and their callbacks", "More retains uncommon and extension actions", "New playlist remains accessible through Save or independently when Save is hidden", "AI instruction is editable and does not prescribe a response language", "App selection preserves edits and never sends text", "Send opens an explicit selected destination and selection survives reopening", "Unavailable destinations are cleared and disable Send", "Original captions exclude translations and auto-dub transcripts; ambiguous source language is not guessed", "Missing and shortened transcripts are disclosed", "Transcript parsing preserves mathematical symbols and decoded XML text"]
@@ -444,9 +477,10 @@
     },
     {
       "id": "sponsorblock-channel-menu",
-      "behavior": "Expose the existing upstream exclude-channel action through the video-menu visibility preference. Channel exclusions and SponsorBlock enable/category settings remain upstream behavior and runtime phone preferences, not a separate custom skip engine.",
-      "files": ["smarttubetv/src/stmobile/java/com/newtube/mobile/ui/settings/AppPages.java", "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/prefs/MainUIData.java", "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/prefs/SponsorBlockData.java", "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/utils/AppDialogUtil.java"],
-      "checks": ["Enable the channel-exclusion item in video-menu settings", "Exclude and re-enable the chosen channel using the existing menu action", "Restore runtime settings separately after a fresh install"]
+      "behavior": "The video-menu visibility preference controls the existing SponsorBlock channel action on videos and channels. Phone playlist cards, including Watch later, omit both states of that action. Channel exclusions and SponsorBlock enable/category settings remain upstream behavior and runtime phone preferences, not a separate custom skip engine.",
+      "files": ["common/src/main/java/com/liskovsoft/smartyoutubetv2/common/app/presenters/dialogs/menu/VideoMenuPresenter.java", "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/settings/AppPages.java", "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/prefs/MainUIData.java", "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/prefs/SponsorBlockData.java", "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/utils/AppDialogUtil.java"],
+      "tests": ["PlaylistRemovalTest", "PhoneVideoMenuTest"],
+      "checks": ["Verify that playlist cards omit Create playlist and both SponsorBlock channel actions with the switches enabled", "Enable the channel-exclusion item in video-menu settings", "Exclude and re-enable the chosen channel using the existing menu action", "Restore runtime settings separately after a fresh install"]
     },
     {
       "id": "branding",
