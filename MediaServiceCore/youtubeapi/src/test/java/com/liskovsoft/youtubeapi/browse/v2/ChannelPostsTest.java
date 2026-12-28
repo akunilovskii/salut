@@ -134,6 +134,7 @@ public class ChannelPostsTest {
         assertEquals(-1, publicPoll.selected);
         assertEquals(0, publicPoll.reported);
         assertNull(publicPoll.results.get(1));
+        assertNull(publicPoll.percentages.get(1));
         var partial = new PostPoll(JsonParser.parseString("""
             {"choices":[{"text":"One","votePercentage":{"simpleText":"39%"},"voteCountText":{"runs":[{"text":"38 votes"}]}},
               {"text":"Two","isSelected":true,"votePercentageIfSelected":"61%"}]}
@@ -142,6 +143,8 @@ public class ChannelPostsTest {
         assertEquals(1, partial.reported);
         assertEquals("39% · 38 votes", partial.results.get(0));
         assertNull(partial.results.get(1));
+        assertEquals(39f, partial.percentages.get(0), 0f);
+        assertNull(partial.percentages.get(1));
         var complete = new PostPoll(JsonParser.parseString("""
             {"selectedChoiceIndex":1,"choices":[{"text":"One","voteCount":0},
               {"text":"Two","votePercentageText":"100%"}]}
@@ -150,6 +153,15 @@ public class ChannelPostsTest {
         assertEquals(2, complete.reported);
         assertEquals("0", complete.results.get(0));
         assertEquals("100%", complete.results.get(1));
+        assertNull(complete.percentages.get(0));
+        assertEquals(100f, complete.percentages.get(1), 0f);
+        var localized = new PostPoll(JsonParser.parseString("""
+            {"choices":[{"text":"One","votePercentageText":"12,5 %"},
+              {"text":"Two","votePercentageText":"<1%"},{"text":"Three","votePercentage":101}]}
+            """));
+        assertEquals(12.5f, localized.percentages.get(0), 0f);
+        assertNull(localized.percentages.get(1));
+        assertNull(localized.percentages.get(2));
     }
 
     @Test public void postDetailUsesServerDiscussionAndPublicEntitiesWithoutWriteActions() {
