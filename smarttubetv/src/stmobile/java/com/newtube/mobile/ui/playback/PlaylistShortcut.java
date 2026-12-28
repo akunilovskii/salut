@@ -62,6 +62,24 @@ public final class PlaylistShortcut {
         return id.equals(prefs.getString("id/" + source.key, null)) ? source : null;
     }
 
+    boolean isCurrent(SharedPreferences prefs, String id) {
+        PlaylistShortcut current = lookup(prefs, id, currentAccount());
+        return current != null && playlist.equals(current.playlist) && account.equals(current.account);
+    }
+
+    static int lookupError(SharedPreferences prefs, String id) {
+        String list = prefs.getString("list/" + id, null);
+        String account = currentAccount();
+        if (!TextUtils.isEmpty(list) && account != null && lookup(prefs, id, account) == null) {
+            // Only prompt for another account if the original reverse binding still exists.
+            for (var entry : prefs.getAll().entrySet()) {
+                if (entry.getKey().startsWith("id/") && entry.getKey().endsWith("/" + list)
+                        && id.equals(entry.getValue())) return R.string.mobile_pin_account;
+            }
+        }
+        return R.string.mobile_pin_error;
+    }
+
     void save(SharedPreferences prefs, String video, long position, long duration) {
         if (TextUtils.isEmpty(video) || position < 0 || duration <= 0) return;
         prefs.edit().putString("video/" + key, video)

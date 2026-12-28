@@ -3290,7 +3290,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private boolean mShortcutHidden;
-    private String mShortcutRequest;
+    private ShortcutLookup mShortcutRequest;
     private String mShortcutSession;
     private String mSourceOwner;
 
@@ -3298,9 +3298,13 @@ public class MobilePlaybackActivity extends MobileActivity
     // Match callbacks by request instance, even when a later tap reuses the same ID.
     private static final class ShortcutLookup {
         final String id;
+        final PlaylistShortcut source;
         Disposable load;
 
-        ShortcutLookup(String id) { this.id = id; }
+        ShortcutLookup(String id, PlaylistShortcut source) {
+            this.id = id;
+            this.source = source;
+        }
     }
 
     private volatile ShortcutLookup mShortcutLookup;
@@ -3329,7 +3333,8 @@ public class MobilePlaybackActivity extends MobileActivity
                         || (mShortcutSession != null && registeredShortcut(mShortcutSession) == null)) {
                     mShortcutSession = null;
                     if (mPlayer != null) mPlayer.stop();
-                    shortcutFailed(R.string.mobile_pin_account);
+                    shortcutFailed(PlaylistShortcut.currentAccount() == null
+                            ? R.string.mobile_pin_error : R.string.mobile_pin_account);
                     finish();
                 }
             });
@@ -3359,9 +3364,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private boolean acceptShortcut(Intent intent) {
         if (!PlaylistShortcut.ACTION.equals(intent.getAction())) return false;
-        mShortcutRequest = intent.getStringExtra("id");
-        if (mShortcutRequest == null) return false;
-        if (mShortcutLookup != null && !mShortcutRequest.equals(mShortcutLookup.id)) {
+        String id = intent.getStringExtra("id");
+        if (id == null) return false;
+        mShortcutRequest = new ShortcutLookup(id, registeredShortcut(id));
+        if (mShortcutLookup != null && !id.equals(mShortcutLookup.id)) {
             cancelShortcutLookup();
         }
         setIntent(returnIntent(this)); // A task restore must never replay the shortcut.
@@ -3384,13 +3390,20 @@ public class MobilePlaybackActivity extends MobileActivity
             }
             return;
         }
-        String id = mShortcutRequest;
+        ShortcutLookup lookup = mShortcutRequest;
         mShortcutRequest = null;
-        PlaylistShortcut source = registeredShortcut(id);
+        String id = lookup.id;
+        SharedPreferences prefs = PlaylistShortcut.store(this);
+        PlaylistShortcut source = lookup.source;
+        if (source == null || !source.isCurrent(prefs, id)) {
+            shortcutFailed(PlaylistShortcut.lookupError(prefs, id));
+            moveTaskToBack(true);
+            return;
+        }
         boolean repeatLookup = mShortcutLookup != null && id.equals(mShortcutLookup.id);
         boolean alreadyStarting = id.equals(mShortcutSession) && mPlaybackService.hasActivePlaybackNotification();
-        if (source == null || (!repeatLookup && !mPlaybackService.beginShortcut(buildContentIntent()))) {
-            shortcutFailed(source == null ? R.string.mobile_pin_account : R.string.mobile_pin_error);
+        if (!repeatLookup && !mPlaybackService.beginShortcut(buildContentIntent())) {
+            shortcutFailed(R.string.mobile_pin_error);
             moveTaskToBack(true);
             return;
         }
@@ -3407,11 +3420,9 @@ public class MobilePlaybackActivity extends MobileActivity
             mPlaybackService.resumeShortcut();
             return;
         }
-        SharedPreferences prefs = PlaylistShortcut.store(this);
         PlaylistShortcutLoader loader = new PlaylistShortcutLoader(source.playlist, prefs.getString("title/" + id, null));
         String saved = source.video(prefs);
         long position = source.position(prefs);
-        ShortcutLookup lookup = new ShortcutLookup(id);
         mShortcutLookup = lookup;
         mPlaybackService.holdShortcutLookup(() -> {
             if (mShortcutLookup == lookup) discardShortcutLookup();
@@ -3419,13 +3430,13 @@ public class MobilePlaybackActivity extends MobileActivity
         lookup.load = io.reactivex.rxjava3.core.Single.fromCallable(() ->
                 loader.load(YouTubeServiceManager.instance().getContentService(), saved, position,
                         () -> mShortcutLookup == lookup && !Thread.currentThread().isInterrupted()
-                                && registeredShortcut(id) != null))
+                                && source.isCurrent(prefs, id)))
                 .subscribeOn(io.reactivex.rxjava3.schedulers.Schedulers.io())
                 .observeOn(io.reactivex.rxjava3.android.schedulers.AndroidSchedulers.mainThread())
                 .subscribe(result -> {
                     if (isFinishing() || mShortcutLookup != lookup) return;
-                    if (registeredShortcut(id) == null) {
-                        shortcutFailed(R.string.mobile_pin_account);
+                    if (!source.isCurrent(prefs, id)) {
+                        shortcutFailed(PlaylistShortcut.lookupError(prefs, id));
                     } else if (mPlaybackService == null || !mPlaybackService.hasActivePlaybackNotification()) {
                         shortcutFailed(R.string.mobile_pin_error);
                     } else if (result.selected == null) {
