@@ -19,6 +19,7 @@ public interface PlaybackView extends PlayerManager {
     default void lockVisibleNextQueue() {}
 
     /** Mobile source playlists retain their full displayed list independently of /next metadata. */
+    default void saveSourceProgress(Video video, long positionMs, long durationMs) {}
     default boolean hasSourcePlaylist() { return false; }
     default int getSourcePlaylistPlaybackMode(int storedMode) { return storedMode; }
     default boolean isSourcePlaylistLoading() { return false; }

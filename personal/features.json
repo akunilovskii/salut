@@ -47,6 +47,35 @@
       ]
     },
     {
+      "id": "phone-playlist-audio-shortcuts",
+      "behavior": "A supported Android launcher can pin an individual playlist, including Watch later, from the phone playlist header. The launcher confirms the name and cover. Audio uses the existing player and notification. Opening Salut or the notification restores video. Each account and playlist has its own last video and position, including ordinary playlist playback.",
+      "files": [
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/PlaylistHeaderAdapter.java",
+        "smarttubetv/src/stmobile/res/layout/item_mobile_playlist_header.xml",
+        "smarttubetv/src/stmobile/AndroidManifest.xml",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/PlaylistShortcut.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/PlaylistShortcutActivity.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/PlaylistShortcutLoader.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/MobilePlaybackActivity.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/MobilePlaybackService.java",
+        "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/SystemPipBridge.java",
+        "common/src/main/java/com/liskovsoft/smartyoutubetv2/common/app/models/playback/controllers/VideoStateController.java"
+      ],
+      "tests": [
+        "PlaylistShortcutTest",
+        "MobilePlaybackServiceTest",
+        "VideoStateControllerPositionTest",
+        "VisibleNextQueueTest",
+        "PlaylistSearchTest"
+      ],
+      "checks": [
+        "Pin Watch later and a second playlist, open search on a narrow screen and check the button label with TalkBack. Check missing cover fallback and unsupported launchers.",
+        "After process death, tap a pinned shortcut. Verify background sound, focus, headset controls, notification and no PiP. Repeat while playing and paused. Return through each icon and check the same position, video and queue.",
+        "With a live connection, move the saved video beyond the first page. Check ordered continuation, removal fallback, a completed video and the same video at two different playlist positions.",
+        "Try an empty or deleted list, a failed continuation, a disconnected network and a switch of account during loading. Verify feedback and no cross-account playback or progress overwrite."
+      ]
+    },
+    {
       "id": "playback-history-and-download-stability",
       "behavior": "Playback keeps manual quality and custom network recovery while validating session textures, preload identity and live windows. History writes follow account ownership and downloads verify resumed ranges.",
       "files": [
