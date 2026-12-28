@@ -180,6 +180,8 @@ public class VideoStateController extends BasePlayerController {
         if (++mTickleLeft > HISTORY_UPDATE_INTERVAL_MINUTES && getPlayer().isPlaying()) {
             mTickleLeft = 0;
             saveState();
+        } else if (getPlayer().hasSourcePlaylist() && getPlayer().isPlaying()) {
+            checkpointSource();
         }
     }
 
@@ -230,6 +232,7 @@ public class VideoStateController extends BasePlayerController {
 
         // In this state video length is not undefined.
         restoreState();
+        checkpointSource();
     }
 
     @Override
@@ -247,6 +250,7 @@ public class VideoStateController extends BasePlayerController {
         setPlayEnabled(false);
         showHideScreensaver(true);
         // throttle seeking calls
+        checkpointSource();
         Utils.postDelayed(mUpdateHistory, 10_000);
     }
 
@@ -528,6 +532,13 @@ public class VideoStateController extends BasePlayerController {
     //    getStateService().persistState();
     //}
 
+    // Local playlist progress should survive a process exit before delayed history sync.
+    private void checkpointSource() {
+        if (!mIncognito && getPlayer() != null && getPlayer().hasSourcePlaylist() && getPlayer().containsMedia()) {
+            getPlayer().saveSourceProgress(getVideo(), getPlayer().getHistoryPositionMs(), getPlayer().getDurationMs());
+        }
+    }
+
     private void savePosition() {
         Video video = getVideo();
 
@@ -541,6 +552,7 @@ public class VideoStateController extends BasePlayerController {
         // 3) Watching live stream in real time
         long durationMs = getPlayer().getDurationMs();
         long positionMs = getPlayer().getHistoryPositionMs(); // NEWTUBE(resume-seek): see PlayerEngine
+        if (!mIncognito) getPlayer().saveSourceProgress(video, positionMs, durationMs);
         long remainsMs = durationMs - positionMs;
         boolean isPositionActual = remainsMs > 1_000;
         boolean isLiveBroken = video.isLive && durationMs <= 30_000; // the live without a history
