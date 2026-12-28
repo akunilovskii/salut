@@ -176,12 +176,19 @@ jobs:
           mkdir preview
           cp -- "${apks[0]}" "preview/unsigned-preview-$SOURCE_SHA-$GITHUB_RUN_ATTEMPT.apk"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        id: unsigned
         if: steps.source.outputs.sha != ''
         with:
           path: preview/unsigned-preview-${{ steps.source.outputs.sha }}-${{ github.run_attempt }}.apk
           archive: false
           retention-days: 1
           if-no-files-found: error
+      - name: Unsigned preview receipt ${{ steps.unsigned.outputs.artifact-id }}
+        if: steps.source.outputs.sha != ''
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ steps.unsigned.outputs.artifact-id }}
+        run: '[[ $ARTIFACT_ID =~ ^[0-9]+$ ]]'
 
   benchmark:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.validation == 'worker-benchmark' && startsWith(github.ref, 'refs/heads/ci-bench/workers') }}
