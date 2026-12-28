@@ -2,11 +2,15 @@ package com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.menu;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
 
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.smartyoutubetv2.common.misc.PhoneUi;
+import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 
 import org.junit.After;
@@ -41,6 +45,7 @@ public class PlaylistRemovalTest {
     private final List<String> added = new ArrayList<>();
     private Runnable undo;
     private boolean failAdd;
+    private final boolean originalPhoneUi = PhoneUi.isEnabled();
 
     @Before
     public void setUp() {
@@ -69,7 +74,54 @@ public class PlaylistRemovalTest {
 
     @After
     public void tearDown() {
+        PhoneUi.setEnabled(originalPhoneUi);
         BaseMenuPresenter.setConfirmationSink(null);
+    }
+
+    @Test
+    public void phonePlaylistCardsOmitOnlyCreationAndChannelExclusion() {
+        PhoneUi.setEnabled(true);
+        Video owned = new Video();
+        owned.itemType = MediaItem.TYPE_PLAYLIST;
+        owned.playlistId = "PLmine";
+        owned.channelId = "UCowner";
+        Video asChannel = new Video();
+        asChannel.itemType = MediaItem.TYPE_PLAYLIST;
+        asChannel.channelId = "UCother";
+        Video later = new Video();
+        later.channelId = "VLWL";
+        Video minimal = new Video();
+        minimal.playlistId = "WL";
+        for (Video card : Arrays.asList(owned, asChannel, later, minimal)) {
+            ReflectionHelpers.setField(presenter, "mVideo", card);
+            assertNull(presenter.menuActionFor(MainUIData.MENU_ITEM_CREATE_PLAYLIST));
+            assertNull(presenter.menuActionFor(MainUIData.MENU_ITEM_EXCLUDE_FROM_CONTENT_BLOCK));
+            assertNotNull(presenter.menuActionFor(MainUIData.MENU_ITEM_RENAME_PLAYLIST));
+            assertNotNull(presenter.menuActionFor(MainUIData.MENU_ITEM_SAVE_REMOVE_PLAYLIST));
+        }
+    }
+
+    @Test
+    public void playlistVideosChannelsAndTvKeepTheirExistingMenuHandlers() {
+        PhoneUi.setEnabled(true);
+        Video row = Video.from("episode");
+        row.playlistId = "WL";
+        row.channelId = "UCowner";
+        Video channel = new Video();
+        channel.channelId = "UCowner";
+        for (Video card : Arrays.asList(row, channel)) {
+            ReflectionHelpers.setField(presenter, "mVideo", card);
+            assertNotNull(presenter.menuActionFor(MainUIData.MENU_ITEM_EXCLUDE_FROM_CONTENT_BLOCK));
+            assertNotNull(presenter.menuActionFor(MainUIData.MENU_ITEM_ADD_TO_PLAYLIST));
+            assertNotNull(presenter.menuActionFor(MainUIData.MENU_ITEM_ADD_TO_NEW_PLAYLIST));
+        }
+        PhoneUi.setEnabled(false);
+        Video playlist = new Video();
+        playlist.itemType = MediaItem.TYPE_PLAYLIST;
+        playlist.channelId = "VLWL";
+        ReflectionHelpers.setField(presenter, "mVideo", playlist);
+        assertNotNull(presenter.menuActionFor(MainUIData.MENU_ITEM_CREATE_PLAYLIST));
+        assertNotNull(presenter.menuActionFor(MainUIData.MENU_ITEM_EXCLUDE_FROM_CONTENT_BLOCK));
     }
 
     @Test

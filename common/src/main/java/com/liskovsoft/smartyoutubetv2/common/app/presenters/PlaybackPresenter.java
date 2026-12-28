@@ -127,6 +127,7 @@ public class PlaybackPresenter extends BasePresenter<PlaybackView> implements Pl
             return;
         }
 
+        if (getView() != null) getView().onExplicitVideoSelection();
         NetPath.logTap(video.videoId); // NetPath milestone 0: user intent (tap), before activity bring-up
 
         // Mobile: kick the getVideoInfo fetch NOW (at tap) so it runs concurrently with startActivity +
@@ -415,6 +416,7 @@ public class PlaybackPresenter extends BasePresenter<PlaybackView> implements Pl
 
     @Override
     public void onSuggestionItemClicked(Video item) {
+        if (item != null && getView() != null) getView().onExplicitVideoSelection();
         process(listener -> listener.onSuggestionItemClicked(item));
     }
 
