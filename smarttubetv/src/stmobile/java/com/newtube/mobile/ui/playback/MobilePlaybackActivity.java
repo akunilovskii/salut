@@ -1580,10 +1580,7 @@ public class MobilePlaybackActivity extends MobileActivity
             dispatchShortcut();
             return;
         }
-        if (mShortcutHidden) {
-            setVisible(true);
-            mShortcutHidden = false;
-        }
+        if (mShortcutHidden) setShortcutHidden(false);
         if (MiniHostPip.shouldKeepPlayerDocked() && MiniPlayerBridge.isActive()) {
             // Returning from a host-owned PiP resumes this activity briefly because it shares
             // the task. The visible host still owns the video, until the user expands its card.
@@ -1853,7 +1850,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     @Override
     protected void onDestroy() {
-        RxHelper.disposeActions(mShortcutLoad);
+        cancelShortcutLookup();
         MediaServiceManager.instance().removeAccountListener(mShortcutAccountListener);
         mPodcastPreferences.unregisterOnSharedPreferenceChangeListener(mPodcastListener);
         if (mWatchSubscription != null) mWatchSubscription.cancel();
@@ -3257,6 +3254,7 @@ public class MobilePlaybackActivity extends MobileActivity
         @Override
         public void onServiceDisconnected(ComponentName name) {
             mPlaybackService = null;
+            cancelShortcutLookup();
             mServiceBound = false;
         }
     };
@@ -3295,11 +3293,41 @@ public class MobilePlaybackActivity extends MobileActivity
     private String mShortcutRequest;
     private String mShortcutSession;
     private String mSourceOwner;
-    private Disposable mShortcutLoad;
+
+    // The current queue can advance while a different playlist is being resolved.
+    // Match callbacks by request instance, even when a later tap reuses the same ID.
+    private static final class ShortcutLookup {
+        final String id;
+        Disposable load;
+
+        ShortcutLookup(String id) { this.id = id; }
+    }
+
+    private volatile ShortcutLookup mShortcutLookup;
+
+    @Override
+    public void onExplicitVideoSelection() {
+        mShortcutRequest = null;
+        cancelShortcutLookup();
+    }
+
+    private void cancelShortcutLookup() {
+        if (mShortcutLookup == null) return;
+        discardShortcutLookup();
+        if (mPlaybackService != null) mPlaybackService.cancelShortcut();
+    }
+
+    private void discardShortcutLookup() {
+        ShortcutLookup lookup = mShortcutLookup;
+        mShortcutLookup = null;
+        if (lookup != null) RxHelper.disposeActions(lookup.load);
+    }
+
     private final MediaServiceManager.AccountChangeListener mShortcutAccountListener = account ->
             runOnUiThread(() -> {
-                if (mShortcutSession != null && registeredShortcut(mShortcutSession) == null) {
-                    RxHelper.disposeActions(mShortcutLoad);
+                if ((mShortcutLookup != null && registeredShortcut(mShortcutLookup.id) == null)
+                        || (mShortcutSession != null && registeredShortcut(mShortcutSession) == null)) {
+                    mShortcutSession = null;
                     if (mPlayer != null) mPlayer.stop();
                     shortcutFailed(R.string.mobile_pin_account);
                     finish();
@@ -3316,16 +3344,28 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     boolean hasShortcutSession() {
-        return mShortcutHidden && mShortcutSession != null && registeredShortcut(mShortcutSession) != null;
+        String id = mShortcutLookup != null ? mShortcutLookup.id : mShortcutSession;
+        return mShortcutHidden && id != null && registeredShortcut(id) != null;
+    }
+
+    // Activity.setVisible(false) makes Android require finish() on a warm resume.
+    // Keep the Activity alive and make its translucent window invisible for the handoff.
+    private void setShortcutHidden(boolean hidden) {
+        mShortcutHidden = hidden;
+        WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        attributes.alpha = hidden ? 0f : 1f;
+        getWindow().setAttributes(attributes);
     }
 
     private boolean acceptShortcut(Intent intent) {
         if (!PlaylistShortcut.ACTION.equals(intent.getAction())) return false;
         mShortcutRequest = intent.getStringExtra("id");
         if (mShortcutRequest == null) return false;
+        if (mShortcutLookup != null && !mShortcutRequest.equals(mShortcutLookup.id)) {
+            cancelShortcutLookup();
+        }
         setIntent(returnIntent(this)); // A task restore must never replay the shortcut.
-        mShortcutHidden = true;
-        setVisible(false);
+        setShortcutHidden(true);
         mSuppressAutoPip = true;
         mBackgroundAudioMode = true;
         MiniPlayerBridge.deactivate();
@@ -3347,8 +3387,9 @@ public class MobilePlaybackActivity extends MobileActivity
         String id = mShortcutRequest;
         mShortcutRequest = null;
         PlaylistShortcut source = registeredShortcut(id);
+        boolean repeatLookup = mShortcutLookup != null && id.equals(mShortcutLookup.id);
         boolean alreadyStarting = id.equals(mShortcutSession) && mPlaybackService.hasActivePlaybackNotification();
-        if (source == null || !mPlaybackService.beginShortcut(buildContentIntent())) {
+        if (source == null || (!repeatLookup && !mPlaybackService.beginShortcut(buildContentIntent()))) {
             shortcutFailed(source == null ? R.string.mobile_pin_account : R.string.mobile_pin_error);
             moveTaskToBack(true);
             return;
@@ -3356,14 +3397,13 @@ public class MobilePlaybackActivity extends MobileActivity
         setBackgroundAudioMode(true);
         updatePipActions();
         moveTaskToBack(true);
-        if (id.equals(mShortcutSession) && mShortcutLoad != null && !mShortcutLoad.isDisposed()) return;
-        RxHelper.disposeActions(mShortcutLoad);
-        mShortcutSession = id;
+        if (repeatLookup) return;
         MediaServiceManager.instance().addAccountListener(mShortcutAccountListener);
         if (hasSourcePlaylist() && mSourceHeaderInfo != null && source.account.equals(mSourceOwner)
                 && source.playlist.equals(mSourceHeaderInfo.playlistId) && !mVisibleNextQueue.isQueueInterruption()
                 && mPlayer.getPlaybackState() != Player.STATE_ENDED
                 && (alreadyStarting || mPlayer.getPlaybackState() != Player.STATE_IDLE)) {
+            mShortcutSession = id;
             mPlaybackService.resumeShortcut();
             return;
         }
@@ -3371,14 +3411,19 @@ public class MobilePlaybackActivity extends MobileActivity
         PlaylistShortcutLoader loader = new PlaylistShortcutLoader(source.playlist, prefs.getString("title/" + id, null));
         String saved = source.video(prefs);
         long position = source.position(prefs);
-        mShortcutLoad = io.reactivex.rxjava3.core.Single.fromCallable(() ->
+        ShortcutLookup lookup = new ShortcutLookup(id);
+        mShortcutLookup = lookup;
+        mPlaybackService.holdShortcutLookup(() -> {
+            if (mShortcutLookup == lookup) discardShortcutLookup();
+        });
+        lookup.load = io.reactivex.rxjava3.core.Single.fromCallable(() ->
                 loader.load(YouTubeServiceManager.instance().getContentService(), saved, position,
-                        () -> !Thread.currentThread().isInterrupted()
+                        () -> mShortcutLookup == lookup && !Thread.currentThread().isInterrupted()
                                 && registeredShortcut(id) != null))
                 .subscribeOn(io.reactivex.rxjava3.schedulers.Schedulers.io())
                 .observeOn(io.reactivex.rxjava3.android.schedulers.AndroidSchedulers.mainThread())
                 .subscribe(result -> {
-                    if (isFinishing() || !id.equals(mShortcutSession)) return;
+                    if (isFinishing() || mShortcutLookup != lookup) return;
                     if (registeredShortcut(id) == null) {
                         shortcutFailed(R.string.mobile_pin_account);
                     } else if (mPlaybackService == null || !mPlaybackService.hasActivePlaybackNotification()) {
@@ -3386,17 +3431,21 @@ public class MobilePlaybackActivity extends MobileActivity
                     } else if (result.selected == null) {
                         shortcutFailed(R.string.mobile_pin_empty);
                     } else {
-                        mShortcutLoad = null;
+                        mShortcutLookup = null;
+                        mPlaybackService.finishShortcutLookup();
+                        mShortcutSession = id;
                         SourcePlaybackLaunch.preparePlaylist(result.selected, result.group.getVideos(),
                                 result.card, result.card.title, "WL".equals(source.playlist));
                         // The engine is already attached. Opening a view here would steal focus.
                         mPresenter.onNewVideo(result.selected);
                     }
-                }, error -> shortcutFailed(R.string.mobile_pin_error));
+                }, error -> {
+                    if (!isFinishing() && mShortcutLookup == lookup) shortcutFailed(R.string.mobile_pin_error);
+                });
     }
 
     private void shortcutFailed(int message) {
-        mShortcutSession = null;
+        discardShortcutLookup();
         if (mPlaybackService != null) mPlaybackService.cancelShortcut();
         PlaylistShortcut.feedback(this, message);
         if (getVideo() == null) finish();
@@ -3405,7 +3454,8 @@ public class MobilePlaybackActivity extends MobileActivity
     @Override
     public void saveSourceProgress(Video video, long positionMs, long durationMs) {
         if (video == null || !hasSourcePlaylist() || mSourceOwner == null
-                || !mSourceOwner.equals(PlaylistShortcut.currentAccount()) || mSourceHeaderInfo == null || TextUtils.isEmpty(mSourceHeaderInfo.playlistId)
+                || !mSourceOwner.equals(PlaylistShortcut.currentAccount())
+                || mSourceHeaderInfo == null || TextUtils.isEmpty(mSourceHeaderInfo.playlistId)
                 || mVisibleNextQueue.isQueueInterruption() || mVisibleNextQueue.sourceIndex(video) < 0) return;
         new PlaylistShortcut(mSourceOwner, mSourceHeaderInfo.playlistId)
                 .save(PlaylistShortcut.store(this), video.videoId, positionMs, durationMs);
@@ -9921,6 +9971,7 @@ public class MobilePlaybackActivity extends MobileActivity
             }
         }
         if (source != null) {
+            cancelShortcutLookup();
             mSourcePageLoading = false;
             mLastSourcePageKey = null;
             mSourcePlaylistTitle = source.title;
@@ -9938,7 +9989,6 @@ public class MobilePlaybackActivity extends MobileActivity
             PlaylistShortcut active = registeredShortcut(mShortcutSession);
             if (active == null || !hasSourcePlaylist() || mSourceHeaderInfo == null
                     || !active.playlist.equals(mSourceHeaderInfo.playlistId)) {
-                RxHelper.disposeActions(mShortcutLoad);
                 mShortcutSession = null;
             }
         }

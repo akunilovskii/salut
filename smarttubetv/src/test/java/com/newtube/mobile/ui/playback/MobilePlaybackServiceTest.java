@@ -143,6 +143,43 @@ public class MobilePlaybackServiceTest {
         assertTrue(service.hasActivePlaybackNotification());
     }
 
+    @Test public void oldSourceCannotConsumeTheLookupGrantBeforeHandoff() {
+        post(true);
+        assertTrue(service.beginShortcut(null));
+        service.holdShortcutLookup(() -> { throw new AssertionError("lost lookup"); });
+        post(true); // A is still playing.
+        state = Player.STATE_ENDED;
+        service.handleNotificationCancelled(false);
+        assertTrue(service.hasActivePlaybackNotification());
+        state = Player.STATE_READY;
+        post(true); // A advanced to the next item.
+        playWhenReady = false;
+        post(false);
+        assertTrue(service.hasActivePlaybackNotification());
+        service.finishShortcutLookup();
+        state = Player.STATE_BUFFERING;
+        playWhenReady = true;
+        post(true);
+        playWhenReady = false;
+        post(false);
+        assertFalse(service.hasActivePlaybackNotification());
+    }
+
+    @Test public void lookupExpiryDiscardsLateResultWithoutStoppingOldPlayback() {
+        post(true);
+        boolean[] cancelled = {false};
+        assertTrue(service.beginShortcut(null));
+        service.holdShortcutLookup(() -> cancelled[0] = true);
+        post(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(
+                MobilePlaybackService.FOREGROUND_RECOVERY_LIMIT_MS));
+        assertTrue(cancelled[0]);
+        assertTrue(service.hasActivePlaybackNotification());
+        playWhenReady = false;
+        post(false);
+        assertFalse(service.hasActivePlaybackNotification());
+    }
+
     private void post(boolean ongoing) {
         service.handleNotificationPosted(NOTIFICATION_ID, notification, ongoing);
     }
