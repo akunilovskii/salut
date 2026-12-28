@@ -18,6 +18,9 @@ public interface PlaybackView extends PlayerManager {
     /** Keep that visible order while advancing through it. */
     default void lockVisibleNextQueue() {}
 
+    /** A direct open or in-player selection supersedes a pending shortcut. Autoplay uses onNewVideo. */
+    default void onExplicitVideoSelection() {}
+
     /** Mobile source playlists retain their full displayed list independently of /next metadata. */
     default void saveSourceProgress(Video video, long positionMs, long durationMs) {}
     default boolean hasSourcePlaylist() { return false; }
