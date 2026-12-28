@@ -151,6 +151,13 @@
             tools:replace="android:launchMode,android:configChanges" />
 
         <activity
+            android:name="com.newtube.mobile.ui.playback.PlaylistShortcutActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <activity
             android:name="com.newtube.mobile.ui.browse.MobileBrowseActivity"
             android:exported="false"
             android:launchMode="singleTop"

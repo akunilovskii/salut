@@ -42,6 +42,7 @@ public class MobilePlaybackServiceTest {
                         case "getPlaybackState": return state;
                         case "getPlayWhenReady": return playWhenReady;
                         case "isPlaying": return state == Player.STATE_READY && playWhenReady;
+                        case "play": playWhenReady = true; return null;
                         case "pause": playWhenReady = false; return null;
                         case "stop": state = Player.STATE_IDLE; return null;
                         default: throw new AssertionError(method.getName());
@@ -125,6 +126,21 @@ public class MobilePlaybackServiceTest {
         post(true);
         service.handleNotificationCancelled(false);
         assertFalse(service.hasActivePlaybackNotification());
+    }
+
+    @Test public void repeatShortcutResumesOnlyWhenPausedAndClearsStartupTimeout() {
+        post(true);
+        assertTrue(service.beginShortcut(null));
+        service.resumeShortcut();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(
+                MobilePlaybackService.FOREGROUND_RECOVERY_LIMIT_MS));
+        assertTrue(service.hasActivePlaybackNotification());
+        playWhenReady = false;
+        post(false);
+        assertTrue(service.beginShortcut(null));
+        service.resumeShortcut();
+        assertTrue(playWhenReady);
+        assertTrue(service.hasActivePlaybackNotification());
     }
 
     private void post(boolean ongoing) {

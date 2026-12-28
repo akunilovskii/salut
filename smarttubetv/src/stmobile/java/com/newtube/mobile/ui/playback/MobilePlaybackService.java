@@ -494,6 +494,42 @@ public class MobilePlaybackService extends Service {
         return mIsForeground;
     }
 
+    private boolean mStartingShortcut;
+
+    // Called while the shortcut activity's player is resumed, before any playlist I/O.
+    boolean beginShortcut(PendingIntent content) {
+        if (!mIsForeground) {
+            Notification loading = new androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_notification_play)
+                    .setContentTitle(getString(R.string.mobile_pin_loading))
+                    .setContentIntent(content).setOngoing(true).build();
+            try {
+                startForeground(NOTIFICATION_ID, loading);
+            } catch (IllegalStateException | SecurityException denied) {
+                return false;
+            }
+            mForegroundNotification = loading;
+            mIsForeground = true;
+        }
+        mStartingShortcut = true;
+        armForegroundTimeout();
+        return true;
+    }
+
+    void resumeShortcut() {
+        if (!mPlayer.getPlayWhenReady()) {
+            mPlayer.play();
+            notifyPlayClicked();
+        }
+        reconcileForeground();
+    }
+
+    void cancelShortcut() {
+        mStartingShortcut = false;
+        if (!hasPlaybackIntent()) abandonPlaybackRecovery();
+        else reconcileForeground();
+    }
+
     private boolean hasPlaybackIntent() {
         return mPlayer != null && mPlayer.getPlayWhenReady()
                 && mPlayer.getPlaybackState() != Player.STATE_ENDED;
@@ -503,6 +539,12 @@ public class MobilePlaybackService extends Service {
     private boolean reconcileForeground() {
         if (!mIsForeground) {
             return false;
+        }
+        if (mStartingShortcut && !mReattaching) {
+            if (mPlayer == null || !mPlayer.getPlayWhenReady()
+                    || mPlayer.getPlaybackState() == Player.STATE_IDLE
+                    || mPlayer.getPlaybackState() == Player.STATE_ENDED) return true;
+            mStartingShortcut = false;
         }
         if (!mReattaching && !hasPlaybackIntent()) {
             dropForeground(ServiceCompat.STOP_FOREGROUND_DETACH);
@@ -548,6 +590,7 @@ public class MobilePlaybackService extends Service {
     }
 
     private void dropForeground(int flags) {
+        mStartingShortcut = false;
         clearForegroundTimeout();
         mForegroundNotification = null;
         if (mRestoredForegroundNotification) {
