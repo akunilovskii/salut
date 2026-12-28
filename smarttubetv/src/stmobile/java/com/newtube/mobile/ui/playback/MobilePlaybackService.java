@@ -122,8 +122,15 @@ public class MobilePlaybackService extends Service {
     private boolean mRetainingForeground;
     private boolean mRestoredForegroundNotification;
     private boolean mRecoveryTimedOut;
+    private Runnable mDiscardShortcutLookup;
     private final Handler mForegroundHandler = new Handler(Looper.getMainLooper());
     private final Runnable mExpireForeground = () -> {
+        if (mDiscardShortcutLookup != null && mPlayer != null && mPlayer.isPlaying()) {
+            // The scan expired, but the previous playlist still owns a live notification.
+            discardShortcutLookup();
+            clearForegroundTimeout();
+            return;
+        }
         mRecoveryTimedOut = true;
         abandonPlaybackRecovery();
     };
@@ -516,6 +523,23 @@ public class MobilePlaybackService extends Service {
         return true;
     }
 
+    // Player events still belong to the previous source until the lookup hands off.
+    void holdShortcutLookup(Runnable discard) {
+        mDiscardShortcutLookup = discard;
+    }
+
+    void finishShortcutLookup() {
+        mDiscardShortcutLookup = null;
+    }
+
+    private void discardShortcutLookup() {
+        if (mDiscardShortcutLookup == null) return;
+        Runnable discard = mDiscardShortcutLookup;
+        mDiscardShortcutLookup = null;
+        mStartingShortcut = false;
+        discard.run();
+    }
+
     void resumeShortcut() {
         if (!mPlayer.getPlayWhenReady()) {
             mPlayer.play();
@@ -525,6 +549,7 @@ public class MobilePlaybackService extends Service {
     }
 
     void cancelShortcut() {
+        finishShortcutLookup();
         mStartingShortcut = false;
         if (!hasPlaybackIntent()) abandonPlaybackRecovery();
         else reconcileForeground();
@@ -540,6 +565,7 @@ public class MobilePlaybackService extends Service {
         if (!mIsForeground) {
             return false;
         }
+        if (mDiscardShortcutLookup != null) return true;
         if (mStartingShortcut && !mReattaching) {
             if (mPlayer == null || !mPlayer.getPlayWhenReady()
                     || mPlayer.getPlaybackState() == Player.STATE_IDLE
@@ -590,6 +616,7 @@ public class MobilePlaybackService extends Service {
     }
 
     private void dropForeground(int flags) {
+        discardShortcutLookup();
         mStartingShortcut = false;
         clearForegroundTimeout();
         mForegroundNotification = null;
