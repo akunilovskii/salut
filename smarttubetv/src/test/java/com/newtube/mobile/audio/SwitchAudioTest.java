@@ -4,8 +4,11 @@ import static org.junit.Assert.*;
 import android.app.Application;
 import android.content.Context;
 import androidx.media3.common.C;
+import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.audio.AudioProcessingPipeline;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.audio.AudioProcessor.AudioFormat;
+import com.google.common.collect.ImmutableList;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -147,6 +150,104 @@ public class SwitchAudioTest {
             short sample = remote.getShort();
             assertTrue(sample > 6000 && sample < 7000);
         }
+    }
+
+    @Test public void muteUsesOnlyRemainingPcmWhenOutputBufferIsReused() throws Exception {
+        SwitchAudioOutput.setSelected(context, true);
+        SwitchAudioProcessor processor = processor(48000, 2, C.ENCODING_PCM_16BIT);
+        ByteBuffer pcm = pcm16(960, 2, (short) 10000);
+        processor.queueInput(pcm);
+        assertEquals(3840, processor.getOutput().remaining());
+        for (int i = 0; i < 3; i++) {
+            pcm.position(8);
+            pcm.limit(8 + 320 * 4);
+            processor.queueInput(pcm);
+            assertEquals(pcm.limit(), pcm.position());
+            assertEquals(320 * 4, processor.getOutput().remaining());
+        }
+        assertEquals(2, socket.frames.size());
+    }
+
+    @Test public void switchKeepsPlayoutRateAcrossSpeedChanges() throws Exception {
+        assertPlayoutRate(48000, 2, false);
+    }
+
+    @Test public void idleStereoSinkFlushCannotRetagPlayingMonoPcm() throws Exception {
+        assertPlayoutRate(44100, 1, true);
+    }
+
+    private void assertPlayoutRate(int rate, int channels, boolean flushIdleSink) throws Exception {
+        SwitchAudioOutput.setSelected(context, true);
+        SwitchAudioProcessorChain chain = new SwitchAudioProcessorChain(output);
+        AudioProcessingPipeline pipeline = new AudioProcessingPipeline(
+                ImmutableList.copyOf(chain.getAudioProcessors()));
+        AudioFormat format = new AudioFormat(rate, channels, C.ENCODING_PCM_16BIT);
+        assertEquals(format, pipeline.configure(format));
+        for (float speed : new float[] {1f, 1.5f, 1f}) {
+            chain.applyPlaybackParameters(new PlaybackParameters(speed, 1f));
+            pipeline.flush();
+            socket.frames.clear();
+            int total = (int) (rate * 5 * speed);
+            int localBytes = 0;
+            // Opus or AAC sized chunks, with unused space before and after the valid PCM.
+            int chunk = rate == 48000 ? 960 : 1024;
+            ByteBuffer pcm = ByteBuffer.allocateDirect(chunk * channels * 2 + 32)
+                    .order(ByteOrder.nativeOrder());
+            for (int start = 0; start < total; start += chunk) {
+                if (flushIdleSink && speed == 1.5f && start == 10 * chunk) {
+                    processor(48000, 2, C.ENCODING_PCM_16BIT);
+                }
+                pcm.clear();
+                pcm.position(16);
+                for (int i = start; i < Math.min(total, start + chunk); i++) {
+                    short sample = (short) (12000 * Math.sin(2 * Math.PI * 440 * i / rate));
+                    pcm.putShort(sample);
+                    if (channels == 2) pcm.putShort((short) (sample / 2));
+                }
+                pcm.flip();
+                pcm.position(16);
+                pipeline.queueInput(pcm);
+                assertFalse(pcm.hasRemaining());
+                localBytes += drainMuted(pipeline);
+                // Use the muted AudioTrack duration as the clock, including during Sonic bursts.
+                double elapsed = localBytes / (2.0 * channels * rate);
+                assertEquals(elapsed * 50, socket.frames.size(), 1.01);
+            }
+            pipeline.queueEndOfStream();
+            localBytes += drainMuted(pipeline);
+            assertTrue(pipeline.isEnded());
+            assertEquals(rate * 5, localBytes / (channels * 2), rate / 50);
+            // Allow one partial packet for Sonic rounding and fractional resampling.
+            assertEquals("packets at " + speed, 250, socket.frames.size(), 1);
+            int cycles = 0;
+            short previous = 0;
+            for (byte[] packet : socket.frames) {
+                assertEquals(3840, packet.length);
+                ByteBuffer remote = ByteBuffer.wrap(packet).order(ByteOrder.LITTLE_ENDIAN);
+                while (remote.hasRemaining()) {
+                    short left = remote.getShort();
+                    short right = remote.getShort();
+                    if (channels == 1) {
+                        assertEquals(left, right);
+                    } else if (Math.abs(left) > 1000) {
+                        assertTrue(left * right > 0 && Math.abs(right) < Math.abs(left));
+                    }
+                    if (previous <= 0 && left > 0) cycles++;
+                    previous = left;
+                }
+            }
+            assertEquals(440, cycles * 50.0 / socket.frames.size(), 2);
+        }
+    }
+
+    private static int drainMuted(AudioProcessingPipeline pipeline) {
+        int bytes = 0;
+        ByteBuffer local;
+        while ((local = pipeline.getOutput()).hasRemaining()) {
+            bytes += local.remaining();
+            while (local.hasRemaining()) assertEquals(0, local.getShort());
+        }
+        return bytes;
     }
 
     @Test public void monoBecomesStereoAndVolumeIsClamped() {
