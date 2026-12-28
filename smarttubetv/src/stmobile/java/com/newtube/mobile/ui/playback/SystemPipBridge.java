@@ -145,8 +145,13 @@ public final class SystemPipBridge {
         return playerPinned && !inAppPip;
     }
 
-    /** Returns true only when a live pinned player accepted the launcher restore. */
+    /** Restore a shortcut session or a pinned player from the ordinary launcher icon. */
     public static boolean restoreFromLauncher(Activity launcher) {
+        MobilePlaybackActivity audio = sActivity.get();
+        if (audio != null && !audio.isFinishing() && !audio.isDestroyed() && audio.hasShortcutSession()) {
+            launcher.startActivity(MobilePlaybackActivity.returnIntent(launcher));
+            return true;
+        }
         if (MiniHostPip.isAnyActive()) return false;
         MobilePlaybackActivity player = sActivity.get();
         boolean pinned = player != null && !player.isFinishing() && !player.isDestroyed()
