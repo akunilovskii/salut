@@ -11,11 +11,8 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * NEWTUBE(shorts): NewTube has no Shorts. Every list the phone shows - the feeds, search results,
- * channel pages and their tabs, playlists, Up next - drops them, always; there is no setting (the
- * shared "Hide content" Shorts rows and the Shorts section are not shown on the phone, and nothing
- * here reads their prefs). A Short opened from a shared youtube.com/shorts/ link still plays in the
- * normal player: links are not lists.
+ * Shared feeds, search, playlists and ordinary channel sections exclude Shorts.
+ * Only the dedicated channel Shorts grid requests reels independently.
  *
  * <p>A Short is what the item itself says it is ({@link Video#isShorts}: a reel renderer, the Shorts
  * badge or tile style, or a lockup whose tap opens the reel player - see MediaServiceCore's

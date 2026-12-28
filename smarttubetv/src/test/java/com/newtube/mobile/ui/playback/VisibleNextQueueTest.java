@@ -90,6 +90,32 @@ public class VisibleNextQueueTest {
     }
 
     @Test
+    public void channelShortsKeepLoopIdentityAfterHandoffAndSwipe() {
+        Video first = video("first");
+        Video second = video("second");
+        SourcePlaybackLaunch.prepareShorts(first, Arrays.asList(first, second));
+        assertTrue(SourcePlaybackLaunch.pendingShort(first));
+        assertFalse(SourcePlaybackLaunch.pendingShort(second));
+        SourcePlaybackLaunch.Snapshot source = SourcePlaybackLaunch.takeSource(first);
+        assertTrue(source.channelShorts);
+        assertFalse(SourcePlaybackLaunch.pendingShort(first));
+        assertTrue(first.belongsToShortsGroup());
+        assertTrue(ChannelShortsOverlay.localFullscreen(false, false, false));
+        assertFalse(ChannelShortsOverlay.localFullscreen(false, true, false));
+        assertFalse(ChannelShortsOverlay.localFullscreen(false, false, true));
+        assertFalse(ChannelShortsOverlay.localFullscreen(true, false, false));
+        assertEquals(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                ChannelShortsOverlay.resizeMode(true, true));
+        assertEquals(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                ChannelShortsOverlay.resizeMode(true, false));
+        assertEquals(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                ChannelShortsOverlay.resizeMode(false, true));
+        assertTrue(source.videos.get(1).belongsToShortsGroup());
+        assertSame(source.group, second.getGroup());
+        assertFalse(video("regular").belongsToShortsGroup());
+    }
+
+    @Test
     public void lastChannelVideoKeepsAnEmptySourceInsteadOfRecommendations() {
         Video last = video("last");
         VisibleNextQueue queue = new VisibleNextQueue();

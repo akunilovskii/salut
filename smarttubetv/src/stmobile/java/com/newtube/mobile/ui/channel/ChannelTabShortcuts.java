@@ -44,10 +44,12 @@ final class ChannelTabShortcuts {
         if (decoded.startsWith("8gYHEgVK") || decoded.startsWith("EgZ2aWRlb3MYAyACOAJ")) return "live";
         if (decoded.startsWith("EgZ2aWRlb3MYAyACOAR")) return "past-live";
         if (decoded.startsWith("8gYLEgli")) return "playlists";
+        if (decoded.startsWith("EgZ2aWRlb3MYAyACOAM") || decoded.startsWith("EgZ2aWRlb3MYAyACOAN")) return "upcoming";
         if (!decoded.isEmpty()) return "params:" + decoded;
         String name = title == null ? "" : title.trim().toLowerCase(Locale.ROOT);
         switch (name) {
             case "videos": case "видео": return "videos";
+            case "upcoming": case "upcoming live streams": case "предстоящие трансляции": return "upcoming";
             case "streams": case "стримы": case "live": case "трансляции": return "live";
             case "прошедшие стримы": case "past live streams": case "past streams": case "прошедшие трансляции": return "past-live";
             case "playlists": case "плейлисты": return "playlists";

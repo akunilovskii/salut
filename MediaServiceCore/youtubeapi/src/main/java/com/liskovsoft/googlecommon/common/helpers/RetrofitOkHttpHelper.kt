@@ -177,6 +177,18 @@ internal object RetrofitOkHttpHelper {
     }
 
     private fun addCommonHeaders(builder: OkHttpClient.Builder) {
+        builder.addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val tag = request.tag(AccountPostRequest::class.java)
+            if (tag != null && tag.writing) {
+                val service = com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance()
+                synchronized(service) {
+                    tag.beforeSend(request, com.liskovsoft.youtubeapi.service.ChannelStateService.accountKey(),
+                        service.isSigned(), authHeaders)
+                }
+            }
+            chain.proceed(request)
+        }
         builder.addInterceptor { chain ->
             val request = chain.request()
             val headers = request.headers
@@ -192,7 +204,7 @@ internal object RetrofitOkHttpHelper {
                 val isPlayer = isPlayerEndpoint(request)
 
                 // Empty Home fix (anonymous user) and improve Recommendations for everyone
-                if (visitorApiSuffixes.any { url.contains(it) })
+                if (request.tag(AccountPostRequest::class.java) == null && visitorApiSuffixes.any { url.contains(it) })
                     headers["X-Goog-Visitor-Id"] ?: AppService.instance().visitorData?.let { requestBuilder.header("X-Goog-Visitor-Id", it) }
 
                 applyHeaders(this.apiHeaders, headers, requestBuilder)
@@ -218,6 +230,9 @@ internal object RetrofitOkHttpHelper {
                 }
             }
 
+            if (AccountPostRequest.isWrite(request)) {
+                requestBuilder.post(AccountPostRequest.oneShot(requireNotNull(request.body)))
+            }
             val finalRequest = requestBuilder.build()
             val response = when {
                 isPlayerEndpoint(finalRequest) -> proceedLoggedPlayerRequest(chain, finalRequest)
@@ -256,7 +271,7 @@ internal object RetrofitOkHttpHelper {
         request: Request,
         response: okhttp3.Response,
     ): okhttp3.Response {
-        if (response.code != 401) return response
+        if (!AccountPostRequest.permitsAuthRetry(request, response.code)) return response
         val rejected = request.header("Authorization") ?: return response
         // Cookie sessions must not be replayed with a refreshed TV bearer.
         if (!rejected.startsWith("Bearer ")) return response
