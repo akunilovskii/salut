@@ -3,7 +3,10 @@ package com.newtube.mobile.ui.posts;
 import android.graphics.Typeface;
 import com.liskovsoft.youtubeapi.browse.v2.PostPoll;
 import com.newtube.mobile.ui.playback.PostCommentsSheet;
+import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
+import androidx.core.graphics.ColorUtils;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -146,21 +149,54 @@ public final class PostAdapter extends RecyclerView.Adapter<PostAdapter.Card> {
             return label;
         }
 
+        private Drawable pollBackground(Float percent) {
+            GradientDrawable outline = new GradientDrawable();
+            outline.setCornerRadius(dp(2));
+            outline.setStroke(dp(1), ColorUtils.setAlphaComponent(secondary, 128));
+            if (percent == null || percent <= 0) return outline;
+
+            GradientDrawable tint = new GradientDrawable();
+            tint.setCornerRadius(dp(2));
+            tint.setColor(ColorUtils.setAlphaComponent(primary, 24));
+            ClipDrawable fill = new ClipDrawable(tint, Gravity.START, ClipDrawable.HORIZONTAL);
+            LayerDrawable background = new LayerDrawable(new Drawable[]{fill, outline});
+            background.setLevel(Math.round(percent * 100));
+            return background;
+        }
+
         void poll(PostPoll poll) {
             for (int i = 0; i < poll.labels.size(); i++) {
+                String label = poll.labels.get(i);
                 String result = poll.results.get(i);
-                String line = poll.labels.get(i) + (result == null ? "" : "  ·  " + result);
                 boolean selected = poll.selected == i;
-                TextView option = text(selected ? "✓  " + line : line, 15, false);
+                LinearLayout option = new LinearLayout(box.getContext());
+                option.setBaselineAligned(false);
+                option.setGravity(Gravity.CENTER_VERTICAL);
+                option.setBackground(pollBackground(poll.percentages.get(i)));
+                option.setMinimumHeight(dp(42));
+                option.setPaddingRelative(dp(12), dp(6), dp(12), dp(6));
+                option.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                option.setContentDescription(result == null ? label : label + ", " + result);
                 option.setSelected(selected);
-                if (selected) option.setContentDescription(line);
-                append(option, 8);
-            }
-            if (poll.reported < poll.labels.size()) {
-                int caption = poll.reported == 0 ? R.string.post_poll_missing : R.string.post_poll_partial;
-                append(text(box.getResources().getString(caption), 14, true), 8);
+
+                TextView answer = text(selected ? "✓  " + label : label, 15, false);
+                answer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                option.addView(answer, new LinearLayout.LayoutParams(0, -2, 1));
+                if (result != null) {
+                    TextView score = text(result, 15, false);
+                    score.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    score.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                    score.setPaddingRelative(dp(8), 0, 0, 0);
+                    // Use one end-aligned column; long counts and labels can wrap independently.
+                    option.addView(score, new LinearLayout.LayoutParams(0, -2, .75f));
+                }
+                append(option, 6);
             }
             if (poll.total != null) append(text(poll.total, 14, true), 8);
+            if (poll.reported < poll.labels.size()) {
+                int caption = poll.reported == 0 ? R.string.post_poll_missing : R.string.post_poll_partial;
+                append(text(box.getResources().getString(caption), 14, true), 6);
+            }
         }
 
         void cancelAvatar() {
