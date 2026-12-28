@@ -3,11 +3,14 @@
   "features": [
     {
       "id": "phone-playlist-audio-shortcuts",
-      "behavior": "A supported Android launcher can pin an individual playlist, including Watch later, from the phone playlist header. The launcher confirms the name and cover. Audio uses the existing player and notification. Opening Salut or the notification restores video. Each account and playlist has its own last video and position, including ordinary playlist playback. A pending shortcut survives automatic advances of the old queue. A later explicit selection or different shortcut supersedes it.",
+      "behavior": "A supported Android launcher can pin an individual playlist, including Watch later, from the phone playlist header. The launcher confirms the name and cover. On cold start the shortcut applies the saved language and waits for local account restoration before checking its existing binding. Audio uses the existing player and notification. Opening Salut or the notification restores video. Each account and playlist has its own last video and position, including ordinary playlist playback. A pending shortcut survives automatic advances of the old queue. A later explicit selection or different shortcut supersedes it.",
       "files": [
         "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/channel/PlaylistHeaderAdapter.java",
         "smarttubetv/src/stmobile/res/layout/item_mobile_playlist_header.xml",
         "smarttubetv/src/stmobile/AndroidManifest.xml",
+        "smarttubetv/src/stmobile/res/values/playlist_shortcut.xml",
+        "SharedModules/sharedutils/src/main/java/com/liskovsoft/sharedutils/prefs/GlobalPreferences.java",
+        "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeSignInService.java",
         "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/PlaylistShortcut.java",
         "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/PlaylistShortcutActivity.java",
         "smarttubetv/src/stmobile/java/com/newtube/mobile/ui/playback/PlaylistShortcutLoader.java",
@@ -26,7 +29,7 @@
       "checks": [
         "While one playlist advances, tap a different shortcut twice. Check one lookup and the saved item. Select a different video before delivery and check that the late result is ignored.",
         "Pin Watch later and a second playlist, open search on a narrow screen and check the button label with TalkBack. Check missing cover fallback and unsupported launchers.",
-        "After process death, tap a pinned shortcut. Verify background sound, focus, headset controls, notification and no PiP. Repeat while playing and paused. Return through each icon and check the same position, video and queue.",
+        "Upgrade with a shortcut already pinned. Set Russian in Salut, end the process and tap once. Check that the existing position is used without an account prompt. Repeat with another selected account and verify a Russian prompt and no playback. Verify background sound, focus, headset controls, notification and no PiP. Repeat while playing and paused. Return through each icon and check the same position, video and queue.",
         "With a live connection, move the saved video beyond the first page. Check ordered continuation, removal fallback, a completed video and the same video at two different playlist positions.",
         "Try an empty or deleted list, a failed continuation, a disconnected network and a switch of account during loading. Verify feedback and no cross-account playback or progress overwrite."
       ]
