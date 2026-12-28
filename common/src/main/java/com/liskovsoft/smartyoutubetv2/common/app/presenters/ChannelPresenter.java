@@ -96,6 +96,7 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         // Destroy the cache only (!) when user pressed back (e.g. wants to explicitly kill the activity)
         // Otherwise keep the cache to easily restore in case activity is killed by the system.
         mChannelId = null;
+        postsSelected = false;
         mPendingGroups.clear();
         disposeActions();
     }
@@ -155,17 +156,32 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     public void openChannel(Video item) {
-        mChannel = item;
-        extractChannelId(item, this::openChannel);
+        extractChannelId(item, id -> openChannel(id, false, item));
     }
 
+    private boolean postsSelected;
+
+    public boolean isPostsSelected() { return postsSelected; }
+    public void setPostsSelected(boolean selected) { postsSelected = selected; }
+
     public void openChannel(String channelId) {
+        openChannel(channelId, false);
+    }
+
+    public void openChannel(String channelId, boolean posts) {
+        openChannel(channelId, posts, null);
+    }
+
+    private void openChannel(String channelId, boolean posts, Video item) {
         if (channelId == null) {
             return;
         }
 
         disposeActions();
-
+        mPendingGroups.clear();
+        if (item != null) item.channelId = channelId;
+        mChannel = item;
+        postsSelected = posts;
         mChannelId = channelId;
 
         if (getView() != null) {
@@ -199,8 +215,12 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
     }
 
     private void disposeActions() {
-        RxHelper.disposeActions(mUpdateAction, mScrollAction);
+        disposeRowActions();
         getServiceManager().disposeActions();
+    }
+
+    private void disposeRowActions() {
+        RxHelper.disposeActions(mUpdateAction, mScrollAction);
         mSortIdx = 0;
         mBrowseProcessor.dispose();
     }
@@ -439,12 +459,22 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
         }
     }
 
-    public void clear() {
+    /** Rows are supplied separately. The view reads the incoming identity during clear(). */
+    public void prepareChannelRows(Video channel) {
+        // Leave the manager's incoming subscription alive while retiring the previous view's requests.
+        disposeRowActions();
+        mPendingGroups.clear();
+        mChannelId = null;
+        mChannel = channel;
+        postsSelected = false;
         if (getView() != null) {
             getView().clear();
         }
-        mChannel = null;
-        mChannelId = null;
+    }
+
+    /** The RecyclerView delay may outlive the channel that scheduled these rows. */
+    public void deliverChannelRows(Video channel, List<MediaGroup> groups) {
+        if (mChannel == channel && mChannelId == null) updateRows(groups);
     }
 
     private void extractChannelId(Video item, OnChannelId callback) {
@@ -456,7 +486,6 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                 getServiceManager().loadMetadata(item, metadata -> {
                     LoadingManager.showLoading(getContext(), false);
                     callback.onChannelId(metadata.getChannelId());
-                    item.channelId = metadata.getChannelId();
                 },
                 e -> LoadingManager.showLoading(getContext(), false),
                 () -> LoadingManager.showLoading(getContext(), false));
@@ -486,7 +515,6 @@ public class ChannelPresenter extends BasePresenter<ChannelView> implements Vide
                             }
 
                             callback.onChannelId(group.getChannelId());
-                            item.channelId = group.getChannelId();
                         },
                         e -> LoadingManager.showLoading(getContext(), false),
                         () -> LoadingManager.showLoading(getContext(), false));
