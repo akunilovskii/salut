@@ -123,13 +123,17 @@ abstract class EmbeddedArtProfileTask extends DefaultTask {
     }
 }
 
+// The release adapter matches the salutRelease guard and default signing line verbatim.
+def unsignedPreview = project.hasProperty('salutRelease') && project.hasProperty('salutUnsignedPreview')
 def salutKey = System.getenv('SALUT_SIGNING_KEY')
 def salutKeyFile = rootProject.file(salutKey ?: 'personal/keys/debug.keystore')
 if (project.hasProperty('salutRelease')) {
-    def releaseIdentity = new groovy.json.JsonSlurper().parse(rootProject.file('personal/release.json'))
-    if (!salutKeyFile.isFile() || java.security.MessageDigest.getInstance('SHA-256')
-            .digest(salutKeyFile.bytes).encodeHex().toString() != releaseIdentity.keyFileSha256) {
-        throw new GradleException('Salut publication requires the retained signing identity')
+    if (!unsignedPreview) {
+        def releaseIdentity = new groovy.json.JsonSlurper().parse(rootProject.file('personal/release.json'))
+        if (!salutKeyFile.isFile() || java.security.MessageDigest.getInstance('SHA-256')
+                .digest(salutKeyFile.bytes).encodeHex().toString() != releaseIdentity.keyFileSha256) {
+            throw new GradleException('Salut publication requires the retained signing identity')
+        }
     }
 }
 
@@ -237,7 +241,9 @@ android {
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
-            if (keystorePropertiesFile.exists()) {
+            if (unsignedPreview) {
+                signingConfig = null
+            } else if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
         }
