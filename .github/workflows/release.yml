@@ -112,6 +112,84 @@ jobs:
             MediaServiceCore/youtubeapi/build/test-results/
             build/maintenance/tests-*.log
 
+  preview-unsigned:
+    if: >-
+      github.repository == 'akunilovskii/salut' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted) ||
+       (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.id == 17989652 &&
+        startsWith(github.head_ref, 'salut/task-')))
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/akunilovskii/salut-build@sha256:b78be3c132cf30006095144240ec6cb58f01141ac6ba9107ca866ccbbcff1146
+    timeout-minutes: 45
+    env:
+      SALUT_CACHE_NAMESPACE: salut-deps-v1
+      SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      # Actions expressions cannot match the exact branch pattern.
+      - name: Select preview source
+        id: source
+        shell: bash
+        run: |
+          export LC_ALL=C
+          if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
+            [[ $GITHUB_BASE_REF == main && $GITHUB_HEAD_REF =~ ^salut/task-[0-9a-f]{20}$ ]] || exit 0
+          fi
+          [[ $SOURCE_SHA =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.source.outputs.sha != ''
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+      - name: Verify preview checkout
+        if: steps.source.outputs.sha != ''
+        run: test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$SOURCE_SHA"
+      - name: Restore dependency cache
+        if: steps.source.outputs.sha != ''
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/gradle-user-home/caches/modules-2
+            build/gradle-user-home/wrapper
+            build/robolectric-maven
+          key: ${{ env.SALUT_CACHE_NAMESPACE }}-${{ runner.os }}-${{ runner.arch }}-java21-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle.properties', '**/gradle.lockfile', '**/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'personal/robolectric-runtimes.json') }}
+          restore-keys: ${{ env.SALUT_CACHE_NAMESPACE }}-${{ runner.os }}-${{ runner.arch }}-java21-
+      - name: Build unsigned phone preview
+        if: steps.source.outputs.sha != ''
+        shell: bash
+        run: |
+          export GRADLE_USER_HOME="$GITHUB_WORKSPACE/build/gradle-user-home"
+          export GITHUB_SHA="$SOURCE_SHA"
+          bash ./gradlew --console=plain --max-workers=4 --build-cache :smarttubetv:assembleStmobileRelease -PsalutRelease -PsalutUnsignedPreview
+      - name: Stage one arm64 preview
+        if: steps.source.outputs.sha != ''
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apks=(smarttubetv/build/outputs/apk/stmobile/release/*arm64-v8a*.apk)
+          [[ ${#apks[@]} == 1 && -f ${apks[0]} && ! -L ${apks[0]} ]]
+          mkdir preview
+          cp -- "${apks[0]}" "preview/unsigned-preview-$SOURCE_SHA-$GITHUB_RUN_ATTEMPT.apk"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        id: unsigned
+        if: steps.source.outputs.sha != ''
+        with:
+          path: preview/unsigned-preview-${{ steps.source.outputs.sha }}-${{ github.run_attempt }}.apk
+          archive: false
+          retention-days: 1
+          if-no-files-found: error
+      - name: Unsigned preview receipt ${{ steps.unsigned.outputs.artifact-id }}
+        if: steps.source.outputs.sha != ''
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ steps.unsigned.outputs.artifact-id }}
+        run: '[[ $ARTIFACT_ID =~ ^[0-9]+$ ]]'
+
   benchmark:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.validation == 'worker-benchmark' && startsWith(github.ref, 'refs/heads/ci-bench/workers') }}
     needs: test
