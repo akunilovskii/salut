@@ -10,17 +10,33 @@ public final class PostDiscussion {
     public static final class Row {
         public String id, author, avatar, message, replies, replyParams, published, replyCount;
         public boolean repliesUseWatch, creatorPreview, expanded, loading, failed, child;
+        Row parent;
+        String discussionId;
+        boolean replyClosed;
         public final Footer footer = new Footer(this);
         public final List<Row> children = new ArrayList<>();
 
+        public Row root() { return parent == null ? this : parent; }
+
         public boolean hasReplies() { return replies != null || !children.isEmpty(); }
 
+        public void showPostedReply(Row reply) {
+            for (Row existing : children) if (reply.id.equals(existing.id)) return;
+            reply.parent = this;
+            reply.child = true;
+            children.add(0, reply);
+            expanded = true;
+            replyCount = null;
+        }
+
         public void appendReplies(PostDiscussion page) {
+            replyClosed |= page.closed;
             Set<String> seen = new HashSet<>();
             for (Row old : children) if (old.id != null) seen.add(old.id);
             for (Row reply : page.rows) {
                 if (reply.id != null && !seen.add(reply.id)) continue;
                 reply.child = true;
+                reply.parent = this;
                 children.add(reply);
             }
             replies = Objects.equals(replies, page.next) ? null : page.next;
@@ -90,6 +106,40 @@ public final class PostDiscussion {
     public String next, createParams, count;
     public boolean nextUsesWatch, newestUsesWatch, readOnly;
     public String newestToken;
+    String postId;
+    boolean closed;
+
+    public boolean isClosed() { return closed; }
+    public void closeWrites() { closed = true; }
+
+    void bindPost(String id) {
+        postId = id;
+        for (Row row : rows) row.discussionId = id;
+    }
+
+    private static boolean flag(JsonElement node, String key, boolean expected) {
+        JsonElement value = at(node, key);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()
+                && value.getAsBoolean() == expected;
+    }
+
+    static boolean closed(JsonElement node) {
+        return flag(node, "canCreateComment", false) || flag(node, "commentsDisabled", true) || flag(node, "isCommentsDisabled", true)
+                || flag(node, "commentsClosed", true) || flag(node, "isCommentingDisabled", true)
+                || flag(node, "commentsEnabled", false) || flag(node, "isCommentingEnabled", false)
+                || flag(node, "canComment", false) || flag(node, "allowComments", false)
+                || at(node, "commentsDisabledMessageRenderer") != null;
+    }
+
+    static boolean disabledButton(JsonElement button) {
+        return flag(button, "isDisabled", true) || flag(button, "disabled", true)
+                || flag(at(button, "buttonRenderer"), "isDisabled", true);
+    }
+
+    private static boolean replyClosed(JsonElement node) {
+        return flag(node, "canReply", false) || flag(node, "isReplyDisabled", true) || flag(node, "canCreateReply", false)
+                || flag(node, "repliesDisabled", true) || disabledButton(find(node, "replyButton"));
+    }
 
     // Other continuations in a post detail response can belong to recommendations or an attached video.
     private static JsonElement section(JsonElement node) {
@@ -160,6 +210,8 @@ public final class PostDiscussion {
         if (page.next == null) page.next = string(at(find(comments, "nextContinuationData"), "continuation"));
         page.nextUsesWatch = watchContinuation(endpoint);
         page.header(root);
+        page.closed |= closed(comments) || closed(find(root, "backstagePostRenderer"))
+                || closed(find(root, "postRenderer"));
         return page;
     }
 
@@ -185,6 +237,8 @@ public final class PostDiscussion {
     private void header(JsonObject root) {
         createParams = writeParams(root, false);
         JsonElement header = find(root, "commentsHeaderRenderer");
+        closed = closed(root) || closed(header) || closed(at(header, "createRenderer", "commentSimpleboxRenderer")) || find(root, "commentsDisabledMessageRenderer") != null
+                || disabledButton(at(header, "createRenderer", "commentSimpleboxRenderer"));
         count = text(at(header, "countText"));
         if (count == null) count = text(find(root, "commentsCount"));
         JsonElement sorts = at(find(root, "sortFilterSubMenuRenderer"), "subMenuItems");
@@ -233,6 +287,8 @@ public final class PostDiscussion {
                 && find(actions, "commentsHeaderRenderer") == null && page.next == null)) {
             throw new IllegalStateException("Missing comment rows");
         }
+        if (page.rows.isEmpty() && page.next == null && find(actions, "messageRenderer") != null
+                && find(actions, "commentsHeaderRenderer") == null) page.closed = true;
         page.entities.clear();
         return page;
     }
@@ -293,6 +349,9 @@ public final class PostDiscussion {
         JsonElement replyCount = legacy == null ? at(post, "toolbar", "replyCount") : at(legacy, "replyCount");
         row.replyCount = replyCount != null && replyCount.isJsonPrimitive() && replyCount.getAsJsonPrimitive().isNumber()
                 ? replyCount.getAsString() : text(replyCount);
+        row.replyClosed = flag(item, "canReply", false) || replyClosed(legacy) || replyClosed(model) || replyClosed(at(model, "commentViewModel"))
+                || replyClosed(at(post, "properties")) || replyClosed(at(post, "toolbar"))
+                || replyClosed(at(entities.get(params(model, "toolbarSurfaceKey")), "commentToolbarSurfaceEntityPayload"));
         row.replyParams = writeParams(legacy != null ? legacy : model, true);
         if (row.replyParams == null) row.replyParams = writeParams(entities.get(params(model, "toolbarSurfaceKey")), true);
         if (row.replyParams == null) row.replyParams = writeParams(entity, true);
@@ -300,6 +359,7 @@ public final class PostDiscussion {
         if (replies == null) replies = find(item, "commentRepliesRenderer");
         JsonElement renderer = at(replies, "commentRepliesRenderer");
         if (renderer == null) renderer = replies;
+        row.replyClosed |= flag(renderer, "canReply", false) || flag(renderer, "repliesDisabled", true);
         row.creatorPreview = at(renderer, "viewRepliesCreatorThumbnail") != null;
         if (renderer == null) {
             if (row.message != null) rows.add(row);

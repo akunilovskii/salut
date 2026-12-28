@@ -17,6 +17,7 @@ public final class ChannelPosts {
         public final List<Float> imageRatios = new ArrayList<>();
         public final List<String> images = new ArrayList<>();
         String feedChannel, tabParams;
+        public final boolean commentsClosed;
         public final PostPoll poll;
         public final List<String> choices;
 
@@ -30,6 +31,8 @@ public final class ChannelPosts {
             likes = text(at(post, "voteCount"));
             JsonElement actions = at(post, "actionButtons");
             JsonElement reply = find(actions, "replyButton");
+            commentsClosed = PostDiscussion.closed(post) || PostDiscussion.closed(discussion)
+                    || PostDiscussion.disabledButton(reply);
             comments = count(find(actions, "replyButtonText"), find(reply, "text"),
                     find(discussion, "commentCount"), find(discussion, "commentsCount"), find(discussion, "countText"),
                     at(post, "commentCount"), find(reply, "title"));

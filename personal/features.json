@@ -3,7 +3,7 @@
   "features": [
     {
       "id": "phone-channel-posts",
-      "behavior": "Show native channel Posts when available, preserve the default tab, and select Posts for direct links. Keep expanded text and gallery position per post within the feed. Polls are read-only and show only reported percentages, counts, totals and confirmed selections. A notice explains missing or partial results by option. Post comments use WEB post detail cursors, sorting, independently expandable inline reply threads and server composer parameters. Public fallback is read-only.",
+      "behavior": "Show native channel Posts when available, preserve the default tab, and select Posts for direct links. Keep expanded text and gallery position per post within the feed. Polls are read-only and show only reported percentages, counts, totals and confirmed selections. A notice explains missing or partial results by option. Read post discussions with sorting and inline replies. In open discussions, the signed-in account can explicitly send comments and replies to the root using signed commands or post and author identifiers. Public reads supply no write commands. Keep drafts on failure without resending.",
       "files": [
         "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/ChannelPosts.java",
         "MediaServiceCore/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/PostsSource.kt",
