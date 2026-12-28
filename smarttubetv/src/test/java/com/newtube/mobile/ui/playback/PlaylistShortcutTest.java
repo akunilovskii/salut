@@ -336,7 +336,7 @@ public class PlaylistShortcutTest {
             PlaylistShortcutLoader old = new PlaylistShortcutLoader("A", "Old")
                     .load(pages(page(null, "a1", "a2")), null, 0, () -> true);
             SourcePlaybackLaunch.preparePlaylist(old.selected, old.group.getVideos(), old.card, "Old", false);
-            player.setVideo(old.selected);
+            PlaybackPresenter.instance(player).onNewVideo(old.selected);
             try {
                 test.accept(controller, old.group.getVideos().get(1));
             } finally {
@@ -391,6 +391,64 @@ public class PlaylistShortcutTest {
             assertEquals("B-saved", player.getVideo().videoId);
             assertEquals(42000, player.getVideo().pendingPosMs);
             assertTrue(player.hasSourcePlaylist());
+        });
+    }
+
+    @Test @Config(shadows = OfflinePlaylists.class)
+    public void manualServiceSkipsSupersedeQueuedShortcutResults() {
+        withPlayingPlaylist((controller, following) -> {
+            MobilePlaybackActivity player = controller.get();
+            MobilePlaybackService service = ReflectionHelpers.getField(player, "mPlaybackService");
+            ReflectionHelpers.setField(service, "mPresenter", PlaybackPresenter.instance(player));
+            String id = new PlaylistShortcut(PlaylistShortcut.currentAccount(), "B").register(prefs, "Next");
+            Intent launch = MobilePlaybackActivity.returnIntent(app).setAction(PlaylistShortcut.ACTION).putExtra("id", id);
+            for (boolean next : new boolean[]{true, false}) {
+                TestScheduler scan = new TestScheduler();
+                TestScheduler delivery = new TestScheduler();
+                RxJavaPlugins.setIoSchedulerHandler(ignored -> scan);
+                RxAndroidPlugins.setMainThreadSchedulerHandler(ignored -> delivery);
+                controller.pause().newIntent(launch).resume();
+                scan.triggerActions();
+                assertTrue(player.hasShortcutSession());
+                RxJavaPlugins.setIoSchedulerHandler(ignored -> new TestScheduler());
+                RxAndroidPlugins.setMainThreadSchedulerHandler(null);
+                // Both the notification forwarding player and headset session enter here.
+                ReflectionHelpers.callInstanceMethod(service, next ? "skipToNext" : "skipToPrevious");
+                shadowOf(android.os.Looper.getMainLooper()).idle();
+                assertFalse(player.hasShortcutSession());
+                delivery.triggerActions();
+                assertEquals(next ? "a2" : "a1", player.getVideo().videoId);
+            }
+            assertEquals(2, OfflinePlaylists.calls);
+        });
+    }
+
+    @Test @Config(shadows = OfflinePlaylists.class)
+    public void shortcutFromMiniReclaimsSameTextureOnVideoReturn() {
+        withPlayingPlaylist((controller, following) -> {
+            MobilePlaybackActivity player = controller.get();
+            android.view.TextureView texture = ReflectionHelpers.getField(player, "mVideoTexture");
+            android.view.ViewParent frame = texture.getParent();
+            assertNotNull(frame);
+            assertTrue((boolean) ReflectionHelpers.callInstanceMethod(player, "prepareMiniPlayerHandoff",
+                    ReflectionHelpers.ClassParameter.from(boolean.class, false)));
+            assertNull(texture.getParent());
+            assertTrue(MiniPlayerBridge.isActive());
+            String id = new PlaylistShortcut(PlaylistShortcut.currentAccount(), "B").register(prefs, "Next");
+            Intent launch = MobilePlaybackActivity.returnIntent(app).setAction(PlaylistShortcut.ACTION).putExtra("id", id);
+            TestScheduler scan = new TestScheduler();
+            RxJavaPlugins.setIoSchedulerHandler(ignored -> scan);
+            controller.pause().newIntent(launch).resume();
+            assertFalse(MiniPlayerBridge.isActive());
+            scan.triggerActions();
+            RxJavaPlugins.setIoSchedulerHandler(ignored -> new TestScheduler());
+            shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertTrue(player.hasShortcutSession());
+            assertEquals("B-first", player.getVideo().videoId);
+            controller.pause().newIntent(MobilePlaybackActivity.returnIntent(app)).resume();
+            assertSame(frame, texture.getParent());
+            assertSame(texture, ReflectionHelpers.getField(player, "mVideoTexture"));
+            assertFalse(MiniPlayerBridge.isActive());
         });
     }
 

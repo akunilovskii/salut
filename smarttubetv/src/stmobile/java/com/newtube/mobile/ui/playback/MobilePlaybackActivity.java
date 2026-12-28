@@ -1561,7 +1561,8 @@ public class MobilePlaybackActivity extends MobileActivity
             dispatchShortcut();
             return;
         }
-        if (mShortcutHidden) setShortcutHidden(false);
+        boolean fromShortcut = mShortcutHidden;
+        if (fromShortcut) setShortcutHidden(false);
         if (MiniHostPip.shouldKeepPlayerDocked() && MiniPlayerBridge.isActive()) {
             // Returning from a host-owned PiP resumes this activity briefly because it shares
             // the task. The visible host still owns the video, until the user expands its card.
@@ -1632,7 +1633,9 @@ public class MobilePlaybackActivity extends MobileActivity
         // captured its last frame for us; it covers the 1-2 frames until the texture paints.
         boolean fromMini = MiniPlayerBridge.isActive();
         Rect miniBounds = fromMini ? MiniPlayerBridge.takeMiniBounds() : null;
-        if (fromMini) {
+        // A shortcut clears the mini bridge while playing audio. Reclaim the detached
+        // view on video return without replaying the mini-card expansion animation.
+        if (fromMini || (fromShortcut && mVideoTexture != null && mVideoTexture.getParent() == null)) {
             Bitmap handoff = MiniPlayerBridge.takeHandoffStill();
             if (handoff != null) {
                 showHandoffStill(handoff);
