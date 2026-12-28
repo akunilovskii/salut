@@ -43,7 +43,7 @@
     <string name="channel_shorts_retry">Couldn’t load Shorts. Retry</string>
     <string name="channel_shelf_retry">Load failed. Retry</string>
     <string name="channel_signin">Sign in to vote or comment</string>
-    <string name="channel_write_error">Could not confirm the action. Refresh the feed.</string>
+    <string name="channel_write_error">YouTube did not confirm the send. Your draft is saved.</string>
     <string name="channel_dismiss">Close</string>
     <string name="channel_loading">Loading…</string>
     <string name="channel_no_comments">No comments yet</string>

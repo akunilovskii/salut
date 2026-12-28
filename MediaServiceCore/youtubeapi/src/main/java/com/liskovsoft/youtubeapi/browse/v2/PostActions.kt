@@ -10,6 +10,7 @@ import com.liskovsoft.youtubeapi.common.helpers.PostDataHelper
 import com.liskovsoft.youtubeapi.service.YouTubeSignInService
 import com.liskovsoft.youtubeapi.service.ChannelStateService
 import com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper
+import com.liskovsoft.googlecommon.common.helpers.AccountPostRequest
 import retrofit2.Call
 import retrofit2.http.*
 import com.google.gson.JsonParser
@@ -21,7 +22,7 @@ internal interface PostActionApi {
 
     @Headers("Content-Type: application/json")
     @POST fun oauth(@Url url: String, @Body body: String, @HeaderMap headers: Map<String, String>,
-                    @Tag mode: RetrofitOkHttpHelper.AccountPostRequest): Call<JsonObject?>
+                    @Tag mode: AccountPostRequest): Call<JsonObject?>
 
     @Headers("Content-Type: application/json", "User-Agent: " + DefaultHeaders.USER_AGENT_WEB,
         "Referer: https://www.youtube.com/")
@@ -65,8 +66,15 @@ object PostActions {
         android.util.Log.d("PostDiscussion", "stage=$stage type=$type http=$status missing=$missing")
     }
 
-    private fun tvCall(path: String, query: String): Call<JsonObject?> {
-        requireOAuth()
+    private fun tvCall(path: String, query: String, owner: String? = null): Call<JsonObject?> {
+        val tag = synchronized(YouTubeSignInService.instance()) {
+            requireOAuth()
+            if (owner == null) AccountPostRequest() else {
+                check(owner == ChannelStateService.accountKey())
+                val auth = RetrofitOkHttpHelper.authHeaders
+                AccountPostRequest(owner, auth["Authorization"], auth["X-Goog-Pageid"])
+            }
+        }
         val client = AppClient.TV
         check(client.isAuthSupported)
         val body = JsonParser.parseString(query).asJsonObject
@@ -79,7 +87,7 @@ object PostActions {
             "X-Youtube-Client-Name" to checkNotNull(client.innerTubeName),
             "X-Youtube-Client-Version" to client.clientVersion)
         return api.oauth("https://www.youtube.com/youtubei/v1/$path", body.toString(), headers,
-            RetrofitOkHttpHelper.AccountPostRequest)
+            tag)
     }
 
     private class MissingAction : IllegalStateException()
@@ -152,6 +160,7 @@ object PostActions {
 
     @JvmStatic fun comments(post: ChannelPosts.Post, newest: Boolean, cursor: String?, watch: Boolean,
                             publicOnly: Boolean, preview: Boolean): PostDiscussion {
+        var denied = false
         fun load(signed: Boolean): PostDiscussion {
             val client = if (signed) AppClient.TV else AppClient.WEB
             fun page(token: String, useNext: Boolean): PostDiscussion {
@@ -165,8 +174,13 @@ object PostActions {
                 page(cursor, watch)
             } else {
                 val section = if (signed) {
-                    val source = detail(post, preview) { PostDiscussion.detail(it).next != null }
+                    val source = detail(post, preview) {
+                        val direct = PostDiscussion.detail(it)
+                        denied = denied || direct.closed
+                        direct.next != null
+                    }
                     val thread = source?.let { PostDiscussion.detail(it) }
+                    denied = denied || thread?.closed == true
                     if (thread == null || thread.next == null) {
                         failure(preview, "oauthTV.discovery", 200, "discussion")
                         throw MissingAction()
@@ -179,6 +193,7 @@ object PostActions {
                     PostDiscussion.publicDetail(html, post.id)
                 }
                 val first = page(checkNotNull(section.next), section.nextUsesWatch)
+                denied = denied || section.closed || first.closed
                 val selected = if (newest) {
                     val sort = checkNotNull(first.newestToken ?: section.newestToken)
                     page(sort, if (first.newestToken != null) first.newestUsesWatch else section.newestUsesWatch)
@@ -187,6 +202,8 @@ object PostActions {
                 selected.count = selected.count ?: first.count ?: section.count
                 selected
             }
+            result.bindPost(post.id)
+            result.closed = result.closed || denied
             if (!signed) result.restrictToReading()
             else if (preview) {
                 if (cursor == null && result.createParams == null)
@@ -209,22 +226,35 @@ object PostActions {
         return load(false)
     }
 
-    @JvmStatic fun submit(params: String, message: String, reply: Boolean, owner: String, debug: Boolean): Boolean {
+    @JvmStatic fun submit(target: PostCommentWrite, message: String, debug: Boolean): PostDiscussion {
+        val reply = target.reply
         val path = if (reply) "create_comment_reply" else "create_comment"
         var status = 0
         try {
-            requireOAuth()
-            check(owner == ChannelStateService.accountKey() && params.isNotBlank() && message.isNotBlank())
+            check(message.isNotBlank())
             val body = JsonObject().apply {
-                addProperty(if (reply) "createReplyParams" else "createCommentParams", params)
+                addProperty(if (reply) "createReplyParams" else "createCommentParams", target.params)
                 addProperty("commentText", message)
             }
             val query = PostDataHelper.createQueryTV(body.toString().removeSurrounding("{", "}"))
-            val response = tvCall("comment/$path", query).execute()
+            val response = tvCall("comment/$path", query, target.owner).execute()
             status = response.code()
             response.errorBody()?.close()
-            CommentWriteAnswers.createdComment(checkNotNull(response.body()))
-            return true
+            val answer = checkNotNull(response.body())
+            check(response.isSuccessful && target.confirmed(answer))
+            val created = CommentWriteAnswers.createdComment(answer)
+            val result = PostDiscussion()
+            val id = created.id
+            if (id != null && target.belongsToBranch(id) && !created.message.isNullOrBlank()) {
+                result.rows.add(PostDiscussion.Row().also {
+                    it.id = id
+                    it.message = created.message
+                    it.author = created.authorName
+                    it.avatar = created.authorPhoto
+                    it.published = created.publishedDate
+                })
+            }
+            return result
         } catch (e: Exception) {
             failure(debug, "oauthTV.$path", status, "none", e)
             throw e

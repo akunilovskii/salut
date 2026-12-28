@@ -179,6 +179,12 @@ final class CommentComposer {
         updateSend();
     }
 
+    void showPostError(Activity activity) {
+        setSending(false);
+        com.newtube.mobile.ui.common.MobileSnackbar.showInDialog(activity,
+                mDialog.findViewById(android.R.id.content), R.string.channel_write_error);
+    }
+
     void showSaveError() {
         setSending(false);
         mInput.setError(mInput.getContext().getString(R.string.mobile_comments_edit_failed));

@@ -176,11 +176,19 @@ internal object RetrofitOkHttpHelper {
         }
     }
 
-    // TV OAuth post reads and writes intentionally omit the anonymous WEB visitor.
-    // A typed Retrofit tag stays local and never becomes an HTTP header.
-    object AccountPostRequest
-
     private fun addCommonHeaders(builder: OkHttpClient.Builder) {
+        builder.addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val tag = request.tag(AccountPostRequest::class.java)
+            if (tag != null && tag.writing) {
+                val service = com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance()
+                synchronized(service) {
+                    tag.beforeSend(request, com.liskovsoft.youtubeapi.service.ChannelStateService.accountKey(),
+                        service.isSigned(), authHeaders)
+                }
+            }
+            chain.proceed(request)
+        }
         builder.addInterceptor { chain ->
             val request = chain.request()
             val headers = request.headers
@@ -222,6 +230,9 @@ internal object RetrofitOkHttpHelper {
                 }
             }
 
+            if (AccountPostRequest.isWrite(request)) {
+                requestBuilder.post(AccountPostRequest.oneShot(requireNotNull(request.body)))
+            }
             val finalRequest = requestBuilder.build()
             val response = when {
                 isPlayerEndpoint(finalRequest) -> proceedLoggedPlayerRequest(chain, finalRequest)
@@ -260,7 +271,7 @@ internal object RetrofitOkHttpHelper {
         request: Request,
         response: okhttp3.Response,
     ): okhttp3.Response {
-        if (response.code != 401) return response
+        if (!AccountPostRequest.permitsAuthRetry(request, response.code)) return response
         val rejected = request.header("Authorization") ?: return response
         // Cookie sessions must not be replayed with a refreshed TV bearer.
         if (!rejected.startsWith("Bearer ")) return response

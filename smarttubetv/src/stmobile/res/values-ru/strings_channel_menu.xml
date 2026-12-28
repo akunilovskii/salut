@@ -43,7 +43,7 @@
     <string name="channel_shorts_retry">Не удалось загрузить клипы. Повторить</string>
     <string name="channel_shelf_retry">Не удалось загрузить. Повторить</string>
     <string name="channel_signin">Войдите, чтобы голосовать или комментировать</string>
-    <string name="channel_write_error">Действие не подтверждено. Обновите ленту.</string>
+    <string name="channel_write_error">YouTube не подтвердил отправку. Текст сохранён.</string>
     <string name="channel_dismiss">Закрыть</string>
     <string name="channel_loading">Загрузка…</string>
     <string name="channel_no_comments">Комментариев пока нет</string>

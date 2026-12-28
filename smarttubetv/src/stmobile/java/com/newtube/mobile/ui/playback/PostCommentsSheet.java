@@ -12,6 +12,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.youtubeapi.browse.v2.PostActions;
+import com.liskovsoft.youtubeapi.browse.v2.PostCommentWrite;
 import com.liskovsoft.youtubeapi.browse.v2.ChannelPosts.Post;
 import com.liskovsoft.youtubeapi.browse.v2.PostDiscussion;
 import com.liskovsoft.youtubeapi.browse.v2.PostDiscussion.Row;
@@ -36,7 +37,9 @@ public final class PostCommentsSheet {
     private final Rows adapter = new Rows();
     private final PostDiscussion.Threads threads = new PostDiscussion.Threads();
     private final CompositeDisposable branches = new CompositeDisposable();
-    private String count, next, createParams;
+    private String count, next;
+    private PostDiscussion discussion;
+    private final java.util.Map<String, String> drafts = new java.util.HashMap<>();
     private boolean newest, nextUsesWatch, publicOnly;
     private Disposable read, write;
     private CommentComposer composer;
@@ -118,7 +121,8 @@ public final class PostCommentsSheet {
         branches.clear();
         threads.clear();
         publicOnly = false;
-        createParams = next = null;
+        discussion = null;
+        next = null;
         adapter.notifyDataSetChanged();
         list.scrollToPosition(0);
         sort.setText(newest ? R.string.mobile_comments_sort_newest : R.string.mobile_comments_sort_top);
@@ -151,22 +155,25 @@ public final class PostCommentsSheet {
                 .subscribe(page -> {
                     read = null;
                     if (cursor == null) {
-                        createParams = page.createParams;
+                        discussion = page;
                         String number = PostDiscussion.countLabel(page.count);
                         if (number != null) count = number;
                         updateTitle();
                     }
                     if ((page.readOnly || !owner.equals(ChannelStateService.accountKey())) && !publicOnly) {
                         publicOnly = true;
-                        createParams = null;
+                        discussion.restrictToReading();
                         for (Row row : threads.roots) row.restrictToReading();
                         adapter.notifyDataSetChanged();
                     }
                     if (publicOnly) page.restrictToReading();
-                    String params = publicOnly ? null : createParams;
-                    compose.setVisibility(params == null ? View.GONE : View.VISIBLE);
+                    if (page.isClosed() && !discussion.isClosed()) {
+                        discussion.closeWrites();
+                        adapter.notifyDataSetChanged();
+                    }
+                    compose.setVisibility(target(null) == null ? View.GONE : View.VISIBLE);
                     compose.setText(R.string.mobile_comments_add_hint);
-                    compose.setOnClickListener(v -> edit(params, false));
+                    compose.setOnClickListener(v -> edit(null));
                     next = java.util.Objects.equals(cursor, page.next) ? null : page.next;
                     nextUsesWatch = page.nextUsesWatch;
                     int start = threads.visible.size();
@@ -218,27 +225,45 @@ public final class PostCommentsSheet {
                 }));
     }
 
-    private void edit(String params, boolean reply) {
-        if (publicOnly) return;
-        if (!YouTubeSignInService.instance().isSigned()) {
-            Toast.makeText(host, R.string.channel_signin, Toast.LENGTH_SHORT).show();
-            return;
-        }
+    private PostCommentWrite target(Row row) {
+        if (discussion == null) return null;
+        return PostCommentWrite.forTarget(post, discussion, row, owner,
+                ChannelStateService.accountKey(), YouTubeSignInService.instance().isSigned());
+    }
+
+    private void edit(Row row) {
+        if (target(row) == null || composer != null) return;
+        boolean reply = row != null;
+        String key = reply ? row.id : null;
         composer = new CommentComposer(host, reply ? R.string.mobile_comments_reply_hint :
-                R.string.mobile_comments_add_hint, null, null, null, false, new CommentComposer.Callback() {
-            @Override public void onClosed(CommentComposer sender, String draft) { composer = null; }
+                R.string.mobile_comments_add_hint, drafts.get(key), null, null, false, new CommentComposer.Callback() {
+            @Override public void onClosed(CommentComposer sender, String draft) {
+                if (draft == null || draft.isEmpty()) drafts.remove(key);
+                else drafts.put(key, draft);
+                composer = null;
+            }
             @Override public void onSend(CommentComposer sender, String message) {
+                PostCommentWrite target = target(row);
+                if (target == null) {
+                    sender.showPostError(host);
+                    return;
+                }
                 sender.setSending(true);
-                write = Single.fromCallable(() -> PostActions.submit(params, message, reply, owner, DIAGNOSTICS))
+                write = Single.fromCallable(() -> PostActions.submit(target, message, DIAGNOSTICS))
                         .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
-                        .subscribe(ok -> {
+                        .subscribe(result -> {
                             sender.finish();
                             Toast.makeText(host, reply ? R.string.mobile_comments_reply_posted :
                                     R.string.mobile_comments_posted, Toast.LENGTH_SHORT).show();
-                            reload();
+                            if (!reply) {
+                                reload();
+                            } else if (!result.rows.isEmpty()) {
+                                Row root = row.root();
+                                root.showPostedReply(result.rows.get(0));
+                                refresh(root);
+                            }
                         }, error -> {
-                            sender.setSending(false);
-                            Toast.makeText(host, R.string.channel_write_error, Toast.LENGTH_LONG).show();
+                            sender.showPostError(host);
                         });
             }
         });
@@ -308,10 +333,10 @@ public final class PostCommentsSheet {
             message.setText(row.message);
             body.addView(message);
             LinearLayout actions = new LinearLayout(host);
-            if (row.replyParams != null) {
+            if (target(row) != null) {
                 TextView reply = label(14);
                 reply.setText(R.string.mobile_comments_reply);
-                reply.setOnClickListener(v -> edit(row.replyParams, true));
+                reply.setOnClickListener(v -> edit(row));
                 actions.addView(reply, -2, dp(44));
             }
             if (!row.child && row.hasReplies()) {
