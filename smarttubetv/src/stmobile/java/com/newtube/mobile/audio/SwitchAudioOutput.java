@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import androidx.media3.common.C;
+import androidx.media3.common.audio.AudioProcessor.AudioFormat;
 import androidx.media3.exoplayer.audio.TeeAudioProcessor;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -85,6 +86,7 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
             startConnect();
         }
     };
+    private Object activeStream;
     private int frameLength;
     private int inputRate;
     private int inputChannels;
@@ -95,6 +97,7 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
     private float previousRight;
     private boolean hasPrevious;
     private long sentFrames;
+    private long droppedFrames;
 
     public SwitchAudioOutput(Context context, Listener listener) {
         preferences = getPreferences(context);
@@ -241,6 +244,7 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
         connecting = false;
         connected = true;
         sentFrames = 0;
+        droppedFrames = 0;
         Log.i(TAG, "Connected to Switch " + address);
         retryAttempts = 0;
         retrying = false;
@@ -345,13 +349,22 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
 
     @Override
     public synchronized void flush(int sampleRateHz, int channelCount, int encoding) {
+        activeStream = null;
         inputRate = sampleRateHz;
         inputChannels = channelCount;
         inputEncoding = encoding;
-        inputFrameCount = 0;
-        nextOutputPosition = 0;
-        hasPrevious = false;
-        frameLength = 0;
+        resetPendingAudio();
+    }
+
+    synchronized void handleBuffer(Object stream, AudioFormat format, ByteBuffer buffer) {
+        // Bind the format and consume the buffer under the same lock. A new stream also
+        // marks a seek or speed change, even if the PCM format stayed the same.
+        if (activeStream != stream) {
+            flush(format.sampleRate, format.channelCount, format.encoding);
+            activeStream = stream;
+            Log.i(TAG, "Switch PCM " + format);
+        }
+        handleBuffer(buffer);
     }
 
     @Override
@@ -398,10 +411,14 @@ public class SwitchAudioOutput implements TeeAudioProcessor.AudioBufferSink {
         writeSample(right);
         if (frameLength == FRAME_BYTES) {
             WebSocket activeSocket = socket;
-            if (activeSocket != null && activeSocket.queueSize() < MAX_QUEUED_BYTES) {
-                if (activeSocket.send(ByteString.of(frame, 0, FRAME_BYTES)) && ++sentFrames % 250 == 0) {
-                    Log.i(TAG, "Audio frames=" + sentFrames + " volume=" + volume);
+            if (activeSocket != null && activeSocket.queueSize() < MAX_QUEUED_BYTES
+                    && activeSocket.send(ByteString.of(frame, 0, FRAME_BYTES))) {
+                if (++sentFrames % 250 == 0) {
+                    Log.i(TAG, "Audio frames=" + sentFrames + " volume=" + volume
+                            + " dropped=" + droppedFrames);
                 }
+            } else if (++droppedFrames == 1 || droppedFrames % 250 == 0) {
+                Log.w(TAG, "Switch audio dropped=" + droppedFrames);
             }
             frameLength = 0;
         }

@@ -9,6 +9,7 @@ import androidx.media3.common.audio.BaseAudioProcessor;
 /** Copies decoded PCM to Switch before silencing only the phone's output. */
 public final class SwitchAudioProcessor extends BaseAudioProcessor {
     private final SwitchAudioOutput output;
+    private Object stream;
 
     public SwitchAudioProcessor(SwitchAudioOutput output) {
         this.output = output;
@@ -23,8 +24,9 @@ public final class SwitchAudioProcessor extends BaseAudioProcessor {
     }
 
     @Override
-    protected void onFlush() {
-        output.flush(inputAudioFormat.sampleRate, inputAudioFormat.channelCount, inputAudioFormat.encoding);
+    protected void onFlush(StreamMetadata streamMetadata) {
+        // Media3 also flushes idle pipelines on reset. Only claim the shared output with PCM.
+        stream = new Object();
     }
 
     @Override
@@ -34,8 +36,10 @@ public final class SwitchAudioProcessor extends BaseAudioProcessor {
         }
         int size = input.remaining();
         ByteBuffer target = replaceOutputBuffer(size);
+        // Sonic returns variable-sized chunks. Extra silence in a reused buffer slows AudioTrack pacing.
+        target.limit(size);
         if (output.isSelected()) {
-            output.handleBuffer(input);
+            output.handleBuffer(stream, inputAudioFormat, input);
             // Keep AudioTrack running to pace the decoder and preserve the video clock.
             while (target.remaining() >= 8) target.putLong(0L);
             while (target.hasRemaining()) target.put((byte) 0);
