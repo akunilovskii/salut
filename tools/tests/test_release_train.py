@@ -251,7 +251,8 @@ class ReleaseTrainTest(unittest.TestCase):
             signature = f"Signer #1 certificate SHA-256 digest: {identity['certificateSha256']}"
             results = []
             for libs in ("'arm64-v8a'", "'armeabi-v7a'", "'x86'", "'armeabi-v7a' 'arm64-v8a'"):
-                results.extend([badging + "\nnative-code: " + libs, signature])
+                signer = signature if not results else signature.replace("Signer #1", "V3.0 Signer:")
+                results.extend([badging + "\nnative-code: " + libs, signer])
             with patch.object(verify_release, "sdk_command", side_effect=results):
                 train.verify(train.ANDROID, dist, tag)
             self.assertTrue((dist / "release-notes.md").read_text().strip())
@@ -345,6 +346,8 @@ class ReleaseTrainTest(unittest.TestCase):
             for badging, signature, error in (
                 (badge.replace("arm64-v8a", "x86"), cert, "native libraries"),
                 (badge, cert + "junk", "certificate"),
+                (badge, cert.replace("Signer #1", "V3.0 Signer:").replace(identity["certificateSha256"], "0" * 64), "certificate"),
+                (badge, cert + "\n" + cert.replace("Signer #1", "V3.0 Signer:"), "certificate"),
                 (badge, cert + "\n" + cert.replace("#1", "#2"), "certificate"),
                 (badge, "", "certificate"),
                 (badge + "\napplication-debuggable", cert, "debuggable"),
