@@ -115,8 +115,9 @@ def verify_apks(dist, tag):
         if not native or set(re.findall(r"'([^']+)'", native[1])) != expected:
             raise ValueError(f"Unexpected native libraries: {apk.name}")
         signatures = sdk_command("apksigner", "verify", "--print-certs", apk)
-        digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (.*)$", signatures, re.M)
-        if [value.lower() for value in digests] != [identity["certificateSha256"]]:
+        signers = [line for line in signatures.splitlines() if "certificate SHA-256 digest:" in line]
+        expected = f"certificate SHA-256 digest: {identity['certificateSha256']}"
+        if signers not in ([f"V3.0 Signer: {expected}"], [f"Signer #1 {expected}"]):
             raise ValueError(f"Unexpected signing certificate: {apk.name}")
         print(f"Verified package, version and certificate: {apk.name}")
     subprocess.run([sys.executable, str(ROOT / "tools/update_manifest.py"),
