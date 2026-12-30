@@ -345,7 +345,9 @@ jobs:
                   --ks-pass pass:android --key-pass pass:android --v4-signing-enabled false \
                   --out "$out" /tmp/aligned.apk
                 "$tools/apksigner" verify --print-certs "$out" > /tmp/signature
-                test "$(grep "certificate SHA-256 digest:" /tmp/signature)" = "Signer #1 certificate SHA-256 digest: d010882dc3856e18090e6b7fe090bca1eeac6b38f1ece4b74bed98a38fb9f13a"
+                signer=$(grep "certificate SHA-256 digest:" /tmp/signature)
+                expected="certificate SHA-256 digest: d010882dc3856e18090e6b7fe090bca1eeac6b38f1ece4b74bed98a38fb9f13a"
+                [[ "$signer" == "V3.0 Signer: $expected" || "$signer" == "Signer #1 $expected" ]]
                 chmod 644 "$out"
               done'
       - name: Verify all signed variants before staging any APK
