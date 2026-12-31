@@ -222,14 +222,15 @@ public final class FeedbackForm {
             int index = 0;
             for (FeedbackImage image : draft.images()) {
                 index++;
-                LinearLayout tile = new LinearLayout(context);
-                tile.setOrientation(LinearLayout.VERTICAL);
+                FrameLayout tile = new FrameLayout(context);
                 ImageView preview = new ImageView(context);
                 preview.setImageBitmap(image.preview);
                 preview.setContentDescription(context.getString(R.string.feedback_image_preview, index));
                 tile.addView(preview, side, side);
-                Button remove = new Button(context);
-                remove.setText(R.string.feedback_remove_image);
+                ImageButton remove = new ImageButton(context);
+                remove.setBackground(null);
+                remove.setPadding(0, 0, 0, 0);
+                remove.setImageResource(R.drawable.ic_feedback_remove);
                 remove.setContentDescription(context.getString(R.string.feedback_remove_image_number, index));
                 remove.setEnabled(!busy && !loading[0]);
                 remove.setOnClickListener(v -> {
@@ -238,7 +239,9 @@ public final class FeedbackForm {
                     thumbnails.removeView(tile);
                     refreshThumbnails(thumbnails, context);
                 });
-                tile.addView(remove);
+                int target = Math.round(48 * context.getResources().getDisplayMetrics().density);
+                tile.addView(remove, new FrameLayout.LayoutParams(target, target,
+                        android.view.Gravity.TOP | android.view.Gravity.RIGHT));
                 thumbnails.addView(tile);
             }
         };
@@ -363,7 +366,7 @@ public final class FeedbackForm {
 
     private static void refreshThumbnails(LinearLayout thumbnails, Context context) {
         for (int index = 0; index < thumbnails.getChildCount(); index++) {
-            LinearLayout tile = (LinearLayout) thumbnails.getChildAt(index);
+            FrameLayout tile = (FrameLayout) thumbnails.getChildAt(index);
             tile.getChildAt(0).setContentDescription(context.getString(R.string.feedback_image_preview, index + 1));
             tile.getChildAt(1).setContentDescription(context.getString(R.string.feedback_remove_image_number, index + 1));
         }
