@@ -1,0 +1,1 @@
+- **Feedback:** Screen now defaults to Other without a duplicate unspecified option. Tap the × at the bottom-right corner of a photo to remove it.
