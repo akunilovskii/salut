@@ -1,1 +1,2 @@
+- **Video comments:** Hide the Add a comment row while writing a new comment and restore it when the editor closes.
 - **Feedback:** Tap the × in the top-right corner of a thumbnail to remove that image without affecting the rest of your draft.
