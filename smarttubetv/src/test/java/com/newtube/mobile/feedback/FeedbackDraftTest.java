@@ -22,14 +22,14 @@ public class FeedbackDraftTest {
         draft = new FeedbackDraft(session);
     }
     private void valid() { draft.kind = "bug"; draft.description = "A failure"; draft.save(); }
-    @Test public void screenIsOptionalAndExplicitChoiceSurvivesRecreation() throws Exception {
-        assertEquals("", draft.screen);
+    @Test public void screenDefaultsToOtherAndExplicitChoiceSurvivesRecreation() throws Exception {
+        assertEquals("Other", draft.screen);
         valid();
-        assertEquals("", new JSONObject(draft.prepare("1", "17")).getString("screen"));
+        assertEquals("Other", new JSONObject(draft.prepare("1", "17")).getString("screen"));
         draft.screen = "Player"; draft.save();
         assertEquals("Player", new FeedbackDraft(session).screen);
         draft.screen = ""; draft.save();
-        assertEquals("", new FeedbackDraft(session).screen);
+        assertEquals("Other", new FeedbackDraft(session).screen);
     }
     @Test public void taskSessionRetainsDraftUntilTaskChanges() throws Exception {
         FeedbackDraft.Session original = FeedbackDraft.Session.forTask(100);

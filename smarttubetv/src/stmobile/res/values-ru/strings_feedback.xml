@@ -14,7 +14,7 @@
     <string name="feedback_success">Сообщение принято. Спасибо.</string>
     <string-array name="feedback_types"><item>Ошибка</item><item>Улучшение</item></string-array>
     <string-array name="feedback_screens">
-        <item>Не указан</item>
+        <item>Другое</item>
         <item>Главная</item>
         <item>Подписки</item>
         <item>Смотреть позже</item>
@@ -23,7 +23,6 @@
         <item>Поиск</item>
         <item>Плеер</item>
         <item>Настройки</item>
-        <item>Другое</item>
     </string-array>
     <string name="feedback_add_images">Добавить изображения</string>
     <string name="feedback_remove_image">Удалить</string>

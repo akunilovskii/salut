@@ -10,7 +10,7 @@ import java.util.UUID;
 public final class FeedbackDraft {
     static final int MAX_TEXT_BYTES = 32768;
 
-    public String kind = "", screen = "", description = "", steps = "", expected = "";
+    public String kind = "", screen = "Other", description = "", steps = "", expected = "";
     String actions = "";
     private String reportId = "", attemptedPayload = "";
     private final Session session;
@@ -41,7 +41,9 @@ public final class FeedbackDraft {
         this.images = session.images;
         try {
             JSONObject j = new JSONObject(session.contents);
-            kind = j.optString("kind"); screen = j.optString("screen");
+            kind = j.optString("kind");
+            String savedScreen = j.optString("screen");
+            if (!savedScreen.isEmpty()) screen = savedScreen;
             description = j.optString("description");
             steps = j.optString("steps"); expected = j.optString("expected");
             if ("bug".equals(kind)) actions = j.optString("actions");

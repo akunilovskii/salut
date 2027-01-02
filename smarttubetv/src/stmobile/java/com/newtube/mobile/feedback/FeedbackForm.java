@@ -95,7 +95,7 @@ public final class FeedbackForm {
         note.setText(R.string.feedback_note);
         content.addView(note);
         RadioGroup type = typeSelector(content, draft.kind);
-        String[] categories = {"", "Home", "Subscriptions", "Watch later", "Playlist", "Channel", "Search", "Player", "Settings", "Other"};
+        String[] categories = {"Other", "Home", "Subscriptions", "Watch later", "Playlist", "Channel", "Search", "Player", "Settings"};
         MaterialAutoCompleteTextView screen = dropdown(content, R.string.feedback_screen,
                 R.array.feedback_screens, categories, draft.screen);
         EditText description = field(content, R.string.feedback_description, draft.description, true, 6000);
@@ -222,14 +222,24 @@ public final class FeedbackForm {
             int index = 0;
             for (FeedbackImage image : draft.images()) {
                 index++;
-                LinearLayout tile = new LinearLayout(context);
-                tile.setOrientation(LinearLayout.VERTICAL);
+                FrameLayout tile = new FrameLayout(context);
                 ImageView preview = new ImageView(context);
+                preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 preview.setImageBitmap(image.preview);
                 preview.setContentDescription(context.getString(R.string.feedback_image_preview, index));
-                tile.addView(preview, side, side);
-                Button remove = new Button(context);
-                remove.setText(R.string.feedback_remove_image);
+                tile.addView(preview, new FrameLayout.LayoutParams(side, side,
+                        android.view.Gravity.TOP | android.view.Gravity.LEFT));
+                ImageButton remove = new ImageButton(context);
+                remove.setImageResource(R.drawable.ic_sheet_close);
+                remove.setImageTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
+                remove.setScaleType(ImageView.ScaleType.CENTER);
+                float density = context.getResources().getDisplayMetrics().density;
+                int radius = Math.round(24 * density);
+                android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
+                circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                circle.setColor(0xCC000000);
+                remove.setBackground(new android.graphics.drawable.InsetDrawable(circle, Math.round(10 * density)));
+                remove.setPadding(0, 0, 0, 0);
                 remove.setContentDescription(context.getString(R.string.feedback_remove_image_number, index));
                 remove.setEnabled(!busy && !loading[0]);
                 remove.setOnClickListener(v -> {
@@ -238,7 +248,10 @@ public final class FeedbackForm {
                     thumbnails.removeView(tile);
                     refreshThumbnails(thumbnails, context);
                 });
-                tile.addView(remove);
+                FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(2 * radius, 2 * radius,
+                        android.view.Gravity.TOP | android.view.Gravity.LEFT);
+                corner.leftMargin = corner.topMargin = side - radius;
+                tile.addView(remove, corner);
                 thumbnails.addView(tile);
             }
         };
@@ -363,7 +376,7 @@ public final class FeedbackForm {
 
     private static void refreshThumbnails(LinearLayout thumbnails, Context context) {
         for (int index = 0; index < thumbnails.getChildCount(); index++) {
-            LinearLayout tile = (LinearLayout) thumbnails.getChildAt(index);
+            FrameLayout tile = (FrameLayout) thumbnails.getChildAt(index);
             tile.getChildAt(0).setContentDescription(context.getString(R.string.feedback_image_preview, index + 1));
             tile.getChildAt(1).setContentDescription(context.getString(R.string.feedback_remove_image_number, index + 1));
         }

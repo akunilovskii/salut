@@ -62,7 +62,8 @@ public class FeedbackFormTest {
             collect(dialog.getWindow().getDecorView(), selectors, fields);
             assertEquals(1, selectors.size());
             MaterialAutoCompleteTextView screen = selectors.get(0);
-            assertEquals("Не указан", screen.getText().toString());
+            assertEquals(9, screen.getAdapter().getCount());
+            assertEquals("Другое", screen.getText().toString());
             RadioGroup type = dialog.findViewById(R.id.feedback_type_group);
             assertNotNull(type);
             assertEquals(RadioGroup.HORIZONTAL, type.getOrientation());
@@ -105,7 +106,7 @@ public class FeedbackFormTest {
             type.check(R.id.feedback_type_error);
             assertTrue(((Button) dialog.findViewById(R.id.feedback_send)).isEnabled());
             FeedbackDraft unscoped = new FeedbackDraft(FeedbackDraft.Session.forTask(activity.getTaskId()));
-            assertEquals("", new org.json.JSONObject(unscoped.prepare("1", "17")).getString("screen"));
+            assertEquals("Other", new org.json.JSONObject(unscoped.prepare("1", "17")).getString("screen"));
             type.check(R.id.feedback_type_improvement);
             assertFalse(((RadioButton) type.findViewById(R.id.feedback_type_error)).isChecked());
             assertTrue(((RadioButton) type.findViewById(R.id.feedback_type_improvement)).isChecked());
@@ -338,6 +339,13 @@ public class FeedbackFormTest {
             View remove = findLabel(fixture.dialog.getWindow().getDecorView(),
                     fixture.activity.getString(R.string.feedback_remove_image_number, 1));
             assertNotNull(remove);
+            ViewGroup tile = (ViewGroup) remove.getParent();
+            tile.measure(0, 0);
+            tile.layout(0, 0, tile.getMeasuredWidth(), tile.getMeasuredHeight());
+            View preview = tile.getChildAt(0);
+            assertEquals(preview.getRight() * 2, remove.getLeft() + remove.getRight());
+            assertEquals(preview.getBottom() * 2, remove.getTop() + remove.getBottom());
+            assertTrue(remove.getRight() <= tile.getWidth() && remove.getBottom() <= tile.getHeight());
             remove.performClick();
             assertTrue(fixture.restored().images().isEmpty());
             code = fixture.launchPicker(fixture.dialog);
