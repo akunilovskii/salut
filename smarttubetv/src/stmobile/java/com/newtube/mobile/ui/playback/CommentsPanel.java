@@ -1627,6 +1627,9 @@ final class CommentsPanel implements CommentsAdapter.Listener, CommentsPanelLayo
         mComposer = new CommentComposer(mActivity, parent == null
                 ? R.string.mobile_comments_add_hint : R.string.mobile_comments_reply_hint,
                 draft != null ? draft : prefill, prefill, mMyPhoto, false, this);
+        if (parent == null) {
+            mListAdapter.setCompose(0);
+        }
         mComposer.show();
     }
 
@@ -1648,6 +1651,9 @@ final class CommentsPanel implements CommentsAdapter.Listener, CommentsPanelLayo
             return;
         }
         mComposer = null;
+        if (mComposeParent == null) {
+            mListAdapter.setCompose(R.string.mobile_comments_add_hint);
+        }
         if (draft != null && !draft.trim().isEmpty() && !draft.trim().equals(
                 mComposePrefill != null ? mComposePrefill.trim() : null)) {
             mDrafts.put(draftKey(), draft);
